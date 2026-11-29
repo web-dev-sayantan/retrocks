@@ -24,6 +24,8 @@ export default defineConfig({
     solid({
       start: {
         middleware: './src/middleware.ts',
+        // The toolbar can keep scheduling reactive flushes after a confirmation closes.
+        devtools: false,
         ...(isNodeRuntime ? { nodeServer: true } : {}),
       },
       ssr: true,
