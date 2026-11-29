@@ -68,6 +68,11 @@ export default function ColumnPanel(props: ColumnPanelProps) {
     },
   );
 
+  const cardCountLabel = createMemo(() => {
+    const total = props.view.column.cardCount;
+    const totalLabel = `${total} ${total === 1 ? 'card' : 'cards'}`;
+    return props.hasActiveFilter ? `${props.view.visibleCardCount} of ${totalLabel}` : totalLabel;
+  });
   const canManageColumn = createMemo(
     () => canControlFacilitation(workspace),
   );
@@ -283,17 +288,14 @@ export default function ColumnPanel(props: ColumnPanelProps) {
 
           <div class="contents shrink-0 items-center gap-1.5 sm:flex">
             <span
-              aria-label={
-                props.hasActiveFilter
-                  ? `${props.view.visibleCardCount} of ${props.view.column.cardCount} cards`
-                  : `${props.view.column.cardCount} cards`
-              }
+              aria-hidden="true"
               class="hidden min-w-6 items-center justify-center rounded-full bg-surface/85 sm:inline-flex px-2 py-0.5 text-xs font-medium text-text-muted tabular-nums dark:bg-surface-subtle/80"
             >
               {props.hasActiveFilter
                 ? `${props.view.visibleCardCount}/${props.view.column.cardCount}`
                 : props.view.column.cardCount}
             </span>
+            <span class="sr-only">{cardCountLabel()}</span>
 
             <Show when={canManageColumn()}>
               <div data-print-hide="true" class="board-column-options">

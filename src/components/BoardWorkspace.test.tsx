@@ -3920,6 +3920,13 @@ describe('<BoardWorkspace />', () => {
     const filterGroup = within(view.getByRole('radiogroup', { name: 'Filter cards' }));
     expect(filterGroup.getByRole('radio', { name: 'All' })).toHaveAttribute('aria-checked', 'true');
 
+    const wentWell = within(view.getByRole('region', { name: 'Went Well' }));
+    const toImprove = view.getByRole('region', { name: 'To Improve' });
+    const actionItemsCol = view.getByRole('region', { name: 'Action Items' });
+    expect(wentWell.getByText('4 cards')).toBeInTheDocument();
+    expect(within(toImprove).getByText('1 card')).toBeInTheDocument();
+    expect(within(actionItemsCol).getByText('0 cards')).toBeInTheDocument();
+
     // Filter: Mine -> shows my standalone card + group containing my card; col_2 shows distinct empty-filter state while empty col_3 still says "No Cards yet"
     fireEvent.click(filterGroup.getByRole('radio', { name: 'Mine' }));
     flush();
@@ -3930,9 +3937,10 @@ describe('<BoardWorkspace />', () => {
     expect(view.queryByText('Weekly train')).not.toBeInTheDocument();
     expect(view.queryByText('Teammate note')).not.toBeInTheDocument();
 
-    const toImprove = view.getByRole('region', { name: 'To Improve' });
+    expect(wentWell.getByText('2 of 4 cards')).toBeInTheDocument();
+    expect(within(toImprove).getByText('0 of 1 card')).toBeInTheDocument();
+    expect(within(actionItemsCol).getByText('0 of 0 cards')).toBeInTheDocument();
     expect(within(toImprove).getByText('No matching Cards in this Column')).toBeInTheDocument();
-    const actionItemsCol = view.getByRole('region', { name: 'Action Items' });
     expect(within(actionItemsCol).getByText('No Cards yet')).toBeInTheDocument();
 
     // Filter: Voted -> shows standalone voted Card and Card Group with group.myVotes > 0
