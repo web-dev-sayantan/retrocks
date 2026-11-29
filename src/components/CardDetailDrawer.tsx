@@ -29,6 +29,7 @@ import {
   canEditActionItemFollowUp,
   canInteractWithCard,
 } from '../lib/board-permissions';
+import { isComposingKey } from '../lib/keyboard';
 import { formatRelativeTime } from '../lib/relative-time';
 import { COLUMN_ACCENT_STYLES } from '../lib/templates';
 import BoardOverlayHeader from './BoardOverlayHeader';
@@ -139,7 +140,7 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
   function handleComposerKeyDown(event: KeyboardEvent): void {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      if (event.isComposing || event.keyCode === 229) return;
+      if (isComposingKey(event)) return;
       void submitComment();
     }
   }

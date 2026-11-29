@@ -19,6 +19,7 @@ import {
 import { For, Show, createMemo, createSignal, createUniqueId, flush, onSettled } from 'solid-js';
 
 import { projectedPokerDiscardPrompt } from '../../lib/poker-discard-policy';
+import { isComposingKey } from '../../lib/keyboard';
 import type { InlineEditOutcome } from '../../lib/inline-edit';
 import type { PokerChangeOptions, PokerChangeOutcome } from '../../lib/poker-controller';
 import {
@@ -84,7 +85,7 @@ function QuickAddStoryForm(props: {
             onKeyDown={(event) => {
               if (event.key !== 'Enter') return;
               // Ignore Enter while confirming IME composition.
-              if (event.isComposing || event.keyCode === 229) return;
+              if (isComposingKey(event)) return;
               event.preventDefault();
               void submit(props.smartEnterMakesActive);
             }}

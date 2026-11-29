@@ -35,6 +35,8 @@ const buttonClass = [
 ];
 
 const fieldClass = 'board-modal-field min-h-11 w-full px-3 py-2 text-base sm:min-h-9 sm:text-sm';
+const selectPopoverClass =
+  'board-popover z-40 max-h-[min(16rem,var(--available-height))] w-(--anchor-width) max-w-(--available-width) overflow-y-auto rounded-md border border-border bg-surface p-1 text-text';
 const mutedButtonClass = [buttonClass, 'border border-border bg-surface text-text hover:bg-surface-subtle'];
 const destructiveButtonClass = [buttonClass, 'bg-rose-700 text-white hover:bg-rose-800'];
 
@@ -235,7 +237,7 @@ export default function BoardVotingSettings(props: {
                     sideOffset={4}
                     collisionPadding={8}
                     data-board-overlay="true"
-                    class="board-popover z-40 max-h-[min(16rem,var(--available-height))] w-(--anchor-width) max-w-(--available-width) overflow-y-auto rounded-md border border-border bg-surface p-1 text-text"
+                    class={selectPopoverClass}
                   >
                     <For each={VOTE_LIMIT_ITEMS}>
                       {(option) => (
@@ -286,7 +288,7 @@ export default function BoardVotingSettings(props: {
                     sideOffset={4}
                     collisionPadding={8}
                     data-board-overlay="true"
-                    class="board-popover z-40 max-h-[min(16rem,var(--available-height))] w-(--anchor-width) max-w-(--available-width) overflow-y-auto rounded-md border border-border bg-surface p-1 text-text"
+                    class={selectPopoverClass}
                   >
                     <For each={PER_CARD_CAP_ITEMS}>
                       {(option) => (
