@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { makeBoardView } from './lib/board-fixtures';
 import { FIBONACCI_DECK, type PokerLiveRoomView } from './lib/poker-types';
+import { recordRecentBoard } from './lib/recent-boards';
 import { readRecentPokerRooms, recordRecentPokerRoom } from './lib/recent-poker-rooms';
 
 vi.mock('virtual:solid-env/client', () => ({ env: { VITE_APP_NAME: 'Retrocks' } }));
@@ -46,8 +47,9 @@ it('navigates between Home and both tool setup pages from the header', async () 
     expect(poker).not.toHaveAttribute('aria-current', 'page');
 
     fireEvent.click(poker);
-    expect(await screen.findByRole('heading', { name: 'Create a room', level: 1 }))
+    expect(await screen.findByRole('heading', { name: 'Create a Room', level: 1 }))
       .toBeInTheDocument();
+    expect(document.title).toBe('Create a Room — Retrocks');
     expect(poker).toHaveAttribute('aria-current', 'page');
     expect(home).not.toHaveAttribute('aria-current', 'page');
     expect(retro).not.toHaveAttribute('aria-current', 'page');
@@ -62,7 +64,7 @@ it('navigates between Home and both tool setup pages from the header', async () 
 
 it.each([
   ['/retro/?source=link', 'Create a board', 'Retrospectives'],
-  ['/pointing-poker/?source=link', 'Create a room', 'Pointing Poker'],
+  ['/pointing-poker/?source=link', 'Create a Room', 'Pointing Poker'],
 ])('marks the active destination when opening %s directly', async (path, heading, activeTool) => {
   window.history.replaceState(null, '', path);
   render(() => <App />);
@@ -119,7 +121,7 @@ it('reopens a created Room from Home and Pointing Poker setup', async () => {
   const tools = within(screen.getByRole('navigation', { name: 'Retrocks tools' }));
   const poker = tools.getByRole('link', { name: 'Pointing Poker' });
   fireEvent.click(poker);
-  const setup = await screen.findByRole('form', { name: 'Create a room' });
+  const setup = await screen.findByRole('form', { name: 'Create a Room' });
   expect(poker).toHaveAttribute('aria-current', 'page');
 
   fireEvent.input(within(setup).getByRole('textbox', { name: 'Display Name' }), {
@@ -287,6 +289,46 @@ it('retains the Board masthead on a Board route', async () => {
   expect(screen.queryByRole('navigation', { name: 'Retrocks tools' })).not.toBeInTheDocument();
 });
 
+it('updates the document title after a Board rename and navigation', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  const board = makeBoardView({ id: 'board_rename_12345678', isFacilitator: true });
+  const nextBoard = makeBoardView({
+    id: 'board_next_1234567890',
+    title: 'Platform Retro',
+    isFacilitator: false,
+  });
+  recordRecentBoard(nextBoard);
+  const title = 'Sprint 43 Retro';
+  vi.stubGlobal('fetch', async (_resource: string, init?: RequestInit) =>
+    Response.json(init?.method === 'POST' ? {
+      ok: true,
+      version: board.version + 1,
+      events: [{ type: 'board:updated', version: board.version + 1, patch: { title } }],
+    } : board, {
+      headers: { 'X-Server-Function-Format': '8' },
+    }),
+  );
+  window.history.replaceState(null, '', `/b/${board.id}`);
+  render(() => <App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Rename Board' }));
+  flush();
+  const input = screen.getByRole('textbox', { name: 'Board title' });
+  fireEvent.input(input, { target: { value: title } });
+  flush();
+  fireEvent.keyDown(input, { key: 'Enter' });
+
+  await screen.findByRole('heading', { name: title, level: 1 });
+  expect(document.title).toBe('Sprint 43 Retro — Retrocks');
+
+  stubRouteResponse(nextBoard);
+  fireEvent.click(screen.getAllByRole('link', { name: 'Retrocks home' })[0]!);
+  const recentBoards = await screen.findByRole('region', { name: 'Recent Boards' });
+  fireEvent.click(within(recentBoards).getByRole('link', { name: nextBoard.title }));
+  await screen.findByRole('heading', { name: nextBoard.title, level: 1 });
+  expect(document.title).toBe('Platform Retro — Retrocks');
+});
+
 it.each(['/p/room/unknown', '/b', '/b/board_expired_12345678/unknown'])(
   'offers tool navigation with no active destination on a 404 at %s',
   async (path) => {
@@ -295,8 +337,17 @@ it.each(['/p/room/unknown', '/b', '/b/board_expired_12345678/unknown'])(
 
     expect(await screen.findByRole('heading', { name: 'Page not found', level: 1 }))
       .toBeInTheDocument();
+    expect(screen.getByText(
+      'Check the address or return to Retrocks to create a Retro Board or a Pointing Poker Room.',
+    )).toBeInTheDocument();
     const header = within(screen.getByRole('banner'));
-    expect(header.getByRole('navigation', { name: 'Retrocks tools' })).toBeInTheDocument();
+    const tools = within(header.getByRole('navigation', { name: 'Retrocks tools' }));
+    const retro = tools.getByRole('link', { name: 'Retrospectives' });
+    const poker = tools.getByRole('link', { name: 'Pointing Poker' });
+    expect(retro).toHaveAttribute('href', '/retro');
+    expect(poker).toHaveAttribute('href', '/pointing-poker');
+    expect(retro.tabIndex).toBe(0);
+    expect(poker.tabIndex).toBe(0);
     for (const link of header.getAllByRole('link')) {
       expect(link).not.toHaveAttribute('aria-current', 'page');
     }
@@ -325,7 +376,7 @@ it('opens Pointing Poker directly at /pointing-poker', async () => {
   window.history.replaceState(null, '', '/pointing-poker');
   render(() => <App />);
 
-  expect(await screen.findByRole('heading', { name: 'Create a room', level: 1 }))
+  expect(await screen.findByRole('heading', { name: 'Create a Room', level: 1 }))
     .toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: 'Display Name' })).toBeInTheDocument();
 });
@@ -338,6 +389,7 @@ it('opens Board setup from an unavailable Board', async () => {
 
   expect(await screen.findByRole('heading', { name: 'Board not found or expired' }))
     .toBeInTheDocument();
+  expect(document.title).toBe('Board Not Found — Retrocks');
   expect(screen.getByRole('link', { name: 'Retrocks' })).toHaveAttribute('href', '/');
 
   const recoveryLink = screen.getByRole('link', { name: 'Create a new board' });

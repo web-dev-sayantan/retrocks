@@ -1,3 +1,4 @@
+import { Title } from '@solidjs/meta';
 import { announce } from '@ui-sdk/core';
 import {
   Dialog,
@@ -785,6 +786,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
       when={controller.board()}
       fallback={
         <div class="flex min-h-dvh flex-col">
+          <Title>Board Not Found — Retrocks</Title>
           <header class="pointer-events-none sticky top-0 z-30 px-4 pt-3 pb-1 sm:px-6 sm:pt-4">
             <div class="mx-auto flex max-w-6xl justify-center">
               <div class="board-island pointer-events-auto inline-flex w-full max-w-md items-center justify-between gap-2 rounded-full px-2 py-1.5 sm:w-auto sm:min-w-80 sm:gap-3">
@@ -851,6 +853,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
         };
         return (
           <BoardWorkspaceContext value={workspaceContext}>
+            <Title>{`${board().title} — Retrocks`}</Title>
             <div
               ref={() => logPrivacyColophon()}
               class="board-workspace flex min-h-dvh flex-col bg-canvas"

@@ -58,7 +58,7 @@ describe('Room name display surfaces', () => {
     window.history.replaceState(null, '', '/pointing-poker');
     render(() => <App />);
 
-    const form = await screen.findByRole('form', { name: 'Create a room' });
+    const form = await screen.findByRole('form', { name: 'Create a Room' });
     const displayNameInput = within(form).getByRole('textbox', { name: 'Display Name' });
     const roomNameInput = within(form).getByRole('textbox', { name: /Room name/ });
     expect(roomNameInput).toHaveAttribute('name', 'roomName');
@@ -295,7 +295,10 @@ describe('Inplace top-bar Room name editing', () => {
       <PokerWorkspace room={initial} online={['alex']} status="live" onUnavailable={vi.fn()} onChange={change} />
     ));
 
-    fireEvent.dblClick(screen.getByRole('heading', { level: 1 }));
+    const edit = screen.getByRole('button', { name: 'Edit Room name' });
+    edit.focus();
+    expect(edit).toHaveFocus();
+    fireEvent.click(edit, { detail: 0 });
     flush();
     const input = screen.getByRole('textbox', { name: 'Room name' });
     fireEvent.input(input, { target: { value: 'Release Planning' } });
@@ -309,7 +312,7 @@ describe('Inplace top-bar Room name editing', () => {
     expect(input).toHaveValue('Release Planning');
 
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit Room name' })).toHaveFocus());
     expect(change).toHaveBeenCalledTimes(2);
     expect(change).toHaveBeenLastCalledWith({ type: 'rename-room', name: 'Release Planning' });
     expect(screen.queryByText('Rename failed')).not.toBeInTheDocument();
@@ -391,7 +394,7 @@ describe('Inplace top-bar Room name editing', () => {
     ));
 
     const heading = screen.getByRole('heading', { level: 1, name: 'Sprint 14 Planning' });
-    expect(screen.queryByRole('button', { name: 'Rename Room' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Room name' })).not.toBeInTheDocument();
 
     fireEvent.dblClick(heading);
     flush();

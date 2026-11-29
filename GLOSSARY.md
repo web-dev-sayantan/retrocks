@@ -58,6 +58,18 @@ _Avoid_: Task, todo, follow-up
 A read-only board state that freezes content changes while preserving viewing, searching, exporting, and facilitator follow-up on existing Action Items.
 _Avoid_: Archived, frozen, read-only mode
 
+**Spotlight Mode**:
+A board facilitation state in which a Facilitator directs shared team focus to a single standalone Card or Card Group at a time.
+_Avoid_: Focus mode, presentation mode, highlight mode
+
+**Ready Signal**:
+An anonymous indication from a Participant that they are finished with the current retrospective phase (such as writing or voting).
+_Avoid_: Done check, hand raise, ready check
+
+**ELMO Pulse**:
+An anonymous "Enough, Let's Move On" signal raised by a Participant on the currently spotlighted Card or Card Group to suggest wrapping up discussion.
+_Avoid_: Nudge, time-check, move-on vote
+
 ### Pointing Poker
 
 **Room**:

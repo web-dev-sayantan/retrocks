@@ -29,6 +29,7 @@ import {
   canEditActionItemFollowUp,
   canInteractWithCard,
 } from '../lib/board-permissions';
+import { isComposingKey } from '../lib/keyboard';
 import { formatRelativeTime } from '../lib/relative-time';
 import { COLUMN_ACCENT_STYLES } from '../lib/templates';
 import BoardOverlayHeader from './BoardOverlayHeader';
@@ -60,6 +61,7 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
     return null;
   });
   const [isPosting, setIsPosting] = createSignal(false);
+  let closeButton: HTMLButtonElement | undefined;
   const isDeletingComment = () => workspace.actions.isCommentPending(props.card.id);
 
   const column = createMemo(
@@ -137,12 +139,13 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
 
   function handleComposerKeyDown(event: KeyboardEvent): void {
     if (event.key === 'Enter' && !event.shiftKey) {
+      if (isComposingKey(event)) return;
       event.preventDefault();
       void submitComment();
     }
   }
 
-  async function handleDeleteComment(commentId: string): Promise<void> {
+  async function handleDeleteComment(commentId: string, trigger: HTMLButtonElement): Promise<void> {
     if (isDeletingComment()) return;
     const confirmed = await confirmBoardAction({
       title: 'Delete this comment?',
@@ -154,6 +157,11 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
     const result = await workspace.actions.deleteComment(props.card.id, commentId);
     if (!result.ok) {
       setDeleteCommentError({ commentId, message: result.message });
+    }
+    if (!props.isOpen) return;
+    const active = trigger.ownerDocument.activeElement;
+    if (active === trigger || active === trigger.ownerDocument.body) {
+      (result.ok ? closeButton : trigger)?.focus({ preventScroll: true });
     }
   }
 
@@ -184,6 +192,7 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
       >
         <BoardOverlayHeader
           closeLabel="Close Card details"
+          closeRef={(button) => { closeButton = button; }}
           onClose={() => props.onClose()}
         >
           <div class="flex min-w-0 items-center gap-2">
@@ -231,6 +240,7 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
             </div>
 
             <CardReactions
+              inlinePicker
               cardId={props.card.id}
               reactions={props.card.reactions}
               myReactions={props.card.myReactions}
@@ -368,9 +378,9 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
                             aria-label="Delete"
                             title="Delete comment"
                             disabled={isDeletingComment()}
-                            onClick={() => {
+                            onClick={(event) => {
                               setDeleteCommentError(null);
-                              void handleDeleteComment(comment.id);
+                              void handleDeleteComment(comment.id, event.currentTarget);
                             }}
                             class={[
                               'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-text-muted sm:min-h-7 sm:min-w-7',

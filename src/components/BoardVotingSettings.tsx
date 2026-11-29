@@ -9,6 +9,7 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@ui-sdk/solid/select';
@@ -34,6 +35,8 @@ const buttonClass = [
 ];
 
 const fieldClass = 'board-modal-field min-h-11 w-full px-3 py-2 text-base sm:min-h-9 sm:text-sm';
+const selectPopoverClass =
+  'board-popover z-40 max-h-[min(16rem,var(--available-height))] w-(--anchor-width) max-w-(--available-width) overflow-y-auto rounded-md border border-border bg-surface p-1 text-text';
 const mutedButtonClass = [buttonClass, 'border border-border bg-surface text-text hover:bg-surface-subtle'];
 const destructiveButtonClass = [buttonClass, 'bg-rose-700 text-white hover:bg-rose-800'];
 
@@ -212,8 +215,7 @@ export default function BoardVotingSettings(props: {
 
           <form onSubmit={(event) => void saveSettings(event)}>
             <fieldset disabled={pending() !== null || !canControlFacilitation(props.board)} class="space-y-4">
-              <label class="grid gap-1.5 text-sm font-medium">
-                Vote limit
+              <div class="grid gap-1.5 text-sm font-medium">
                 <Select
                   items={VOTE_LIMIT_ITEMS}
                   value={voteLimitChoice()}
@@ -221,6 +223,7 @@ export default function BoardVotingSettings(props: {
                     if (next) setVoteLimitChoice(next);
                   }}
                 >
+                  <SelectLabel>Vote limit</SelectLabel>
                   <SelectTrigger class={[fieldClass, 'flex cursor-pointer items-center justify-between gap-2 pr-3 text-left']}>
                     <SelectValue />
                     <LucideIcon
@@ -234,7 +237,7 @@ export default function BoardVotingSettings(props: {
                     sideOffset={4}
                     collisionPadding={8}
                     data-board-overlay="true"
-                    class="board-popover z-40 max-h-64 w-full overflow-y-auto rounded-md border border-border bg-surface p-1 text-text"
+                    class={selectPopoverClass}
                   >
                     <For each={VOTE_LIMIT_ITEMS}>
                       {(option) => (
@@ -248,7 +251,7 @@ export default function BoardVotingSettings(props: {
                     </For>
                   </SelectContent>
                 </Select>
-              </label>
+              </div>
               <Show when={voteLimitChoice() === 'custom'}>
                 <label class="grid gap-1.5 text-sm font-medium">
                   Custom Vote limit
@@ -263,8 +266,7 @@ export default function BoardVotingSettings(props: {
                   </NumberInput>
                 </label>
               </Show>
-              <label class="grid gap-1.5 text-sm font-medium">
-                Per-Card cap
+              <div class="grid gap-1.5 text-sm font-medium">
                 <Select
                   items={PER_CARD_CAP_ITEMS}
                   value={singleVote() ? '1' : 'unlimited'}
@@ -272,6 +274,7 @@ export default function BoardVotingSettings(props: {
                     setSingleVote(next === '1');
                   }}
                 >
+                  <SelectLabel>Per-Card cap</SelectLabel>
                   <SelectTrigger class={[fieldClass, 'flex cursor-pointer items-center justify-between gap-2 pr-3 text-left']}>
                     <SelectValue />
                     <LucideIcon
@@ -285,7 +288,7 @@ export default function BoardVotingSettings(props: {
                     sideOffset={4}
                     collisionPadding={8}
                     data-board-overlay="true"
-                    class="board-popover z-40 max-h-64 w-full overflow-y-auto rounded-md border border-border bg-surface p-1 text-text"
+                    class={selectPopoverClass}
                   >
                     <For each={PER_CARD_CAP_ITEMS}>
                       {(option) => (
@@ -299,7 +302,7 @@ export default function BoardVotingSettings(props: {
                     </For>
                   </SelectContent>
                 </Select>
-              </label>
+              </div>
               <label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium sm:min-h-9">
                 <input
                   type="checkbox"

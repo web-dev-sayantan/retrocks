@@ -12,6 +12,7 @@ export interface CardReactionsProps {
   myReactions: readonly ReactionEmoji[];
   disabled: boolean;
   inCardFooter?: boolean;
+  inlinePicker?: boolean;
   onToggleReaction: (cardId: string, emoji: ReactionEmoji) => Promise<BoardMutationResult>;
 }
 
@@ -110,6 +111,7 @@ export default function CardReactions(props: CardReactionsProps) {
             <LucideIcon icon={SmilePlus} />
           </PopoverTrigger>
           <PopoverContent
+            inline={props.inlinePicker}
             side="top"
             align="end"
             sideOffset={6}
@@ -119,7 +121,10 @@ export default function CardReactions(props: CardReactionsProps) {
             aria-label="Reactions"
             data-board-overlay={pickerOpen() ? 'true' : undefined}
             data-print-hide="true"
-            class="board-popover w-max max-w-[calc(100vw-1.25rem)] rounded-md border border-border bg-surface p-1 text-text"
+            class={[
+              'board-popover rounded-md border border-border bg-surface p-1 text-text',
+              props.inlinePicker ? 'max-w-full basis-full' : 'w-max max-w-[calc(100vw-1.25rem)]',
+            ]}
           >
             <div role="group" aria-label="Choose a reaction" class="flex flex-wrap items-center gap-1">
               <For each={REACTION_EMOJIS}>

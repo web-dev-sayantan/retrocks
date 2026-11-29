@@ -667,7 +667,7 @@ export default function BoardCreator(props: BoardCreatorProps) {
                 ref={(element) => { templateToggle = element; }}
                 aria-label="Change template"
                 class={[
-                  'spring-press inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border/80 bg-surface-subtle/60 px-3 py-1.5 text-xs font-medium text-text',
+                  'spring-press group inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border/80 bg-surface-subtle/60 px-3 py-1.5 text-xs font-medium text-text',
                   'hover:border-control/70 hover:bg-surface-subtle active:bg-surface-subtle aria-expanded:border-accent/50 aria-expanded:bg-surface-subtle',
                   focusClass,
                 ]}
@@ -675,7 +675,7 @@ export default function BoardCreator(props: BoardCreatorProps) {
                 <span>Change</span>
                 <LucideIcon
                   icon={ChevronDown}
-                  class="spring-chevron size-3.5 text-text-muted data-open:rotate-180"
+                  class="spring-chevron size-3.5 text-text-muted group-aria-expanded:rotate-180"
                   strokeWidth={2}
                 />
               </CollapsibleTrigger>

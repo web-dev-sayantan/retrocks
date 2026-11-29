@@ -1,5 +1,5 @@
 import { Button } from '@ui-sdk/solid/button';
-import { Check, SquareCheck, Users, X } from 'lucide';
+import { Check, Pencil, SquareCheck, Users, X } from 'lucide';
 import { For, Show, createMemo, onSettled } from 'solid-js';
 
 import { createInlineEditSession, type InlineEditOutcome } from '../../lib/inline-edit';
@@ -85,6 +85,7 @@ export default function PokerWorkspace(props: {
   }
 
   let heading!: HTMLHeadingElement;
+  let roomNameButton: HTMLButtonElement | undefined;
   let activeHeading!: HTMLHeadingElement;
 
   const canManage = () => props.room.viewer?.isFacilitator === true;
@@ -94,15 +95,18 @@ export default function PokerWorkspace(props: {
     target: () => props.room.id,
     disabled: () => !canManage(),
     save: saveRoomNameText,
-    fallbackFocus: () => heading?.focus(),
+    fallbackFocus: () => (roomNameButton?.isConnected ? roomNameButton : heading)?.focus(),
     acceptsTarget: (target) => !(target instanceof Element && target.closest('button')),
   });
 
   async function saveRoomNameText(text: string): Promise<InlineEditOutcome> {
     const nextName = text.trim() || POKER_DEFAULT_ROOM_NAME;
     if (nextName === props.room.name) return true;
-    const result = await props.onChange({ type: 'rename-room', name: nextName });
-    return toInlineEditOutcome(result);
+    try {
+      return toInlineEditOutcome(await props.onChange({ type: 'rename-room', name: nextName }));
+    } catch {
+      return 'Could not save the Room name. Try again.';
+    }
   }
 
   onSettled(() => {
@@ -123,6 +127,8 @@ export default function PokerWorkspace(props: {
                   ref={roomNameEdit.inputRef}
                   type="text"
                   aria-label="Room name"
+                  aria-invalid={roomNameEdit.error() ? 'true' : undefined}
+                  readonly={roomNameEdit.isSaving()}
                   placeholder={POKER_DEFAULT_ROOM_NAME}
                   maxlength={POKER_ROOM_NAME_LIMIT}
                   {...roomNameEdit.inputProps}
@@ -168,6 +174,18 @@ export default function PokerWorkspace(props: {
               >
                 {props.room.name}
               </h1>
+              <Show when={canManage()}>
+                <button
+                  ref={roomNameButton}
+                  type="button"
+                  class="poker-inline-action spring-press board-focus-ring shrink-0"
+                  aria-label="Edit Room name"
+                  title="Edit Room name"
+                  onClick={roomNameEdit.start}
+                >
+                  <LucideIcon icon={Pencil} class="size-3.5" />
+                </button>
+              </Show>
             </div>
           </Show>
           <PokerDeckSettings

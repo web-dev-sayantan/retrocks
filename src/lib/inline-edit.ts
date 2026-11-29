@@ -3,6 +3,7 @@ import { usePrimitive } from '@ui-sdk/solid/primitive';
 import { createEffect, createSignal, onCleanup, untrack } from 'solid-js';
 
 import { createDoubleTap } from './double-tap';
+import { isComposingKey } from './keyboard';
 
 /** What a save reports back: `true` saved, `false` keeps the editor open silently, a string keeps it open as the error message. */
 export type InlineEditOutcome = true | false | string;
@@ -320,7 +321,7 @@ export function createInlineEditSession(options: InlineEditSessionOptions): Inli
     },
     inputProps: {
       onKeyDown(event: KeyboardEvent) {
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isComposingKey(event)) return;
         if (options.alwaysMounted) {
           if (event.key === 'Escape') {
             if (!isEditing()) return;
