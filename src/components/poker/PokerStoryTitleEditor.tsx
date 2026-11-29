@@ -1,5 +1,5 @@
 import { Button } from '@ui-sdk/solid/button';
-import { Check, X } from 'lucide';
+import { Check, Pencil, X } from 'lucide';
 import { Show, untrack } from 'solid-js';
 
 import { createInlineEditSession, type InlineEditOutcome } from '../../lib/inline-edit';
@@ -21,6 +21,7 @@ export default function PokerStoryTitleEditor(props: {
   onHandle?: (handle: PokerStoryTitleEditorHandle) => void;
   fallbackFocus?: () => void;
 }) {
+  let editButton: HTMLButtonElement | undefined;
   const canEdit = () => props.canEdit && !props.story.locked;
 
   const titleEdit = createInlineEditSession({
@@ -28,7 +29,10 @@ export default function PokerStoryTitleEditor(props: {
     target: () => props.story.id,
     disabled: () => !canEdit(),
     save: saveTitleText,
-    fallbackFocus: () => props.fallbackFocus?.(),
+    fallbackFocus: () => {
+      if (editButton?.isConnected) editButton.focus();
+      else props.fallbackFocus?.();
+    },
   });
 
   const saving = () => titleEdit.isSaving() || Boolean(props.busy);
@@ -37,7 +41,11 @@ export default function PokerStoryTitleEditor(props: {
     const trimmed = text.trim();
     if (trimmed.length === 0) return 'Enter a Story title.';
     if (trimmed === props.story.title) return true;
-    return props.onSave(props.story.id, trimmed, isCurrent);
+    try {
+      return await props.onSave(props.story.id, trimmed, isCurrent);
+    } catch {
+      return 'Could not save the Story title. Try again.';
+    }
   }
 
   untrack(() => props.onHandle)?.({
@@ -50,14 +58,31 @@ export default function PokerStoryTitleEditor(props: {
     <Show
       when={titleEdit.isEditing()}
       fallback={
-        <p
-          class={props.variant === 'stage' ? 'poker-active-title' : 'poker-story-title min-w-0 flex-1'}
-          data-editable={canEdit() ? 'true' : undefined}
-          title={canEdit() ? `${props.story.title} — Double-click to edit` : undefined}
-          {...titleEdit.triggerProps}
-        >
-          {props.story.title}
-        </p>
+        <div class={['flex min-w-0 items-center gap-1', props.variant === 'queue' && 'flex-1']}>
+          <p
+            class={props.variant === 'stage' ? 'poker-active-title' : 'poker-story-title min-w-0 flex-1'}
+            data-editable={canEdit() ? 'true' : undefined}
+            title={canEdit() ? `${props.story.title} — Double-click to edit` : undefined}
+            {...titleEdit.triggerProps}
+          >
+            {props.story.title}
+          </p>
+          <Show when={canEdit()}>
+            <button
+              ref={editButton}
+              type="button"
+              class={[
+                'poker-inline-action spring-press board-focus-ring shrink-0',
+                props.variant === 'stage' && 'poker-inline-action-stage',
+              ]}
+              aria-label={`Edit title for ${props.story.title}`}
+              title="Edit Story title"
+              onClick={titleEdit.start}
+            >
+              <LucideIcon icon={Pencil} class="size-3.5" />
+            </button>
+          </Show>
+        </div>
       }
     >
       <div

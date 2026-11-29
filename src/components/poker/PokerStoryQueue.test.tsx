@@ -1031,7 +1031,7 @@ function fireDoubleTap(target: Element) {
   fireTap(target);
 }
 
-test('a Facilitator can edit unlocked Story titles inplace from the sidebar via double-click and double-tap with IME-safe Enter, Escape, and blur', async () => {
+test('a Facilitator can edit unlocked Story titles inplace from the sidebar via a focusable Edit button, double-click, and double-tap with IME-safe Enter, Escape, and blur', async () => {
   const facilitator = { id: 'alex', displayName: 'Alex', isFacilitator: true };
   const [room, setRoom] = createSignal<PokerLiveRoomView>({
     closed: false,
@@ -1071,7 +1071,10 @@ test('a Facilitator can edit unlocked Story titles inplace from the sidebar via 
   const queue = screen.getByRole('list', { name: 'Story queue' });
   const [firstRow, secondRow] = within(queue).getAllByRole('listitem');
 
-  fireEvent.dblClick(within(firstRow).getByText('Save checkout'));
+  const edit = within(firstRow).getByRole('button', { name: 'Edit title for Save checkout' });
+  edit.focus();
+  expect(edit).toHaveFocus();
+  fireEvent.click(edit, { detail: 0 });
   const firstInput = await within(firstRow).findByRole('textbox', { name: 'Edit Story title' });
   expect(firstInput).toHaveValue('Save checkout');
   expect(within(firstRow).queryByRole('button', { name: 'Save title' })).toBeNull();
@@ -1085,11 +1088,19 @@ test('a Facilitator can edit unlocked Story titles inplace from the sidebar via 
   expect(change).not.toHaveBeenCalled();
   expect(firstInput).toBeInTheDocument();
 
+  change.mockResolvedValueOnce({ ok: false, code: 'INVALID_INPUT', message: 'Story title could not be saved.' });
+  fireEvent.keyDown(firstInput, { key: 'Enter' });
+  expect(await within(firstRow).findByRole('alert')).toHaveTextContent('Story title could not be saved.');
+  expect(firstInput).toHaveValue('Save express checkout');
+  expect(firstInput).toHaveFocus();
+
   fireEvent.keyDown(firstInput, { key: 'Enter' });
   await waitFor(() => expect(change).toHaveBeenCalledWith({
     type: 'edit-story', storyId: 's1', title: 'Save express checkout',
   }));
   await waitFor(() => expect(within(firstRow).queryByRole('textbox', { name: 'Edit Story title' })).toBeNull());
+  expect(change).toHaveBeenCalledTimes(2);
+  expect(within(firstRow).getByRole('button', { name: 'Edit title for Save express checkout' })).toHaveFocus();
   expect(within(firstRow).getByText('Save express checkout')).toBeVisible();
 
   change.mockClear();
@@ -1158,7 +1169,7 @@ test('a Facilitator can edit the active Story title inplace on the stage heading
   }));
   expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(await within(stage).findByText('Save checkout v2')).toBeVisible();
-  expect(within(stage).getByRole('heading', { name: 'Active Story' })).toHaveFocus();
+  expect(within(stage).getByRole('button', { name: 'Edit title for Save checkout v2' })).toHaveFocus();
 
   change.mockClear();
   fireDoubleTap(within(stage).getByText('Save checkout v2'));
@@ -1194,6 +1205,7 @@ test('Locked Stories and non-Facilitator Participants cannot activate inplace ti
   render(() => <PokerWorkspace room={room()} online={['alex', 'sam']} status="live" onUnavailable={vi.fn()} onChange={vi.fn()} />);
 
   const queue = screen.getByRole('list', { name: 'Story queue' });
+  expect(within(queue).queryByRole('button', { name: 'Edit title for Locked Story' })).toBeNull();
   const lockedTitle = within(queue).getByText('Locked Story');
   fireEvent.dblClick(lockedTitle);
   fireDoubleTap(lockedTitle);
@@ -1211,6 +1223,7 @@ test('Locked Stories and non-Facilitator Participants cannot activate inplace ti
 
   setViewer(sam);
   flush();
+  expect(screen.queryByRole('button', { name: 'Edit title for Active unlocked' })).toBeNull();
   const sidebarTitle = within(queue).getByText('Active unlocked');
   fireEvent.dblClick(sidebarTitle);
   fireDoubleTap(sidebarTitle);
