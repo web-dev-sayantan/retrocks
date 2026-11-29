@@ -12,6 +12,8 @@ import RoomNameForm from '../components/poker/RoomNameForm';
 import { createPokerRoom } from '../lib/poker-actions';
 import { POKER_DEFAULT_ROOM_NAME, POKER_ROOM_NAME_LIMIT } from '../lib/poker-types';
 
+const pageHeading = 'Create a Room';
+
 export default function PointingPoker() {
   const submissions = useSubmissions(createPokerRoom);
   const latest = () => submissions.at(-1);
@@ -20,9 +22,9 @@ export default function PointingPoker() {
 
   return (
     <>
-      <Title>Create a Room — Retrocks</Title>
+      <Title>{pageHeading} — Retrocks</Title>
       <RoomNameForm
-        heading="Create a room"
+        heading={pageHeading}
         description="Name your Room, share the link, and estimate Stories together."
         submitLabel="Create Room"
         action={createPokerRoom}
