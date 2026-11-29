@@ -138,6 +138,7 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
   function handleComposerKeyDown(event: KeyboardEvent): void {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
+      if (event.isComposing || event.keyCode === 229) return;
       void submitComment();
     }
   }

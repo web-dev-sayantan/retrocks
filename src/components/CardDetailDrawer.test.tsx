@@ -94,6 +94,39 @@ describe('<CardDetailDrawer />', () => {
     });
   });
 
+  it('posts once on plain Enter and leaves IME confirmation and Shift+Enter unsubmitted', async () => {
+    const card = makeCard({ id: 'card_1' });
+    const board = makeBoardView({ cards: [card] });
+    const actions = createTestBoardMutations();
+    const { getByLabelText } = render(() => (
+      <TestBoardWorkspace board={board} actions={actions}>
+        <CardDetailDrawer
+          card={card}
+          isOpen={true}
+          side="right"
+          onClose={() => {}}
+          onExit={() => {}}
+          restoreFocusTarget={() => undefined}
+        />
+      </TestBoardWorkspace>
+    ));
+    flush();
+
+    const composer = getByLabelText<HTMLTextAreaElement>('Comment');
+    fireEvent.input(composer, { target: { value: '確認済み' } });
+    flush();
+
+    expect(fireEvent.keyDown(composer, { key: 'Enter', shiftKey: true })).toBe(true);
+    fireEvent.keyDown(composer, { key: 'Enter', isComposing: true });
+    expect(actions.createComment).not.toHaveBeenCalled();
+    fireEvent.keyDown(composer, { key: 'Enter', keyCode: 229 });
+    expect(actions.createComment).not.toHaveBeenCalled();
+
+    expect(fireEvent.keyDown(composer, { key: 'Enter' })).toBe(false);
+    await waitFor(() => expect(composer).toHaveValue(''));
+    expect(actions.createComment).toHaveBeenCalledExactlyOnceWith('card_1', '確認済み');
+  });
+
   it('reacts to Locked, Facilitator, Private Mode, and column updates without remounting', () => {
     const nowMs = Date.UTC(2026, 0, 1, 12, 10, 0);
     const initialBoard = makeBoardView({ isFacilitator: true });
