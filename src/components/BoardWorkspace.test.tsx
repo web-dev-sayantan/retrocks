@@ -205,11 +205,19 @@ describe('<BoardWorkspace />', () => {
         .find((el) => itemName.test(el.textContent ?? ''));
       fireEvent.click(option!);
       flush();
+      expect(settings.queryByRole('listbox')).not.toBeInTheDocument();
     }
 
     pickComboboxItem('Vote limit', /Custom/);
     fireEvent.input(settings.getByRole('textbox', { name: 'Custom Vote limit' }), { target: { value: '7' } });
     flush();
+    const cap = settings.getByRole('combobox', { name: 'Per-Card cap' });
+    fireEvent.keyDown(cap, { key: 'ArrowDown' });
+    flush();
+    fireEvent.keyDown(settings.getByRole('listbox'), { key: 'Escape' });
+    flush();
+    expect(settings.queryByRole('listbox')).not.toBeInTheDocument();
+
     pickComboboxItem('Per-Card cap', /1 per Card/);
     fireEvent.click(settings.getByRole('checkbox', { name: 'Blind Voting' }));
     flush();
