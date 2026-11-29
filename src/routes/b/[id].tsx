@@ -5,7 +5,6 @@ import { Show, createMemo } from 'solid-js';
 import BoardWorkspace from '../../components/BoardWorkspace';
 import { getBoard } from '../../lib/board-actions';
 import { parseBoardView } from '../../lib/wire-schemas';
-import { paths } from '../../router';
 
 export const route = {
   preload: ({ params }) => {
@@ -33,7 +32,7 @@ export default function BoardRoute() {
           <BoardWorkspace
             board={entry().board}
             boardId={params.id ?? ''}
-            homeHref={paths()}
+            homeHref="/"
           />
         )}
       </Show>
