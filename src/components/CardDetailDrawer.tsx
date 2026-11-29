@@ -239,6 +239,7 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
             </div>
 
             <CardReactions
+              inlinePicker
               cardId={props.card.id}
               reactions={props.card.reactions}
               myReactions={props.card.myReactions}

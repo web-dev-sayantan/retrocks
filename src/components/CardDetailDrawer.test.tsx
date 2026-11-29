@@ -94,6 +94,45 @@ describe('<CardDetailDrawer />', () => {
     });
   });
 
+  it.each(['right', 'bottom'] as const)(
+    'keeps the reaction picker in the %s drawer and restores focus on Escape',
+    (side) => {
+      const card = makeCard({ id: 'card_1' });
+      const board = makeBoardView({ cards: [card] });
+      const onClose = vi.fn();
+      const view = render(() => (
+        <TestBoardWorkspace board={board}>
+          <CardDetailDrawer
+            card={card}
+            isOpen={true}
+            side={side}
+            onClose={onClose}
+            onExit={() => {}}
+            restoreFocusTarget={() => undefined}
+          />
+        </TestBoardWorkspace>
+      ));
+      flush();
+
+      const drawer = view.getByRole('dialog', { name: 'Card details' });
+      const trigger = within(drawer).getByRole('button', { name: 'Add reaction' });
+      fireEvent.click(trigger);
+      flush();
+
+      const picker = within(drawer).getByRole('group', { name: 'Choose a reaction' });
+      expect(drawer).not.toContainElement(picker.closest('[popover]'));
+      const reaction = within(picker).getByRole('button', { name: '🎉' });
+      reaction.focus();
+      expect(reaction).toHaveFocus();
+
+      fireEvent.keyDown(reaction, { key: 'Escape' });
+      flush();
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      expect(trigger).toHaveFocus();
+      expect(onClose).not.toHaveBeenCalled();
+    },
+  );
+
   it('posts once on plain Enter and leaves IME confirmation and Shift+Enter unsubmitted', async () => {
     const card = makeCard({ id: 'card_1' });
     const board = makeBoardView({ cards: [card] });
