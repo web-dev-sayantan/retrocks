@@ -1,4 +1,4 @@
-import { Meta, Title } from '@solidjs/meta';
+import { Meta } from '@solidjs/meta';
 import { useParams, type RouteDefinition } from '@solidjs/router';
 import { Show, createMemo } from 'solid-js';
 
@@ -25,15 +25,9 @@ export default function BoardRoute() {
     return fetched === null ? null : parseBoardView(fetched);
   });
   const loaded = createMemo(() => ({ board: board() }));
-  const title = createMemo(() => {
-    const current = board();
-    return current ? `${current.title} — Retrocks` : 'Board Not Found — Retrocks';
-  });
-
   return (
     <>
       <Meta name="robots" content="noindex, nofollow" />
-      <Title>{title()}</Title>
       <Show when={loaded()}>
         {(entry) => (
           <BoardWorkspace

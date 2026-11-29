@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { makeBoardView } from './lib/board-fixtures';
 import { FIBONACCI_DECK, type PokerLiveRoomView } from './lib/poker-types';
+import { recordRecentBoard } from './lib/recent-boards';
 import { readRecentPokerRooms, recordRecentPokerRoom } from './lib/recent-poker-rooms';
 
 vi.mock('virtual:solid-env/client', () => ({ env: { VITE_APP_NAME: 'Retrocks' } }));
@@ -287,6 +288,46 @@ it('retains the Board masthead on a Board route', async () => {
   expect(screen.queryByRole('navigation', { name: 'Retrocks tools' })).not.toBeInTheDocument();
 });
 
+it('updates the document title after a Board rename and navigation', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  const board = makeBoardView({ id: 'board_rename_12345678', isFacilitator: true });
+  const nextBoard = makeBoardView({
+    id: 'board_next_1234567890',
+    title: 'Platform Retro',
+    isFacilitator: false,
+  });
+  recordRecentBoard(nextBoard);
+  const title = 'Sprint 43 Retro';
+  vi.stubGlobal('fetch', async (_resource: string, init?: RequestInit) =>
+    Response.json(init?.method === 'POST' ? {
+      ok: true,
+      version: board.version + 1,
+      events: [{ type: 'board:updated', version: board.version + 1, patch: { title } }],
+    } : board, {
+      headers: { 'X-Server-Function-Format': '8' },
+    }),
+  );
+  window.history.replaceState(null, '', `/b/${board.id}`);
+  render(() => <App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Rename Board' }));
+  flush();
+  const input = screen.getByRole('textbox', { name: 'Board title' });
+  fireEvent.input(input, { target: { value: title } });
+  flush();
+  fireEvent.keyDown(input, { key: 'Enter' });
+
+  await screen.findByRole('heading', { name: title, level: 1 });
+  expect(document.title).toBe('Sprint 43 Retro — Retrocks');
+
+  stubRouteResponse(nextBoard);
+  fireEvent.click(screen.getAllByRole('link', { name: 'Retrocks home' })[0]!);
+  const recentBoards = await screen.findByRole('region', { name: 'Recent Boards' });
+  fireEvent.click(within(recentBoards).getByRole('link', { name: nextBoard.title }));
+  await screen.findByRole('heading', { name: nextBoard.title, level: 1 });
+  expect(document.title).toBe('Platform Retro — Retrocks');
+});
+
 it.each(['/p/room/unknown', '/b', '/b/board_expired_12345678/unknown'])(
   'offers tool navigation with no active destination on a 404 at %s',
   async (path) => {
@@ -338,6 +379,7 @@ it('opens Board setup from an unavailable Board', async () => {
 
   expect(await screen.findByRole('heading', { name: 'Board not found or expired' }))
     .toBeInTheDocument();
+  expect(document.title).toBe('Board Not Found — Retrocks');
   expect(screen.getByRole('link', { name: 'Retrocks' })).toHaveAttribute('href', '/');
 
   const recoveryLink = screen.getByRole('link', { name: 'Create a new board' });
