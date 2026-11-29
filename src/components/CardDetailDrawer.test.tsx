@@ -156,9 +156,9 @@ describe('<CardDetailDrawer />', () => {
     flush();
 
     expect(fireEvent.keyDown(composer, { key: 'Enter', shiftKey: true })).toBe(true);
-    fireEvent.keyDown(composer, { key: 'Enter', isComposing: true });
+    expect(fireEvent.keyDown(composer, { key: 'Enter', isComposing: true })).toBe(true);
     expect(actions.createComment).not.toHaveBeenCalled();
-    fireEvent.keyDown(composer, { key: 'Enter', keyCode: 229 });
+    expect(fireEvent.keyDown(composer, { key: 'Enter', keyCode: 229 })).toBe(true);
     expect(actions.createComment).not.toHaveBeenCalled();
 
     expect(fireEvent.keyDown(composer, { key: 'Enter' })).toBe(false);
