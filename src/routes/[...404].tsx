@@ -13,7 +13,10 @@ export default function NotFound() {
   return (
     <>
       <Title>Page Not Found — Retrocks</Title>
-      <PageMessage title="Page not found" message="Check the address or return to Retrocks to create a Board.">
+      <PageMessage
+        title="Page not found"
+        message="Check the address or return to Retrocks to create a Retro Board or a Pointing Poker Room."
+      >
         <a href={paths()} class="page-message-action">Back to Retrocks</a>
       </PageMessage>
     </>

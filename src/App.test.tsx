@@ -337,8 +337,17 @@ it.each(['/p/room/unknown', '/b', '/b/board_expired_12345678/unknown'])(
 
     expect(await screen.findByRole('heading', { name: 'Page not found', level: 1 }))
       .toBeInTheDocument();
+    expect(screen.getByText(
+      'Check the address or return to Retrocks to create a Retro Board or a Pointing Poker Room.',
+    )).toBeInTheDocument();
     const header = within(screen.getByRole('banner'));
-    expect(header.getByRole('navigation', { name: 'Retrocks tools' })).toBeInTheDocument();
+    const tools = within(header.getByRole('navigation', { name: 'Retrocks tools' }));
+    const retro = tools.getByRole('link', { name: 'Retrospectives' });
+    const poker = tools.getByRole('link', { name: 'Pointing Poker' });
+    expect(retro).toHaveAttribute('href', '/retro');
+    expect(poker).toHaveAttribute('href', '/pointing-poker');
+    expect(retro.tabIndex).toBe(0);
+    expect(poker.tabIndex).toBe(0);
     for (const link of header.getAllByRole('link')) {
       expect(link).not.toHaveAttribute('aria-current', 'page');
     }
