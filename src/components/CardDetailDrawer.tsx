@@ -184,6 +184,7 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
             {...contentProps}
             aria-labelledby={undefined}
             aria-label="Card details"
+            data-column-accent={column()?.accent}
             data-board-overlay="true"
             data-print-hide="true"
             class="board-drawer-panel"

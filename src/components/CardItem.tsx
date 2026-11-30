@@ -407,7 +407,7 @@ export default function CardItem(props: CardItemProps) {
               </label>
               <Show
                 when={props.card.actionOwner}
-                fallback={<LucideIcon icon={Flag} class="size-3.5 shrink-0 text-col-sky" />}
+                fallback={<LucideIcon icon={Flag} class="size-3.5 shrink-0 text-focus" />}
               >
                 <span class="min-w-0 wrap-anywhere rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-text-muted">
                   {props.card.actionOwner}

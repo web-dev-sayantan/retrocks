@@ -1301,6 +1301,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                                     {...tabProps}
                                     id={`column-tab-${bucket.column.id}`}
                                     aria-controls={`column-${bucket.column.id}`}
+                                    data-column-accent={bucket.column.accent}
                                   />
                                 )}
                                 class="inline-flex min-h-11 min-w-11 max-w-[min(17rem,72vw)] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-3 text-[13px] font-medium text-text-muted transition-colors hover:text-text active:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus data-selected:bg-surface data-selected:text-text data-selected:shadow-xs"
@@ -1541,6 +1542,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
               <div
                 data-print-hide="true"
                 ref={mobileComposerBarEl}
+                data-column-accent={targetCol().accent}
                 class="board-mobile-composer sticky bottom-(--keyboard-inset,0px) z-20 border-t border-border px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:hidden"
               >
                 <Show when={mobileDrafts[targetCol().id]?.error}>

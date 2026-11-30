@@ -723,6 +723,25 @@
     0 1px 2px rgb(0 0 0 / 0.03);
 }
 
+[data-column-accent='slate'] { --column-accent: var(--retrocks-col-slate); }
+[data-column-accent='sage'] { --column-accent: var(--retrocks-col-sage); }
+[data-column-accent='sky'] { --column-accent: var(--retrocks-col-sky); }
+[data-column-accent='amber'] { --column-accent: var(--retrocks-col-amber); }
+[data-column-accent='rose'] { --column-accent: var(--retrocks-col-rose); }
+[data-column-accent='violet'] { --column-accent: var(--retrocks-col-violet); }
+[data-column-accent='teal'] { --column-accent: var(--retrocks-col-teal); }
+[data-column-accent='coral'] { --column-accent: var(--retrocks-col-coral); }
+
+[data-column-accent] {
+  --retrocks-focus: color-mix(in srgb, var(--column-accent) 85%, black);
+  --retrocks-accent: color-mix(in srgb, var(--column-accent) 70%, black);
+}
+
+:is([data-theme='dark'], [data-theme='retro']) [data-column-accent] {
+  --retrocks-focus: var(--column-accent);
+  --retrocks-accent: var(--column-accent);
+}
+
 :is([data-theme='dark'], [data-theme='retro']) .board-column-rail {
   background: color-mix(in srgb, var(--retrocks-surface) 44%, var(--retrocks-canvas));
   border-color: color-mix(in srgb, var(--retrocks-border) 72%, transparent);

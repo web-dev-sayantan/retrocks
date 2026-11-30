@@ -183,9 +183,10 @@ export default function ColumnPanel(props: ColumnPanelProps) {
       aria-label={props.isMobile ? undefined : props.view.column.title}
       tabindex={props.isMobile && props.isMobileActive ? 0 : undefined}
       data-column-id={props.view.column.id}
+      data-column-accent={props.view.column.accent}
       onFocusIn={() => props.onActivateColumn?.(props.view.column.id)}
       class={[
-        'board-column-rail flex-col rounded-lg border transition-shadow',
+        'board-column-rail board-focus-ring flex-col rounded-lg border transition-shadow',
         {
           flex: props.isMobileActive,
           'hidden sm:flex': !props.isMobileActive,
@@ -278,7 +279,7 @@ export default function ColumnPanel(props: ColumnPanelProps) {
                   title="Action Column"
                   role="img"
                   aria-label="Action Column"
-                  class="inline-flex shrink-0 items-center text-col-sky"
+                  class="inline-flex shrink-0 items-center text-focus"
                 >
                   <LucideIcon icon={Flag} class="size-3.5" strokeWidth={2} />
                 </span>

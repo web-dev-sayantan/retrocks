@@ -25,7 +25,7 @@ export default function Document(props: ParentProps) {
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
-        <link rel="icon" href="/favicon.ico" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <title>Retrocks</title>
         {/* eslint-disable-next-line solid/no-innerhtml */}
         <script nonce={scriptNonce} innerHTML={THEME_INIT_SCRIPT} />
