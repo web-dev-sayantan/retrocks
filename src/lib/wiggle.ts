@@ -21,20 +21,20 @@ export function createWiggle(durationMs = UI_WIGGLE_DURATION_MS): WiggleControll
   let target: HTMLElement | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  function cancel() {
+  function clearTimer() {
     if (timer !== undefined) {
       clearTimeout(timer);
       timer = undefined;
     }
+  }
+
+  function cancel() {
+    clearTimer();
     setWiggling(false);
   }
 
   function trigger() {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      timer = undefined;
-    }
-
+    clearTimer();
     if (wiggling() && target && typeof target.getAnimations === 'function') {
       for (const animation of target.getAnimations()) {
         if ('animationName' in animation && animation.animationName === 'ui-wiggle') {
@@ -51,7 +51,7 @@ export function createWiggle(durationMs = UI_WIGGLE_DURATION_MS): WiggleControll
     }, durationMs);
   }
 
-  onCleanup(cancel);
+  onCleanup(clearTimer);
 
   return {
     wiggling,

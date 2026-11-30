@@ -68,7 +68,7 @@ export default function Home() {
 
           <TabsPanel value="poker" class="home-tab-panel">
             <div class="home-stage-inner grid gap-6 sm:gap-7">
-              <PokerSnapshot />
+              <PokerSnapshot animated />
               <div class="flex justify-center">
                 <a href={pokerSetupPath} class={setupLinkClass}>
                   Create a Room

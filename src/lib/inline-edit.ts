@@ -289,7 +289,6 @@ export function createInlineEditSession(options: InlineEditSessionOptions): Inli
     inputEl = undefined;
     containerEl = undefined;
     tap.reset();
-    save.reset();
   });
 
   return {
