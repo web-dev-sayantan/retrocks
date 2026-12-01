@@ -7,6 +7,7 @@ import { Errored, Loading, Show, type ParentProps } from 'solid-js';
 import { env } from 'virtual:solid-env/client';
 
 import './App.css';
+import AppFooter from './components/AppFooter';
 import BoardConfirmDialog from './components/BoardConfirmDialog';
 import BoardRobotsMeta from './components/BoardRobotsMeta';
 import LucideIcon from './components/LucideIcon';
@@ -99,6 +100,9 @@ function AppShell(props: ParentProps) {
           {props.children}
         </Loading>
       </Errored>
+      <Show when={homeMatch() || retroMatch() || pokerSetupMatch()}>
+        <AppFooter />
+      </Show>
       <OverlayHost
         toast={{
           align: 'center',

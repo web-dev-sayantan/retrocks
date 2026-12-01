@@ -182,6 +182,12 @@
     background-color: var(--retrocks-canvas);
     color: var(--retrocks-text);
   }
+
+  @media screen {
+    body:has(> [data-app-footer]) {
+      @apply flex flex-col;
+    }
+  }
 }
 
 @layer components {

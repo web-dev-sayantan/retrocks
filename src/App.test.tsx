@@ -79,6 +79,32 @@ it.each([
   }
 });
 
+it.each(['/', '/retro', '/pointing-poker'])('shows the portfolio and project links on %s', (path) => {
+  window.history.replaceState(null, '', path);
+  render(() => <App />);
+
+  const footer = within(screen.getByRole('contentinfo'));
+  const links = [
+    ['An average dev', 'https://www.anaverage.dev'],
+    ['GitHub', 'https://github.com/webdevsayantan'],
+    ['LinkedIn', 'https://www.linkedin.com/in/webdevsayantan/'],
+    ['Star on Github', 'https://github.com/web-dev-sayantan/retrocks'],
+  ];
+  expect(footer.getByText('Created by')).toContainElement(footer.getByRole('link', { name: 'An average dev' }));
+  for (const [name, href] of links) {
+    const link = footer.getByRole('link', { name });
+    expect(link).toHaveAttribute('href', href);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveAccessibleDescription('Opens in a new tab');
+  }
+  for (const name of ['GitHub', 'LinkedIn']) {
+    const link = footer.getByRole('link', { name });
+    expect(link).toHaveTextContent(/^$/);
+    expect(link.querySelector('svg')).toBeInTheDocument();
+  }
+});
+
 const room: PokerLiveRoomView = {
   id: 'abcdefghijklmnopqrstuv',
   name: 'Poker Room',
@@ -99,6 +125,7 @@ function expectRoomMasthead() {
   expect(within(header).getByRole('link', { name: 'Retrocks home' })).toHaveAttribute('href', '/');
   expect(within(header).getByRole('button', { name: 'Switch to dark theme' })).toBeInTheDocument();
   expect(screen.queryByRole('navigation', { name: 'Retrocks tools' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
   return header;
 }
 
@@ -296,6 +323,7 @@ it('retains the Board masthead on a Board route', async () => {
   const heading = await screen.findByRole('heading', { name: board.title, level: 1 });
   expect(screen.getAllByRole('banner').some((banner) => banner.contains(heading))).toBe(true);
   expect(screen.queryByRole('navigation', { name: 'Retrocks tools' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
 });
 
 it('updates the document title after a Board rename and navigation', async () => {
@@ -346,6 +374,7 @@ it.each(['/p/room/unknown', '/b', '/b/board_expired_12345678/unknown'])(
 
     expect(await screen.findByRole('heading', { name: 'Page not found', level: 1 }))
       .toBeInTheDocument();
+    expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
     expect(screen.getByText(
       'Check the address or return to Retrocks to create a Retro Board or a Pointing Poker Room.',
     )).toBeInTheDocument();

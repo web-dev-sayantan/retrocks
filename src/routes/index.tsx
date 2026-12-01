@@ -82,9 +82,9 @@ export default function Home() {
         </div>
       </Tabs>
 
-      <footer class="mt-12 border-t border-border/70 pt-5 text-center text-[13px] leading-relaxed text-text-muted sm:mt-16">
+      <p class="mt-12 text-center text-[13px] leading-relaxed text-text-muted sm:mt-16">
         No accounts or tracking. Boards and Rooms are shared by link and expire automatically.
-      </footer>
+      </p>
     </main>
   );
 }
