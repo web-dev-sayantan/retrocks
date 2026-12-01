@@ -32,6 +32,11 @@ jobs:
           node-version: '26.14.0'
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - name: Lint and run Vitest
+        if: matrix.target == 'Node'
+        run: |
+          pnpm lint
+          pnpm test
       - name: Build production bundle
         run: pnpm run ${{ matrix.script }}
         env:

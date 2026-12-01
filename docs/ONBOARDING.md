@@ -22,7 +22,7 @@ openssl rand -base64 32
 | --- | --- |
 | `pnpm dev` | Default local dev on **Cloudflare Workers (`workerd`) + SQLite Durable Objects** (`http://127.0.0.1:3002`) |
 | `pnpm dev:node` | Standalone **Node.js + `node:sqlite` + SSE** fallback (`RETROCKS_RUNTIME=node`) |
-| `pnpm test` | Runs both Vitest projects: `client` (`jsdom`, `src/**/*.test.tsx`) and `server` (`node`, `src/server/**/*.test.ts`) |
+| `pnpm test` | Runs Vitest in `jsdom` for client tests (`src/**/*.test.tsx` and `src/lib/**/*.test.ts`) and in Node for server tests (`src/server/**/*.test.ts`) |
 | `pnpm typecheck` | TypeScript 7 check (`tsc --noEmit`) |
 | `pnpm lint` | Fast lint via `oxlint src` |
 | `pnpm knip` | Unused files, exports, and dependencies check |

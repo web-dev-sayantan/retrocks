@@ -45,15 +45,15 @@ export default defineConfig({
     globals: false,
     setupFiles: ['./vitest-setup.ts'],
     // Two projects because they need different halves of the framework:
-    // component tests run in a DOM against the browser build, server-runtime
-    // tests (the session suite) run in node against the real server build.
+    // Client tests run in a DOM against the browser build; server-runtime
+    // tests run in Node against the real server build.
     projects: [
       {
         extends: true,
         test: {
           name: 'client',
           environment: 'jsdom',
-          include: ['src/**/*.test.tsx'],
+          include: ['src/**/*.test.tsx', 'src/lib/**/*.test.ts'],
         },
       },
       {
