@@ -33,9 +33,11 @@ describe('<BoardCreator />', () => {
     expect(getByRole('heading', { name: 'Create a board' })).toBeInTheDocument();
     expect(getByLabelText('Board title (optional)')).toHaveValue('');
     expect(getByText('Standard Retro')).toBeInTheDocument();
+    const preview = within(getByRole('complementary', { name: 'Board preview' }));
     for (const name of ['Went Well', 'To Improve', 'Action Items']) {
-      expect(getByText(name)).toBeInTheDocument();
+      expect(preview.getByRole('heading', { name })).toBeInTheDocument();
     }
+    expect(preview.queryByRole('button')).toBeNull();
     expect(queryByText('Sailboat')).toBeNull();
     expect(queryByText('Start in Private Mode')).toBeNull();
 
@@ -166,6 +168,16 @@ describe('<BoardCreator />', () => {
     fireEvent.click(advancedToggle);
     flush();
     expect(queryByRole('button', { name: '180 days' })).toBeNull();
+
+    const preview = getByRole('complementary', { name: 'Board preview' });
+    expect(preview).toHaveAttribute('data-preview-private', 'true');
+    const previewContent = within(preview);
+    expect(previewContent.getByRole('heading', { name: 'Sprint 42 Retrospective' })).toBeInTheDocument();
+    expect(previewContent.getByRole('heading', { name: 'Follow-ups' })).toBeInTheDocument();
+    expect(previewContent.getByText('Checkout Team')).toBeInTheDocument();
+    expect(previewContent.getByText('10 votes')).toBeInTheDocument();
+    expect(previewContent.getByText('Private Mode')).toBeInTheDocument();
+    expect(previewContent.getByText('Expires after 180 days of inactivity')).toBeInTheDocument();
 
     fireEvent.click(getByRole('button', { name: /Create Board/i }));
     flush();

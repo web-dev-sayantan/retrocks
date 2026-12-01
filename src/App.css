@@ -262,6 +262,10 @@
   .board-workspace {
     --board-gutter: clamp(1rem, 4vw, 4rem);
     --board-width: 100rem;
+  }
+
+  .board-workspace,
+  .retro-board-preview {
     --board-display: 'Baskerville', Georgia, serif;
   }
 
@@ -811,27 +815,6 @@
     scale 300ms linear(0, 0.015 1%, 0.06 2.5%, 0.21 6%, 0.54 13%, 0.82 22%, 0.96 33%, 1.015 46%, 1.012 60%, 1.001 78%, 1);
 }
 
-/* Live Private Mode frosting on preview card silhouettes */
-.preview-card-ghost {
-  filter: blur(0px);
-  opacity: 1;
-  scale: 1;
-  transition:
-    filter 240ms ease-out,
-    opacity 200ms ease-out,
-    scale 320ms ease-out;
-  transition:
-    filter 240ms ease-out,
-    opacity 200ms ease-out,
-    scale 320ms linear(0, 0.012 1%, 0.045 2.5%, 0.165 6%, 0.44 13%, 0.715 22%, 0.885 32%, 0.968 43%, 1.003 55%, 1.006 67%, 1.001 82%, 1);
-}
-
-[data-preview-private='true'] .preview-card-ghost {
-  filter: blur(2.5px);
-  opacity: 0.52;
-  scale: 0.985;
-}
-
 @starting-style {
   .board-popover {
     opacity: 0;
@@ -960,10 +943,6 @@
   .board-dialog-surface[data-starting-style],
   .board-dialog-surface[data-ending-style] {
     translate: none;
-    scale: 1;
-  }
-
-  [data-preview-private='true'] .preview-card-ghost {
     scale: 1;
   }
 }

@@ -45,6 +45,7 @@ import {
   type TemplateColumnDef,
 } from '../lib/templates';
 import LucideIcon from './LucideIcon';
+import { RetroPreviewColumn, RetroPreviewFrame, RetroPreviewPlaceholder } from './RetroBoardPreview';
 
 interface EditableColumn {
   localId: string;
@@ -238,148 +239,78 @@ function SegmentedField<T>(props: {
   );
 }
 
-const PREVIEW_CARD_WIDTHS: readonly [string, string][] = [
-  ['w-4/5', 'w-3/5'],
-  ['w-11/12', 'w-1/2'],
-  ['w-3/4', 'w-2/3'],
-  ['w-5/6', 'w-7/12'],
-];
-
 function BoardPreview(props: {
   title: string;
   subtitle: string;
   columns: readonly EditableColumn[];
   voteLimit: VoteLimitOption;
-  maxVotesPerCard: MaxVotesPerCardOption;
   isBlurred: boolean;
   retentionDays: RetentionDaysOption;
 }) {
   const columnGridClass = () => {
     const count = props.columns.length;
-    if (count <= 1) return 'grid-cols-1';
-    if (count === 2) return 'grid-cols-2';
-    if (count === 3) return 'grid-cols-1 sm:grid-cols-3';
-    if (count === 4) return 'grid-cols-2';
-    return 'grid-cols-2 sm:grid-cols-3';
-  };
-
-  const voteSummary = () => {
-    if (props.voteLimit === null) return 'Unlimited votes';
-    return `${props.voteLimit} votes`;
+    if (count === 1) return 'grid-cols-1';
+    if (count === 2 || count === 4) return '@xs/retro-preview:grid-cols-2';
+    return '@xs/retro-preview:grid-cols-2 @min-[26rem]/retro-preview:grid-cols-3';
   };
 
   return (
-    <aside
-      aria-label="Board preview"
-      data-preview-private={props.isBlurred ? 'true' : 'false'}
-      class="home-preview-frame overflow-hidden rounded-lg border border-border bg-surface"
-    >
-      <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-border/75 px-4 py-3.5 sm:px-5 sm:py-4">
-        <div class="min-w-[12rem] flex-1">
-          <p class="truncate text-base font-semibold tracking-[-0.02em] text-text">
-            {props.title}
-          </p>
-          <Show when={props.subtitle}>
-            <p class="mt-0.5 truncate text-xs text-text-muted">{props.subtitle}</p>
-          </Show>
-        </div>
-
-        <div class="flex shrink-0 flex-wrap items-center gap-1.5">
-          <Show when={props.isBlurred}>
-            <span class="preview-pill-enter inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-2.5 py-1 text-xs font-medium text-text">
-              <LucideIcon icon={EyeOff} class="size-3 text-text-muted" strokeWidth={2} />
-              <span>Private Mode</span>
+    <aside aria-label="Board preview" data-preview-private={props.isBlurred ? 'true' : 'false'}>
+      <RetroPreviewFrame
+        title={props.title}
+        subtitle={props.subtitle}
+        isPrivate={props.isBlurred}
+        status={
+          <>
+            <span class="inline-flex items-center gap-1">
+              <LucideIcon icon={Vote} class="size-3 text-text-muted" />
+              {props.voteLimit === null ? 'Unlimited votes' : `${props.voteLimit} votes`}
             </span>
-          </Show>
-          <span class="inline-flex items-center gap-1.5 rounded-full bg-surface-subtle px-2.5 py-1 text-xs font-medium text-text-muted tabular-nums">
-            <LucideIcon icon={Vote} class="size-3" strokeWidth={1.9} />
-            <span>{voteSummary()}</span>
-          </span>
-        </div>
-      </div>
-
-      <div class="bg-canvas/70 p-3.5 sm:p-4">
-        <div class={['grid gap-2.5 sm:gap-3', columnGridClass()]}>
+            <Show when={props.isBlurred}>
+              <span class="preview-pill-enter inline-flex items-center gap-1">
+                <LucideIcon icon={EyeOff} class="size-3 text-accent" />
+                Private Mode
+              </span>
+            </Show>
+          </>
+        }
+      >
+        <div class={['grid gap-x-3 gap-y-4 p-3 @sm/retro-preview:p-5 @lg/retro-preview:gap-x-5', columnGridClass()]}>
           <For each={props.columns}>
-            {(column, index) => (
-              <div class="preview-column-item flex min-w-0 flex-col overflow-hidden rounded-md border border-border/80 bg-surface">
-                <div
-                  aria-hidden="true"
-                  class={['h-1 w-full transition-colors duration-200', COLUMN_ACCENT_STYLES[column.accent].bar]}
-                />
-                <div
-                  class={[
-                    'flex items-center justify-between gap-1.5 border-b border-border/60 px-3 py-2 transition-colors duration-200',
-                    COLUMN_ACCENT_STYLES[column.accent].tint,
-                  ]}
-                >
-                  <span class="min-w-0 text-xs font-semibold text-text [overflow-wrap:anywhere]">
-                    {column.title || 'Untitled Column'}
-                  </span>
-                  <Show when={column.isActionColumn}>
-                    <span
-                      title="Action Column"
-                      class="inline-flex shrink-0 items-center text-col-sky"
-                    >
-                      <LucideIcon icon={Flag} class="size-3" strokeWidth={2} />
-                    </span>
-                  </Show>
-                </div>
-
-                <div aria-hidden="true" class="space-y-2 p-2.5">
-                  <div class="preview-card-ghost rounded-sm border border-border/55 bg-canvas/85 p-2">
-                    <div
-                      class={[
-                        'h-2 rounded-full bg-border/75',
-                        PREVIEW_CARD_WIDTHS[index() % PREVIEW_CARD_WIDTHS.length][0],
-                      ]}
-                    />
-                    <div
-                      class={[
-                        'mt-1.5 h-1.5 rounded-full bg-border/45',
-                        PREVIEW_CARD_WIDTHS[index() % PREVIEW_CARD_WIDTHS.length][1],
-                      ]}
-                    />
-                  </div>
-                  <Show when={props.columns.length <= 4}>
-                    <div class="preview-card-ghost rounded-sm border border-border/55 bg-canvas/85 p-2">
-                      <div
-                        class={[
-                          'h-2 rounded-full bg-border/70',
-                          PREVIEW_CARD_WIDTHS[(index() + 1) % PREVIEW_CARD_WIDTHS.length][0],
-                        ]}
-                      />
-                      <div
-                        class={[
-                          'mt-1.5 h-1.5 rounded-full bg-border/40',
-                          PREVIEW_CARD_WIDTHS[(index() + 2) % PREVIEW_CARD_WIDTHS.length][1],
-                        ]}
-                      />
-                    </div>
-                  </Show>
-                </div>
-              </div>
+            {(column) => (
+              <RetroPreviewColumn
+                title={column.title || 'Untitled Column'}
+                accent={column.accent}
+                isActionColumn={column.isActionColumn}
+                count={props.columns.length <= 4 ? 2 : 1}
+                class="preview-column-item"
+              >
+                <RetroPreviewPlaceholder hidden={props.isBlurred} wide />
+                <Show when={props.columns.length <= 4}>
+                  <RetroPreviewPlaceholder hidden={props.isBlurred} />
+                </Show>
+              </RetroPreviewColumn>
             )}
           </For>
         </div>
 
         <Show when={props.isBlurred}>
-          <p class="disclosure-reveal mt-3 text-center text-xs text-text-muted">
+          <p class="disclosure-reveal px-3 pb-3 text-center text-xs text-text-muted">
             Cards stay hidden until the Facilitator reveals them.
           </p>
         </Show>
-      </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-surface px-4 py-2.5 text-xs text-text-muted sm:px-5">
-        <span class="inline-flex items-center gap-1.5">
-          <LucideIcon icon={ShieldCheck} class="size-3.5 text-accent" strokeWidth={1.9} />
-          <span>No account required</span>
-        </span>
-        <span class="inline-flex items-center gap-1.5 tabular-nums">
-          <LucideIcon icon={Clock} class="size-3.5" strokeWidth={1.8} />
-          <span>Expires after {props.retentionDays} days of inactivity</span>
-        </span>
-      </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-surface px-3 py-2.5 text-xs text-text-muted @sm/retro-preview:px-5">
+          <span class="inline-flex items-center gap-1.5">
+            <LucideIcon icon={ShieldCheck} class="size-3.5 text-accent" strokeWidth={1.9} />
+            <span>No account required</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5 tabular-nums">
+            <LucideIcon icon={Clock} class="size-3.5" strokeWidth={1.8} />
+            <span>Expires after {props.retentionDays} days of inactivity</span>
+          </span>
+        </div>
+      </RetroPreviewFrame>
     </aside>
   );
 }
@@ -972,7 +903,6 @@ export default function BoardCreator(props: BoardCreatorProps) {
           subtitle={subtitle().trim()}
           columns={columns}
           voteLimit={voteLimit()}
-          maxVotesPerCard={maxVotesPerCard()}
           isBlurred={isBlurred()}
           retentionDays={retentionDays()}
         />
