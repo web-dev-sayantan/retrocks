@@ -50,6 +50,8 @@ export type BoardPolicyAction =
   | 'board:set-private-mode'
   | 'voting:configure'
   | 'voting:reset'
+  | 'ready:reset'
+  | 'spotlight:set'
   | 'board:set-lock'
   | 'board:delete'
   | 'facilitator:view-link'
@@ -99,9 +101,27 @@ export function decideBoardAction(
     case 'board:set-private-mode':
     case 'voting:configure':
     case 'voting:reset':
+    case 'ready:reset':
+    case 'spotlight:set':
       if (board.isLocked) return deny('board-locked');
       return board.isFacilitator ? ALLOWED : deny('facilitator-required');
   }
+}
+
+export function isReadySignalAvailable(board: {
+  isLocked: boolean;
+  isBlurred: boolean;
+  blindVoting: boolean;
+}): boolean {
+  return !board.isLocked && (board.isBlurred || board.blindVoting);
+}
+
+export function isSpotlightAvailable(board: { isLocked: boolean; isBlurred: boolean }): boolean {
+  return !board.isLocked && !board.isBlurred;
+}
+
+export function canControlSpotlight(board: { isFacilitator: boolean; isLocked: boolean; isBlurred: boolean }): boolean {
+  return board.isFacilitator && isSpotlightAvailable(board);
 }
 
 export type ColumnPolicyAction =

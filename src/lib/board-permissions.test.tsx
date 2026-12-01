@@ -86,6 +86,7 @@ function makeBoard(overrides: Partial<BoardViewDTO> = {}): BoardViewDTO {
     maxVotesPerCard: null,
     remainingVotes: null,
     isFacilitator: false,
+    facilitation: { myReady: false, readyCount: null, spotlight: null },
     timer: { endsAt: null, remainingMs: null, durationMs: null },
     version: 1,
     retentionDays: 30,

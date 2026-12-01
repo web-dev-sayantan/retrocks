@@ -56,6 +56,8 @@ function makeRawSnapshot(overrides?: Partial<RawBoardSnapshot>): RawBoardSnapsho
         isActionColumn: true,
       },
     ],
+    readyParticipantHashes: [],
+    spotlight: null,
     groups: [],
     cards: [
       {

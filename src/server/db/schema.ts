@@ -80,6 +80,16 @@ export const BOARD_SCHEMA_STATEMENTS: readonly string[] = [
     author_token_hash TEXT NOT NULL,
     created_at        INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS ready_signals (
+    board_id               TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    participant_token_hash TEXT NOT NULL,
+    PRIMARY KEY (board_id, participant_token_hash)
+  )`,
+  `CREATE TABLE IF NOT EXISTS board_spotlights (
+    board_id    TEXT PRIMARY KEY REFERENCES boards(id) ON DELETE CASCADE,
+    target_type TEXT NOT NULL CHECK (target_type IN ('card', 'group')),
+    target_id   TEXT NOT NULL
+  )`,
   `CREATE INDEX IF NOT EXISTS idx_columns_board ON columns(board_id, position)`,
   `CREATE INDEX IF NOT EXISTS idx_groups_board ON card_groups(board_id, column_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_cards_board ON cards(board_id, column_id, created_at)`,

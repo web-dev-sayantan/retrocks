@@ -88,6 +88,15 @@ const BoardSettingsDTOSchema = v.object({
   retentionDays: v.number(),
 });
 
+const BoardFacilitationDTOSchema = v.object({
+  myReady: v.boolean(),
+  readyCount: v.nullable(v.number()),
+  spotlight: v.nullable(v.object({
+    type: v.picklist(['card', 'group']),
+    id: v.string(),
+  })),
+});
+
 export const BoardViewDTOSchema = v.object({
   ...BoardSettingsDTOSchema.entries,
   id: v.string(),
@@ -95,6 +104,7 @@ export const BoardViewDTOSchema = v.object({
   remainingVotes: v.nullable(v.number()),
   isFacilitator: v.boolean(),
   timer: TimerStateDTOSchema,
+  facilitation: v.optional(BoardFacilitationDTOSchema, { myReady: false, readyCount: null, spotlight: null }),
   version: v.number(),
   createdAt: v.number(),
   lastActiveAt: v.number(),
@@ -107,6 +117,11 @@ const ReactionCountsSchema = v.record(v.picklist(REACTION_EMOJIS), v.number());
 const MyReactionsSchema = v.array(v.picklist(REACTION_EMOJIS));
 
 export const BoardEventSchema = v.variant('type', [
+  v.object({
+    type: v.literal('facilitation:updated'),
+    version: v.number(),
+    facilitation: BoardFacilitationDTOSchema,
+  }),
   v.object({
     type: v.literal('board:snapshot'),
     version: v.number(),

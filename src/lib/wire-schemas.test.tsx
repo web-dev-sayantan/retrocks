@@ -66,6 +66,7 @@ function makeBoard(): BoardViewDTO {
     maxVotesPerCard: null,
     remainingVotes: 5,
     isFacilitator: true,
+    facilitation: { myReady: false, readyCount: null, spotlight: null },
     timer: { endsAt: null, remainingMs: null, durationMs: null },
     version: 1,
     retentionDays: 90,
@@ -132,6 +133,15 @@ describe('parseBoardLiveMessage', () => {
     expect(parseBoardLiveMessage('{"type":"board:deleted","version":9}')).toEqual({
       type: 'board:deleted',
       version: 9,
+    });
+  });
+
+  it('parses Board snapshots from before facilitation support', () => {
+    const { facilitation: _, ...board } = makeBoard();
+    expect(parseBoardLiveMessage(JSON.stringify({
+      type: 'board:snapshot', version: board.version, serverNow: 1000, board,
+    }))).toMatchObject({
+      board: { facilitation: { myReady: false, readyCount: null, spotlight: null } },
     });
   });
 

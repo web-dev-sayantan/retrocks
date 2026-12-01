@@ -172,6 +172,17 @@ export interface BoardSettingsDTO {
   retentionDays: number;
 }
 
+export interface BoardFacilitationDTO {
+  myReady: boolean;
+  readyCount: number | null;
+  spotlight: SpotlightTarget | null;
+}
+
+export interface SpotlightTarget {
+  type: 'card' | 'group';
+  id: string;
+}
+
 export interface BoardViewDTO {
   id: string;
   title: string;
@@ -186,6 +197,7 @@ export interface BoardViewDTO {
   remainingVotes: number | null;
   isFacilitator: boolean;
   timer: TimerStateDTO;
+  facilitation: BoardFacilitationDTO;
   version: number;
   retentionDays: number;
   createdAt: number;
@@ -201,6 +213,7 @@ export type BoardEvent =
   | { type: 'board:deleted'; version: number }
   | { type: 'presence:count'; count: number }
   | { type: 'timer:updated'; version: number; serverNow: number; timer: TimerStateDTO }
+  | { type: 'facilitation:updated'; version: number; facilitation: BoardFacilitationDTO }
   | { type: 'column:upserted'; version: number; column: ColumnDTO }
   | { type: 'column:deleted'; version: number; columnId: string }
   | { type: 'columns:reordered'; version: number; columnIds: string[] }

@@ -6,6 +6,7 @@ import type {
   BoardTemplateId,
   ColumnAccent,
   ReactionEmoji,
+  SpotlightTarget,
 } from '../../lib/board-types';
 import type { TimerChange } from '../../lib/schemas';
 
@@ -102,6 +103,8 @@ export interface RawBoardSnapshot {
   votes: RawVoteRow[];
   reactions: RawReactionRow[];
   comments: RawCommentRow[];
+  readyParticipantHashes: string[];
+  spotlight: SpotlightTarget | null;
 }
 
 export interface CreateBoardColumnRecord {
@@ -143,6 +146,9 @@ export type BoardMutationCommand =
       allowParticipantGroup?: boolean;
     }
   | { type: 'voting:reset' }
+  | { type: 'ready:set'; ready: boolean }
+  | { type: 'ready:reset' }
+  | { type: 'spotlight:set'; target: SpotlightTarget | null }
   | { type: 'vote:change'; targetType: 'card' | 'group'; targetId: string; delta: 1 | -1 }
   | { type: 'board:rename'; title: string; subtitle?: string }
   | { type: 'timer:update'; change: TimerChange }
@@ -191,6 +197,7 @@ export type BoardMutationCommand =
   | { type: 'column:delete'; columnId: string };
 
 export type RawBoardMutationEvent =
+  | { type: 'facilitation:updated'; version: number }
   | { type: 'timer:updated'; version: number; serverNow: number }
   | { type: 'board:snapshot'; version: number }
   | {

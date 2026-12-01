@@ -193,6 +193,12 @@ const CustomVoteLimitSchema = v.nullable(
 );
 
 export const BoardCommandSchema = v.variant('type', [
+  v.object({ type: v.literal('ready:set'), ready: v.boolean() }),
+  v.object({ type: v.literal('ready:reset') }),
+  v.object({
+    type: v.literal('spotlight:set'),
+    target: v.nullable(v.object({ type: v.picklist(['card', 'group']), id: EntityIdSchema })),
+  }),
   v.object({
     type: v.literal('board:rename'),
     title: BoardTitleSchema,

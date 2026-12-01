@@ -1,6 +1,6 @@
 import { Menu, MenuItem, MenuTrigger } from '@ui-sdk/solid/menu';
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/solid/collapsible';
-import { ArrowRightLeft, Check, ChevronRight, Pencil, Ungroup, X } from 'lucide';
+import { ArrowRightLeft, Check, ChevronRight, Focus, Pencil, Ungroup, X } from 'lucide';
 import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
 
 import type { BoardMutationResult } from '../lib/board-controller';
@@ -261,6 +261,18 @@ export default function CardGroupItem(props: CardGroupItemProps) {
                       </For>
                     </BoardMenuContent>
                   </Menu>
+                </Show>
+
+                <Show when={workspace.startSpotlight}>
+                  <button
+                    type="button"
+                    aria-label="Spotlight Card Group"
+                    title="Spotlight Card Group"
+                    onClick={() => workspace.startSpotlight?.({ type: 'group', id: props.group.id })}
+                    class={actionButtonClass}
+                  >
+                    <LucideIcon icon={Focus} />
+                  </button>
                 </Show>
 
                 <button

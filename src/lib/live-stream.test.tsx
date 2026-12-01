@@ -82,6 +82,7 @@ function makeSnapshot(version: number, connectionId?: string): BoardLiveMessage 
     maxVotesPerCard: null,
     remainingVotes: null,
     isFacilitator: false,
+    facilitation: { myReady: false, readyCount: null, spotlight: null },
     timer: { endsAt: null, remainingMs: null, durationMs: null },
     version,
     retentionDays: 90,

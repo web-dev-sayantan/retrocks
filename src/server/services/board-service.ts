@@ -338,6 +338,9 @@ function toStoreMutationCommand(
     case 'vote:change':
     case 'voting:configure':
     case 'voting:reset':
+    case 'ready:set':
+    case 'ready:reset':
+    case 'spotlight:set':
       return command;
   }
 }

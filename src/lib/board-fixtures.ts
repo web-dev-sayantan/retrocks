@@ -64,6 +64,7 @@ function makeBoardView(overrides?: Partial<BoardViewDTO>): BoardViewDTO {
     maxVotesPerCard: null,
     remainingVotes: 5,
     isFacilitator: true,
+    facilitation: { myReady: false, readyCount: null, spotlight: null },
     timer: { endsAt: null, remainingMs: null, durationMs: null },
     version: 1,
     retentionDays: 90,
@@ -452,6 +453,9 @@ function createFakeBoardDispatcher(initialBoard: BoardViewDTO): {
         case 'comment:delete':
         case 'vote:change':
         case 'voting:configure':
+        case 'ready:set':
+        case 'ready:reset':
+        case 'spotlight:set':
         case 'voting:reset':
           throw new Error(`Unhandled fake command: ${command.type}`);
       }

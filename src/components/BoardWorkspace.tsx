@@ -51,6 +51,7 @@ import {
   canControlFacilitation,
   canFacilitate,
 } from '../lib/board-permissions';
+import { canControlSpotlight } from '../lib/board-policy';
 import {
   createBoardController,
   type BoardCommandDispatcher,
@@ -71,6 +72,7 @@ import {
   MAX_COLUMN_TITLE_LENGTH,
   type BoardViewDTO,
   type ColumnAccent,
+  type SpotlightTarget,
 } from '../lib/board-types';
 import {
   createBoardProjection,
@@ -90,7 +92,8 @@ import { createTimerChime, isTimerAudioMuted } from '../lib/timer-chime';
 import ActionItemsDrawer from './ActionItemsDrawer';
 import BoardFilterBar from './BoardFilterBar';
 import BoardMenuContent from './BoardMenuContent';
-import BoardStatus from './BoardStatus';
+import BoardSpotlight from './BoardSpotlight';
+import BoardStatus, { BoardModeAnnouncements } from './BoardStatus';
 import BoardVotingSettings from './BoardVotingSettings';
 import {
   BoardWorkspaceContext,
@@ -355,6 +358,16 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
   const [isCardDetailOpen, setIsCardDetailOpen] = createSignal(false);
   let cardDetailTrigger: HTMLButtonElement | undefined;
   let boardMain: HTMLElement | undefined;
+  const spotlightActive = createMemo(() => controller.board()?.facilitation.spotlight != null);
+  const [isFollowingSpotlight, setFollowingSpotlight] = createSignal(() => spotlightActive());
+
+  function startSpotlight(target: SpotlightTarget): void { void selectSpotlight(target); }
+  async function selectSpotlight(target: SpotlightTarget | null): Promise<void> {
+    const result = await controller.changeSpotlight(target);
+    if (!result.ok) return;
+    setFollowingSpotlight(spotlightActive());
+    boardMain?.focus();
+  }
 
   // Action Items Drawer state
   const [isActionItemsOpen, setIsActionItemsOpen] = createSignal(false);
@@ -437,36 +450,6 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
       }
     },
   );
-
-  const boardModes = createMemo(() => {
-    const board = controller.board();
-    return board && {
-      id: board.id,
-      isBlurred: board.isBlurred,
-      blindVoting: board.blindVoting,
-      isLocked: board.isLocked,
-    };
-  });
-  const boardModeStatus = createMemo<{
-    modes: ReturnType<typeof boardModes>;
-    announcement: string;
-  }>((previous) => {
-    const modes = boardModes();
-    const before = previous?.modes;
-    if (!modes || before?.id !== modes.id) return { modes, announcement: '' };
-
-    const changes: string[] = [];
-    if (modes.isBlurred !== before.isBlurred) {
-      changes.push(modes.isBlurred ? 'Private Mode is on.' : 'All Cards revealed.');
-    }
-    if (modes.blindVoting !== before.blindVoting) {
-      changes.push(modes.blindVoting ? 'Blind Voting is on.' : 'Blind Voting is off.');
-    }
-    if (modes.isLocked !== before.isLocked) {
-      changes.push(modes.isLocked ? 'Board locked.' : 'Board unlocked.');
-    }
-    return { modes, announcement: changes.join(' ') };
-  });
 
   let unavailableHeading: HTMLHeadingElement | undefined;
 
@@ -604,7 +587,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
   // Global Board shortcuts. useShortcut pauses them while someone types and
   // while a modal layer is open; shortcuts.list() feeds the help surface.
   useShortcut(
-    () => (controller.board() ? '/' : null),
+    () => (controller.board() && !isFollowingSpotlight() ? '/' : null),
     () => {
       if (searchInputEl?.isConnected) {
         searchInputEl.focus();
@@ -617,7 +600,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
   useShortcut(
     () => {
       const board = controller.board();
-      return board && canContribute(board) ? 'n' : null;
+      return board && !isFollowingSpotlight() && canContribute(board) ? 'n' : null;
     },
     () => {
       const targetCol = activeMobileColumn();
@@ -853,6 +836,9 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
           transfer,
           actions: controller,
           openCardDetail: handleOpenCardDetail,
+          get startSpotlight() {
+            return canControlSpotlight(board()) ? startSpotlight : undefined;
+          },
         };
         const hasStickyFacilitationSignals = () =>
           board().timer.durationMs !== null ||
@@ -873,9 +859,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
           <Show when={isPrinting()}>
             <PrintBoard board={board()} />
           </Show>
-          <div aria-live="polite" aria-atomic="true" class="sr-only">
-            {boardModeStatus().announcement}
-          </div>
+          <BoardModeAnnouncements board={board()} />
           <header ref={attachMastheadObserver} role="banner" class="board-masthead">
             <div class="board-container grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 pt-2 sm:pt-3">
               <BoardHomeLink href={props.homeHref ?? '/'} class="justify-self-start" />
@@ -1148,61 +1132,63 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
             />
           </Show>
 
-          <BoardFilterBar
-            query={searchQuery()}
-            filter={quickFilter()}
-            requestedSortMode={sortMode()}
-            effectiveSortMode={view.effectiveSortMode}
-            blindVoting={board().blindVoting}
-            hasActiveFilter={view.hasActiveFilter}
-            hasSearchQuery={view.hasSearchQuery}
-            stuck={isMastheadOutOfView()}
-            stickyStatus={
-              hasStickyFacilitationSignals() ? (
-                <>
-                  <StickyTimerBadge timer={board().timer} clock={controller.timerClock()} />
-                  <Show when={board().isBlurred}>
-                    <Show
-                      when={canControlFacilitation(board())}
-                      fallback={
-                        <span class="inline-flex items-center gap-1 text-xs font-medium text-text">
-                          <LucideIcon icon={EyeOff} class="size-3.5 text-accent" strokeWidth={1.9} />
-                          <span>Private Mode</span>
-                        </span>
-                      }
-                    >
-                      <button
-                        type="button"
-                        disabled={controller.isChangingPrivateMode()}
-                        onClick={(event) => void togglePrivateMode({ dramatic: event.shiftKey })}
-                        class="spring-press board-focus-ring inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm bg-accent px-2 text-xs font-semibold text-accent-contrast hover:opacity-92 disabled:opacity-50"
+          <Show when={!isFollowingSpotlight()}>
+            <BoardFilterBar
+              query={searchQuery()}
+              filter={quickFilter()}
+              requestedSortMode={sortMode()}
+              effectiveSortMode={view.effectiveSortMode}
+              blindVoting={board().blindVoting}
+              hasActiveFilter={view.hasActiveFilter}
+              hasSearchQuery={view.hasSearchQuery}
+              stuck={isMastheadOutOfView()}
+              stickyStatus={
+                hasStickyFacilitationSignals() ? (
+                  <>
+                    <StickyTimerBadge timer={board().timer} clock={controller.timerClock()} />
+                    <Show when={board().isBlurred}>
+                      <Show
+                        when={canControlFacilitation(board())}
+                        fallback={
+                          <span class="inline-flex items-center gap-1 text-xs font-medium text-text">
+                            <LucideIcon icon={EyeOff} class="size-3.5 text-accent" strokeWidth={1.9} />
+                            <span>Private Mode</span>
+                          </span>
+                        }
                       >
-                        <LucideIcon icon={Eye} class="size-3.5" strokeWidth={1.9} />
-                        <span>Reveal All</span>
-                      </button>
+                        <button
+                          type="button"
+                          disabled={controller.isChangingPrivateMode()}
+                          onClick={(event) => void togglePrivateMode({ dramatic: event.shiftKey })}
+                          class="spring-press board-focus-ring inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm bg-accent px-2 text-xs font-semibold text-accent-contrast hover:opacity-92 disabled:opacity-50"
+                        >
+                          <LucideIcon icon={Eye} class="size-3.5" strokeWidth={1.9} />
+                          <span>Reveal All</span>
+                        </button>
+                      </Show>
                     </Show>
-                  </Show>
-                  <Show when={board().voteLimit !== null}>
-                    <span class="inline-flex items-center gap-1 text-xs font-medium text-text tabular-nums">
-                      <LucideIcon icon={Vote} class="size-3.5 text-text-muted" strokeWidth={1.85} />
-                      <span>{controller.voting().remainingVotes}/{board().voteLimit} votes</span>
-                    </span>
-                  </Show>
-                </>
-              ) : undefined
-            }
-            widenSearch={secretSearch()?.id === 'scope-creep'}
-            matchedCardCount={view.matchedCardCount}
-            totalCardCount={view.totalCardCount}
-            onQueryChange={setSearchQuery}
-            onFilterChange={setQuickFilter}
-            onSortChange={setSortMode}
-            onResetFilters={resetFilters}
-            onAddColumn={addColumnToolbarAction()}
-            onSearchInputRef={(el) => {
-              searchInputEl = el;
-            }}
-          />
+                    <Show when={board().voteLimit !== null}>
+                      <span class="inline-flex items-center gap-1 text-xs font-medium text-text tabular-nums">
+                        <LucideIcon icon={Vote} class="size-3.5 text-text-muted" strokeWidth={1.85} />
+                        <span>{controller.voting().remainingVotes}/{board().voteLimit} votes</span>
+                      </span>
+                    </Show>
+                  </>
+                ) : undefined
+              }
+              widenSearch={secretSearch()?.id === 'scope-creep'}
+              matchedCardCount={view.matchedCardCount}
+              totalCardCount={view.totalCardCount}
+              onQueryChange={setSearchQuery}
+              onFilterChange={setQuickFilter}
+              onSortChange={setSortMode}
+              onResetFilters={resetFilters}
+              onAddColumn={addColumnToolbarAction()}
+              onSearchInputRef={(el) => {
+                searchInputEl = el;
+              }}
+            />
+          </Show>
 
           <Show when={controller.claimPending()}>
             <BoardStatusBanner message="Claiming Facilitator access…" />
@@ -1230,6 +1216,14 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
             onTouchCancel={() => { swipeStart = undefined; }}
             class="board-container flex-1 pt-2 pb-5 sm:pt-7 sm:pb-8"
           >
+            <BoardSpotlight
+              board={board()}
+              following={isFollowingSpotlight()}
+              pending={controller.isSpotlightPending()}
+              onToggleFollowing={() => setFollowingSpotlight((following) => !following)}
+              onEnd={() => void selectSpotlight(null)}
+            />
+
             <Show when={secretSearch()}>
               <div class="relative mb-4 rounded-lg border border-dashed border-border bg-surface px-4 py-3 text-sm text-text-muted">
                 <p class="flex items-center gap-2">
@@ -1274,6 +1268,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
             <Tabs
               value={activeMobileColumn()?.id ?? null}
               onValueChange={setActiveColumnId}
+              hidden={isFollowingSpotlight()}
               class="board-column-deck relative"
               data-can-manage={canControlFacilitation(board()) ? '' : undefined}
               style={showMobileStickyStatus() ? { '--board-mobile-tab-offset': '2.125rem' } : undefined}
@@ -1535,7 +1530,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
 
           {/* Mobile (< 640px) bottom-anchored quick-add Card bar */}
           <Show
-            when={canContribute(board()) && activeMobileColumn()}
+            when={!isFollowingSpotlight() && canContribute(board()) && activeMobileColumn()}
             fallback={
               <Show when={board().isLocked}>
                 <p data-print-hide="true" class="sticky bottom-0 z-20 border-t border-border bg-surface px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-sm text-text-muted sm:hidden">
