@@ -423,7 +423,7 @@
   }
 
   @media screen and (width >= 40rem) {
-    .board-column-rail {
+    [data-board-columns] > .board-column-rail {
       @apply grid grid-rows-subgrid;
       grid-row: span calc(var(--board-stream-rows) + 1);
     }

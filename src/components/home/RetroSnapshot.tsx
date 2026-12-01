@@ -130,7 +130,7 @@ export default function RetroSnapshot() {
               </RetroPreviewColumn>
 
               <RetroPreviewColumn title="Action Items" accent="sky" count={2} isActionColumn class="col-span-full @min-[26rem]/retro-preview:col-span-1">
-                <div class="grid grid-cols-2 gap-x-3 @min-[26rem]/retro-preview:grid-cols-1">
+                <div class="grid grid-cols-1 gap-x-3 @xs/retro-preview:grid-cols-2 @min-[26rem]/retro-preview:grid-cols-1">
                   <RetroPreviewNote
                     text="Automate preview envs"
                     votes={2}
