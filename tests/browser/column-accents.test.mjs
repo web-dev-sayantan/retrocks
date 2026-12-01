@@ -56,8 +56,16 @@ test('Column interaction accents follow the header color on desktop and mobile',
   await details.waitFor({ state: 'hidden' });
 
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [name, accent] of [['Went Well', sage], ['To Improve', teal]]) {
+  for (const [name, accent] of [['Went Well', sage], ['To Improve', teal], ['Went Well', sage]]) {
     await page.getByRole('tab', { name: new RegExp(name) }).click();
+    const navigation = page.getByRole('navigation', { name: 'Board Columns' });
+    const options = navigation.getByRole('button', { name: `Column options for ${name}`, exact: true });
+    await options.click();
+    const menu = page.getByRole('menu', { name: `Options for ${name}`, exact: true });
+    await menu.waitFor();
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+
     const quickAdd = page.getByRole('textbox', { name: `Quick add card to ${name}`, exact: true });
     await quickAdd.focus();
     assert.equal(await color(quickAdd, 'outlineColor'), accent);

@@ -605,11 +605,6 @@
     box-shadow: var(--board-gutter, 1rem) 0 var(--retrocks-canvas), calc(-1 * var(--board-gutter, 1rem)) 0 var(--retrocks-canvas);
   }
 
-  .board-column-deck[data-can-manage] .board-column-tabs-bar {
-    /* Reserve the options button plus a gap so tab labels fade out instead of running under it. */
-    padding-inline-end: 3.25rem;
-  }
-
   .board-column-cap,
   .board-column-cap-row {
     display: contents;
@@ -629,17 +624,6 @@
 
   .board-column-editor {
     @apply bottom-auto h-11 bg-canvas;
-  }
-
-  .board-column-options {
-    /* Keep menu ownership in the Column panel while sharing the sticky tab row. */
-    position: sticky;
-    inset-block-start: var(--board-mobile-tab-offset, 0.125rem);
-    z-index: 21;
-    order: -1;
-    align-self: flex-end;
-    margin-block-start: -3rem;
-    margin-block-end: 0.25rem;
   }
 }
 
@@ -889,12 +873,12 @@
   --retrocks-accent: var(--column-accent);
 }
 
-.board-column-rail[data-column-accent] {
+:is(.board-column-rail, .board-column-options)[data-column-accent] {
   --retrocks-border: color-mix(in oklab, var(--column-accent) 35%, var(--retrocks-canvas));
   --retrocks-control: color-mix(in oklab, var(--column-accent) 70%, var(--retrocks-canvas));
 }
 
-.board-column-rail[data-column-accent] :is(button, [role='button']):not(.bg-accent, .board-edit-save, .board-edit-cancel) svg {
+:is(.board-column-rail, .board-column-options)[data-column-accent] :is(button, [role='button']):not(.bg-accent, .board-edit-save, .board-edit-cancel) svg {
   @apply text-accent;
 }
 

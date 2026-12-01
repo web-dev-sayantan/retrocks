@@ -329,6 +329,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
   let swipeStart: { x: number; y: number; touchId: number } | undefined;
   let columnTabListEl: HTMLDivElement | undefined;
   let columnTabViewportEl: HTMLDivElement | undefined;
+  let columnOptionsMountEl: HTMLDivElement | undefined;
   let mobileComposerBarEl: HTMLDivElement | undefined;
 
   // Card Detail Drawer state
@@ -1246,8 +1247,6 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
               onValueChange={setActiveColumnId}
               hidden={isFollowingSpotlight()}
               class="board-column-deck relative"
-              data-can-manage={canControlFacilitation(board()) ? '' : undefined}
-              style={showMobileStickyStatus() ? { '--board-mobile-tab-offset': '2.125rem' } : undefined}
             >
               <nav
                 aria-label="Board Columns"
@@ -1276,8 +1275,8 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                     </Show>
                   </div>
                 </Show>
-                <div class="board-column-tabs-bar">
-                  <ScrollArea class="scroll-edge-fade w-full border-b border-border bg-transparent">
+                <div class="flex min-w-0 items-center gap-2 border-b border-border">
+                  <ScrollArea class="scroll-edge-fade min-w-0 flex-1 bg-transparent">
                     <ScrollAreaViewport ref={columnTabViewportEl}>
                       <ScrollAreaContent>
                         <TabsList ref={columnTabListEl} aria-label="Select Column">
@@ -1318,6 +1317,11 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                       </ScrollAreaContent>
                     </ScrollAreaViewport>
                   </ScrollArea>
+                  <div
+                    ref={columnOptionsMountEl}
+                    hidden={!canControlFacilitation(board())}
+                    class="min-w-11 shrink-0"
+                  />
                 </div>
               </nav>
               <div
@@ -1337,6 +1341,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                       hasActiveFilter={view.hasActiveFilter}
                       isMobile={isMobileBoard()}
                       isMobileActive={resolvedActiveColumnIndex() === index()}
+                      mobileOptionsMount={columnOptionsMountEl}
                       isHorizontalSnap={isHorizontalSnap()}
                       onResetFilters={resetFilters}
                       onRegisterComposer={registerColumnComposer}

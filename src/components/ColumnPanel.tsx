@@ -1,3 +1,4 @@
+import { Portal } from '@solidjs/web';
 import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from '@ui-sdk/solid/menu';
 import { Textarea } from '@ui-sdk/solid/textarea';
 import {
@@ -41,6 +42,7 @@ export interface ColumnPanelProps {
   hasActiveFilter: boolean;
   isMobile: boolean;
   isMobileActive: boolean;
+  mobileOptionsMount?: HTMLElement;
   isHorizontalSnap: boolean;
   onResetFilters: () => void;
   onRegisterComposer?: (
@@ -56,17 +58,7 @@ export default function ColumnPanel(props: ColumnPanelProps) {
   const [cardError, setCardError] = createSignal<string | null>(null);
   const [isCreatingCard, setIsCreatingCard] = createSignal(false);
 
-  const [menuOpen, setMenuOpen] = createSignal(false);
   const isDeletingColumn = () => workspace.actions.isColumnPending(props.view.column.id, 'delete');
-
-  createEffect(
-    () => workspace.isLocked,
-    (locked) => {
-      if (locked) {
-        setMenuOpen(false);
-      }
-    },
-  );
 
   const cardCountLabel = createMemo(() => {
     const total = props.view.column.cardCount;
@@ -139,11 +131,6 @@ export default function ColumnPanel(props: ColumnPanelProps) {
     }
   }
 
-  function startRename(): void {
-    setMenuOpen(false);
-    titleEdit.start();
-  }
-
   async function saveColumnTitle(text: string): Promise<InlineEditOutcome> {
     const trimmed = text.trim();
     if (trimmed.length === 0) return false;
@@ -173,6 +160,126 @@ export default function ColumnPanel(props: ColumnPanelProps) {
     await workspace.actions.deleteColumn(props.view.column.id);
   }
 
+  function ColumnOptions() {
+    const [menuOpen, setMenuOpen] = createSignal(false);
+
+    return (
+      <div
+        data-print-hide="true"
+        data-column-accent={props.view.column.accent}
+        class={['board-column-options', { 'max-sm:hidden': !props.isMobile }]}
+      >
+        <Menu open={menuOpen()} onOpenChange={setMenuOpen}>
+          <MenuTrigger
+            aria-label={`Column options for ${props.view.column.title}`}
+            class={[
+              'spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-sm border border-transparent bg-transparent text-text-muted sm:min-h-8 sm:min-w-8',
+              'transition-colors hover:bg-surface-subtle hover:text-text data-open:bg-surface-subtle data-open:text-text',
+              'board-focus-ring',
+            ]}
+          >
+            <LucideIcon icon={Ellipsis} class="size-4" strokeWidth={1.9} />
+          </MenuTrigger>
+
+          <BoardMenuContent
+            finalFocus={titleEdit.isEditing() ? 'none' : undefined}
+            aria-label={`Options for ${props.view.column.title}`}
+            class="board-popover z-30 max-h-[min(60dvh,var(--available-height))] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-md border border-border bg-surface p-1 text-text shadow-lg"
+          >
+            <MenuItem
+              value="rename"
+              onSelect={() => {
+                setMenuOpen(false);
+                titleEdit.start();
+              }}
+              class="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs font-medium text-text hover:bg-surface-subtle data-highlighted:bg-surface-subtle sm:min-h-9"
+            >
+              <LucideIcon icon={Pencil} class="size-3.5 text-text-muted" strokeWidth={1.85} />
+              <span>Rename column</span>
+            </MenuItem>
+
+            <div class="mt-1 grid grid-cols-2 gap-1">
+              <MenuItem
+                value="move-left"
+                disabled={!canMoveLeft()}
+                onSelect={() => void handleReorder(-1)}
+                class="spring-press inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-sm border border-border/85 bg-surface px-2 py-1 text-xs font-medium text-text hover:bg-surface-subtle data-highlighted:bg-surface-subtle data-disabled:cursor-not-allowed data-disabled:opacity-40 sm:min-h-9"
+              >
+                <LucideIcon icon={ChevronLeft} class="size-3.5" strokeWidth={2} />
+                <span>Move left</span>
+              </MenuItem>
+              <MenuItem
+                value="move-right"
+                disabled={!canMoveRight()}
+                onSelect={() => void handleReorder(1)}
+                class="spring-press inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-sm border border-border/85 bg-surface px-2 py-1 text-xs font-medium text-text hover:bg-surface-subtle data-highlighted:bg-surface-subtle data-disabled:cursor-not-allowed data-disabled:opacity-40 sm:min-h-9"
+              >
+                <span>Move right</span>
+                <LucideIcon icon={ChevronRight} class="size-3.5" strokeWidth={2} />
+              </MenuItem>
+            </div>
+
+            <MenuSeparator class="my-2 border-t border-border/80" />
+            <div>
+              <p class="px-1 text-[11px] font-medium text-text-muted">
+                Accent color
+              </p>
+              <MenuRadioGroup<ColumnAccent>
+                aria-label="Accent color"
+                value={props.view.column.accent}
+                onValueChange={(accent) => { if (accent) void handleSelectAccent(accent); }}
+                class="mt-1.5 grid grid-cols-4 gap-1 px-1"
+              >
+                <For each={COLUMN_ACCENTS}>
+                  {(accent) => (
+                    <MenuRadioItem
+                      value={accent}
+                      aria-label={`Accent ${COLUMN_ACCENT_STYLES[accent].label}`}
+                      closeOnSelect
+                      class={[
+                        'spring-press flex min-h-11 cursor-pointer items-center justify-center rounded-sm border transition-colors sm:min-h-8',
+                        {
+                          'border-border bg-surface-subtle':
+                            props.view.column.accent === accent,
+                          'border-transparent hover:bg-surface-subtle data-highlighted:bg-surface-subtle':
+                            props.view.column.accent !== accent,
+                        },
+                      ]}
+                    >
+                      <span
+                        aria-hidden="true"
+                        class={[
+                          'size-3.5 rounded-full',
+                          COLUMN_ACCENT_STYLES[accent].swatch,
+                          {
+                            'ring-2 ring-text ring-offset-2 ring-offset-surface':
+                              props.view.column.accent === accent,
+                          },
+                        ]}
+                      />
+                    </MenuRadioItem>
+                  )}
+                </For>
+              </MenuRadioGroup>
+            </div>
+
+            <MenuSeparator class="my-2 border-t border-border/80" />
+            <MenuItem
+              value="delete"
+              disabled={!canDeleteColumn() || isDeletingColumn()}
+              title={deleteBlockedByHiddenCards() ? 'Reveal All before deleting a Column with hidden Cards.' : undefined}
+              onSelect={() => void requestDeleteColumn()}
+              class="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs font-medium text-rose-700 hover:bg-surface-subtle data-highlighted:bg-surface-subtle data-disabled:cursor-not-allowed data-disabled:opacity-40 dark:text-rose-300 sm:min-h-9"
+            >
+              <LucideIcon icon={Trash2} class="size-3.5" strokeWidth={1.85} />
+              <span>Delete column</span>
+            </MenuItem>
+          </BoardMenuContent>
+        </Menu>
+      </div>
+    );
+  }
+
   return (
     <section
       {...workspace.transfer.slot('column', () => ({ value: props.view.column.id }))}
@@ -196,6 +303,13 @@ export default function ColumnPanel(props: ColumnPanelProps) {
         'data-drop-armed:ring-1 data-drop-armed:ring-focus/30 data-drop-active:ring-2 data-drop-active:ring-focus/70',
       ]}
     >
+      <Show when={props.isMobile && props.isMobileActive && canManageColumn() && props.mobileOptionsMount}>
+        {(mount) => (
+          <Portal mount={mount()}>
+            <ColumnOptions />
+          </Portal>
+        )}
+      </Show>
       <div class="board-column-header">
         <div class="board-column-cap relative">
           <div
@@ -251,7 +365,7 @@ export default function ColumnPanel(props: ColumnPanelProps) {
                   <button
                     ref={titleButtonEl}
                     type="button"
-                    onClick={startRename}
+                    onClick={titleEdit.start}
                     title="Click to rename Column"
                     class={[
                       'min-h-11 w-full cursor-pointer rounded-sm text-left wrap-anywhere hover:underline sm:min-h-7',
@@ -285,118 +399,8 @@ export default function ColumnPanel(props: ColumnPanelProps) {
               </span>
               <span class="sr-only">{cardCountLabel()}</span>
 
-              <Show when={canManageColumn()}>
-                <div data-print-hide="true" class="board-column-options">
-                  <Menu
-                    open={menuOpen()}
-                    onOpenChange={(next) => {
-                      setMenuOpen(next);
-                    }}
-                  >
-                    <MenuTrigger
-                      aria-label={`Column options for ${props.view.column.title}`}
-                      class={[
-                        'spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-sm border border-transparent bg-transparent text-text-muted sm:min-h-8 sm:min-w-8',
-                        'transition-colors hover:bg-surface-subtle hover:text-text data-open:bg-surface-subtle data-open:text-text',
-                        'board-focus-ring',
-                      ]}
-                    >
-                      <LucideIcon icon={Ellipsis} class="size-4" strokeWidth={1.9} />
-                    </MenuTrigger>
-
-                    <BoardMenuContent
-                      finalFocus={titleEdit.isEditing() ? 'none' : undefined}
-                      aria-label={`Options for ${props.view.column.title}`}
-                      class="board-popover z-30 max-h-[min(60dvh,var(--available-height))] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-md border border-border bg-surface p-1 text-text shadow-lg"
-                    >
-                      <MenuItem
-                        value="rename"
-                        onSelect={startRename}
-                        class="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs font-medium text-text hover:bg-surface-subtle data-highlighted:bg-surface-subtle sm:min-h-9"
-                      >
-                        <LucideIcon icon={Pencil} class="size-3.5 text-text-muted" strokeWidth={1.85} />
-                        <span>Rename column</span>
-                      </MenuItem>
-
-                      <div class="mt-1 grid grid-cols-2 gap-1">
-                        <MenuItem
-                          value="move-left"
-                          disabled={!canMoveLeft()}
-                          onSelect={() => void handleReorder(-1)}
-                          class="spring-press inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-sm border border-border/85 bg-surface px-2 py-1 text-xs font-medium text-text hover:bg-surface-subtle data-highlighted:bg-surface-subtle data-disabled:cursor-not-allowed data-disabled:opacity-40 sm:min-h-9"
-                        >
-                          <LucideIcon icon={ChevronLeft} class="size-3.5" strokeWidth={2} />
-                          <span>Move left</span>
-                        </MenuItem>
-                        <MenuItem
-                          value="move-right"
-                          disabled={!canMoveRight()}
-                          onSelect={() => void handleReorder(1)}
-                          class="spring-press inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-sm border border-border/85 bg-surface px-2 py-1 text-xs font-medium text-text hover:bg-surface-subtle data-highlighted:bg-surface-subtle data-disabled:cursor-not-allowed data-disabled:opacity-40 sm:min-h-9"
-                        >
-                          <span>Move right</span>
-                          <LucideIcon icon={ChevronRight} class="size-3.5" strokeWidth={2} />
-                        </MenuItem>
-                      </div>
-
-                      <MenuSeparator class="my-2 border-t border-border/80" />
-                      <div>
-                        <p class="px-1 text-[11px] font-medium text-text-muted">
-                          Accent color
-                        </p>
-                        <MenuRadioGroup<ColumnAccent>
-                          aria-label="Accent color"
-                          value={props.view.column.accent}
-                          onValueChange={(accent) => { if (accent) void handleSelectAccent(accent); }}
-                          class="mt-1.5 grid grid-cols-4 gap-1 px-1"
-                        >
-                          <For each={COLUMN_ACCENTS}>
-                            {(accent) => (
-                              <MenuRadioItem
-                                value={accent}
-                                aria-label={`Accent ${COLUMN_ACCENT_STYLES[accent].label}`}
-                                closeOnSelect
-                                class={[
-                                  'spring-press flex min-h-11 cursor-pointer items-center justify-center rounded-sm border transition-colors sm:min-h-8',
-                                  {
-                                    'border-border bg-surface-subtle':
-                                      props.view.column.accent === accent,
-                                    'border-transparent hover:bg-surface-subtle data-highlighted:bg-surface-subtle':
-                                      props.view.column.accent !== accent,
-                                  },
-                                ]}
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  class={[
-                                    'size-3.5 rounded-full',
-                                    COLUMN_ACCENT_STYLES[accent].swatch,
-                                    {
-                                      'ring-2 ring-text ring-offset-2 ring-offset-surface':
-                                        props.view.column.accent === accent,
-                                    },
-                                  ]}
-                                />
-                              </MenuRadioItem>
-                            )}
-                          </For>
-                        </MenuRadioGroup>
-                      </div>
-
-                      <MenuSeparator class="my-2 border-t border-border/80" />
-                      <MenuItem
-                        value="delete"
-                        disabled={!canDeleteColumn() || isDeletingColumn()}
-                        title={deleteBlockedByHiddenCards() ? 'Reveal All before deleting a Column with hidden Cards.' : undefined}
-                        onSelect={() => void requestDeleteColumn()}
-                        class="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs font-medium text-rose-700 hover:bg-surface-subtle data-highlighted:bg-surface-subtle data-disabled:cursor-not-allowed data-disabled:opacity-40 dark:text-rose-300 sm:min-h-9"
-                      >
-                        <LucideIcon icon={Trash2} class="size-3.5" strokeWidth={1.85} />
-                        <span>Delete column</span>
-                      </MenuItem>
-                    </BoardMenuContent>
-                  </Menu>
-                </div>
+              <Show when={canManageColumn() && !props.isMobile}>
+                <ColumnOptions />
               </Show>
             </div>
           </div>
