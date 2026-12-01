@@ -17,11 +17,11 @@ Automate release verification and repair the affected Retro layouts. Give Board 
 5. As a mobile Facilitator, I want Column options to stay reachable alongside the tabs, so that I can manage the active Column. [Done: Commit SHA 912ce1944ae737ebdc7734e868e07d2a0e2810c8].
 6. As a keyboard Participant, I want the Column tabs to keep their selection, focus, and navigation behavior, so that I can use the Board without a pointer. [Done: Commit SHA 11211988780738ddec6453a5fdc9b219e26256a1].
 7. As a Facilitator, I want opening and closing a Column rename to preserve the Card layout and return focus appropriately, so that I can resume where I left off. [Done: Commit SHA f86d0938a053e461bd930adb696d5102c55e27d3].
-8. As a Facilitator creating a Board on desktop, I want to see the actual Columns in the preview, so that I can verify the template before creating it.
-9. As a Participant, I want an expired or deleted Board to become visibly unavailable, so that an obsolete view does not look live.
-10. As a Participant, I want to recover a missed update even when no one makes another change, so that I can trust the state shown on screen.
-11. As a Participant returning after a disconnect, I want a current view or an unavailable message, so that I can tell whether the Board or Room still exists.
-12. As a Facilitator adding a Story, I want a successful save to be acknowledged even if live delivery fails, so that the save does not invite a duplicate retry.
+8. As a Facilitator creating a Board on desktop, I want to see the actual Columns in the preview, so that I can verify the template before creating it. [Done: Commit SHA 11c21d029016cfd501d51cac33d29b5ac91568cd].
+9. As a Participant, I want an expired or deleted Board to become visibly unavailable, so that an obsolete view does not look live. [Done: Commit SHA 4249708292fc9b99fb24a467c3a24b02c382d272].
+10. As a Participant, I want to recover a missed update even when no one makes another change, so that I can trust the state shown on screen. [Done: Commit SHA 4249708292fc9b99fb24a467c3a24b02c382d272].
+11. As a Participant returning after a disconnect, I want a current view or an unavailable message, so that I can tell whether the Board or Room still exists. [Done: Commit SHA 4249708292fc9b99fb24a467c3a24b02c382d272].
+12. As a Facilitator adding a Story, I want a successful save to be acknowledged even if live delivery fails, so that the save does not invite a duplicate retry. [Done: Commit SHA 4249708292fc9b99fb24a467c3a24b02c382d272].
 13. As a Facilitator, I want a rejected command to give truthful feedback and leave the saved state intact, so that I can correct and retry it.
 14. As a Poker Participant, I want a summary when the Room closes and the existing Display Name flow when it reopens, so that I can resume estimation with the expected privacy.
 15. As a Participant in Private Mode or Blind Voting, I want initial loads and recovery snapshots to expose only my authorized view, so that concealed content stays private.
@@ -79,6 +79,6 @@ Changing Board or Room retention durations, adding accounts, redesigning routes 
 ## Further Notes
 
 - The responsive and cache fixes can proceed independently of the live recovery and commit fixes. Land the release checks with their first passing full run.
-- The Chrome checks against the Node production build cover mobile Column taps, the active Column options, keyboard and swipe navigation, and rename geometry and focus. The desktop `/retro` preview still fails the browser check pending story 8.
+- All 16 Chrome checks passed against a local Node production build, including the desktop and stacked `/retro` preview. A local Workers smoke test recovered a dropped Board update via the version heartbeat and resolved a dropped deletion frame via the watchdog and authenticated availability check.
 - The review verified Node and Cloudflare production builds, Chrome on the Node build, and the Cloudflare failure behavior through the local Durable Object harness. It did not verify a deployed Workers instance or measure production performance.
 - Related issues are #135 for overlapping responsive QA and #148 for the original landing preview direction. Existing guidance comes from ADRs 0001, 0002, 0004, and 0005 and the Room mutation publication spec.
