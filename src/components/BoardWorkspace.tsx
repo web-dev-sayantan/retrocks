@@ -318,9 +318,16 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
     const media = window.matchMedia?.('(width < 40rem)');
     if (!media) return;
     const update = () => setIsMobileBoard(media.matches);
+    const revealOnResize = () => {
+      if (media.matches) revealColumnTab(resolvedActiveColumnIndex());
+    };
     update();
     media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
+    window.addEventListener('resize', revealOnResize);
+    return () => {
+      media.removeEventListener('change', update);
+      window.removeEventListener('resize', revealOnResize);
+    };
   });
   const [activeColumnId, setActiveColumnId] = createSignal<string | null>(null);
   const [mobileDrafts, setMobileDrafts] = createStore<Record<string, { content: string; error: string | null }>>({});
@@ -712,7 +719,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
     }
   }
 
-  createEffect(resolvedActiveColumnIndex, (index) => {
+  function revealColumnTab(index: number): void {
     const viewport = columnTabViewportEl;
     const tab = columnTabListEl?.querySelectorAll<HTMLElement>('[role=tab]')[index];
     if (!viewport || !tab) return;
@@ -721,7 +728,12 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
     const offset = item.left < rail.left ? item.left - rail.left - 12
       : item.right > rail.right ? item.right - rail.right + 12 : 0;
     if (offset !== 0) viewport.scrollLeft += offset;
-  });
+  }
+
+  createEffect(
+    () => isMobileBoard() && !isFollowingSpotlight() ? resolvedActiveColumnIndex() : -1,
+    (index) => { if (index >= 0) revealColumnTab(index); },
+  );
 
   function handleTouchStart(event: TouchEvent): void {
     const touch = event.changedTouches[0];
@@ -1294,7 +1306,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                                       data-column-accent={bucket.column.accent}
                                     />
                                   )}
-                                  class="inline-flex min-h-11 min-w-11 max-w-[min(17rem,72vw)] shrink-0 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-2.5 text-[13px] font-medium text-text-muted transition-colors hover:text-text active:bg-surface-subtle/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus data-selected:border-(--column-accent) data-selected:font-semibold data-selected:text-text"
+                                  class="inline-flex min-h-11 min-w-11 max-w-[min(17rem,72vw)] shrink-0 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-2.5 text-[13px] font-medium text-text-muted transition-colors hover:text-text active:bg-surface-subtle/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus data-selected:border-(--column-accent) data-selected:text-text"
                                 >
                                   <span
                                     aria-hidden="true"
