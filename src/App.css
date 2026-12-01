@@ -228,6 +228,29 @@
   }
 }
 
+@utility public-page-container {
+  @apply mx-auto w-full max-w-4xl px-4 sm:px-6;
+}
+
+@media screen {
+  html:has(.home-masthead) {
+    scroll-padding-block-start: 6.5rem;
+  }
+}
+
+/* Fade the glass past the sticky edge so scrolling content comes into focus gradually. */
+@media screen and (not (prefers-reduced-transparency: reduce)) and (not (prefers-contrast: more)) and (not (forced-colors: active)) {
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (mask-image: linear-gradient(black, transparent)) {
+    .home-masthead::before {
+      @apply pointer-events-none absolute inset-x-0 top-0 -bottom-7 content-[''];
+      background: color-mix(in oklab, var(--retrocks-canvas) 44%, transparent);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      mask-image: linear-gradient(to bottom, black 0 52%, rgb(0 0 0 / 0.8) 70%, transparent);
+    }
+  }
+}
+
 /* Home & Setup floating Dynamic Island header material & depth */
 .home-island {
   background: color-mix(in srgb, var(--retrocks-surface) 82%, transparent);
@@ -240,7 +263,7 @@
     0 10px 28px -10px rgb(0 0 0 / 0.14);
 }
 
-:is([data-theme='dark'], [data-theme='retro']) .home-island {
+:where([data-theme='dark'], [data-theme='retro']) .home-island {
   background: color-mix(in srgb, var(--retrocks-surface) 78%, transparent);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.08),

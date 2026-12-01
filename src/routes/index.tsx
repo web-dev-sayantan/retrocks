@@ -20,7 +20,7 @@ const tabClass = [
 
 export default function Home() {
   return (
-    <main class="mx-auto max-w-4xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16 lg:pt-12 lg:pb-20">
+    <main class="public-page-container pt-6 pb-12 sm:pt-10 sm:pb-16 lg:pt-12 lg:pb-20">
       <Title>Retrocks — Sprint Retrospectives &amp; Pointing Poker</Title>
 
       <h1 class="text-center text-[2rem] leading-[1.08] font-semibold tracking-[-0.035em] text-balance lg:text-[2.75rem]">

@@ -30,8 +30,8 @@ function AppShell(props: ParentProps) {
       <Title>{env.VITE_APP_NAME}</Title>
       <BoardRobotsMeta pathname={location.pathname} />
       <Show when={!boardMatch() && !pokerRoomMatch()}>
-        <header class="pointer-events-none sticky top-0 z-30 px-3 pt-3 pb-1 min-[375px]:px-4 sm:px-6 sm:pt-4 print:hidden">
-          <div class="mx-auto flex max-w-6xl justify-center">
+        <header class="home-masthead pointer-events-none sticky top-0 z-30 px-3 pt-3 pb-1 min-[375px]:px-4 sm:px-6 sm:pt-4 print:hidden">
+          <div class="relative mx-auto flex max-w-6xl justify-center">
             <div class="home-island pointer-events-auto inline-flex w-full max-w-md items-center justify-between gap-1 rounded-full px-1.5 py-1.5 min-[375px]:gap-1.5 min-[375px]:px-2 sm:w-auto sm:max-w-none sm:gap-2.5">
               <a
                 href={paths()}
