@@ -232,9 +232,9 @@ export async function executeBoardMutation(
       snapshot: outcome.snapshot,
       events: outcome.rawEvents,
     });
-  } catch (error) {
+  } catch {
     // The write is already committed. Returning a failed write would invite retries.
-    console.error('Board live delivery failed', error);
+    console.error('Board live delivery failed', { operation: command.type });
   }
 
   const events: BoardEvent[] = projectMutationEventsForViewer(
@@ -292,9 +292,9 @@ async function deleteBoardById(boardId: string): Promise<BoardMutationSuccess> {
   };
   try {
     await getBoardRealtime().publish(boardId, event);
-  } catch (error) {
+  } catch {
     // Storage is already purged; returning a failed delete would invite retries.
-    console.error('Board delete live delivery failed', error);
+    console.error('Board live delivery failed', { operation: 'board:delete' });
   }
 
   return {

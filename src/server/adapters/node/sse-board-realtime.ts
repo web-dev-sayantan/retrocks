@@ -6,7 +6,7 @@ import { createNodeSseHub } from '../../live/node-sse-hub';
 import type { BoardRealtime, BoardStore, LiveViewerContext } from '../types';
 
 export interface NodeBoardRealtime extends BoardRealtime {
-  recordHeartbeat(boardId: string, connectionId: string, viewer: LiveViewerContext): boolean;
+  recordHeartbeat(boardId: string, connectionId: string, viewer: LiveViewerContext): Promise<boolean>;
   close(): void;
 }
 
@@ -47,13 +47,19 @@ export function createNodeBoardRealtime(getStore: () => Promise<BoardStore>): No
         return {
           initialMessage: { ...projectLiveSnapshot(snapshot, viewer), connectionId },
           shouldReplay: (message) =>
-            'version' in message && message.version > snapshot.board.version,
+            'version' in message && typeof message.version === 'number' && message.version > snapshot.board.version,
         };
       });
     },
 
-    recordHeartbeat(boardId, connectionId, viewer) {
-      return hub.recordHeartbeat(boardId, connectionId, viewer);
+    async recordHeartbeat(boardId, connectionId, viewer) {
+      const store = await getStore();
+      const version = await store.getBoardLiveVersion(boardId);
+      if (version === null) {
+        hub.publish(boardId, { project: () => ({ type: 'board:deleted', version: 0 }), terminal: true });
+        return false;
+      }
+      return hub.recordHeartbeat(boardId, connectionId, viewer, version);
     },
 
     async getPresenceCount(boardId) {

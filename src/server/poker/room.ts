@@ -24,6 +24,10 @@ import type { SqlRunner } from '../db/sql-runner';
 import { facilitatorTokenHashesMatch } from '../facilitator-capability';
 
 const ROOM_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+
+export function computePokerRoomExpiryAt(now: number): number {
+  return now + ROOM_TTL_MS;
+}
 const notFound = {
   ok: false,
   code: 'ROOM_NOT_FOUND',
@@ -320,6 +324,15 @@ export class PokerRoomStorage {
     ));
   }
 
+  liveVersion(id: string, now: number): number | null {
+    if (!this.hasSchema()) return null;
+    return this.db.get<{ version: number }>(
+      "SELECT json_extract(data, '$.version') AS version FROM poker_rooms WHERE id = ? AND expires_at > ?",
+      id,
+      now,
+    )?.version ?? null;
+  }
+
   snapshot(id: string, now: number = Date.now()): StoredPokerRoom | null {
     if (!this.hasSchema()) return null;
     const row = this.db.get<{ data: string }>(
@@ -366,7 +379,7 @@ export class PokerRoomStorage {
       id,
       name: name.trim() || POKER_DEFAULT_ROOM_NAME,
       version: 1,
-      expiresAt: now + ROOM_TTL_MS,
+      expiresAt: computePokerRoomExpiryAt(now),
       participants: [{ id: generateEntityId(), hash, displayName, isFacilitator: true }],
       stories: [],
       activeStoryId: null,

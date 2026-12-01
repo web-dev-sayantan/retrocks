@@ -215,7 +215,7 @@ it('persists optimistic, rolled-back, and live Room names and releases the strea
   vi.stubGlobal('EventSource', class extends EventTarget {
     constructor(url: string) {
       super();
-      expect(url).toBe(`/api/poker/${joined.id}/live`);
+      expect(url).toBe(`/api/poker/${joined.id}/live?resume=1`);
       receive = (event) => { this.dispatchEvent(event); };
     }
 

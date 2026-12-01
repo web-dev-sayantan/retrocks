@@ -76,13 +76,13 @@ export interface DurableObjectWebSocketHubOptions<Identity, Viewer extends objec
   /** Parses trusted Worker-stamped internal viewer identity headers; return `null` to reject with `401`. */
   parseIdentity(request: Request): Identity | null;
   /** Authorizes an incoming WebSocket upgrade and returns the initial frame or rejection/terminal decision. */
-  onConnect(identity: Identity, now: number): DurableObjectConnectDecision<Viewer, Message>;
+  onConnect(identity: Identity, now: number, request: Request): DurableObjectConnectDecision<Viewer, Message>;
   /** Builds the domain presence broadcast frame for currently active viewers, or `null` to skip. */
   createPresenceMessage(viewers: readonly Viewer[], now: number): Message | null;
   /** Optional gate to suppress presence broadcasts (e.g. closed or missing Rooms) before scanning sockets. */
   shouldBroadcastPresence?(now: number): boolean;
-  /** Optional availability/expiry check run on incoming client `'ping'` frames; return `false` to halt ping handling. */
-  onPing?(now: number): boolean;
+  /** Returns the committed version, or false after terminating an unavailable channel. */
+  onPing?(now: number): number | false | Promise<void>;
   /** Heartbeat timeout window in milliseconds; defaults to `LIVE_HEARTBEAT_TIMEOUT_MS`. */
   heartbeatTimeoutMs?: number;
 }
@@ -102,7 +102,7 @@ export interface DurableObjectWebSocketHub<Viewer extends object, Message> {
   ): void;
   closeAll(message: Message, reason: string): void;
   getActiveViewers(): Viewer[];
-  webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): void;
+  webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): void | Promise<void>;
   webSocketClose(socket: WebSocket): void;
   webSocketError(socket: WebSocket): void;
 }
@@ -226,7 +226,7 @@ export function createDurableObjectWebSocketHub<Identity, Viewer extends object,
       }
 
       const now = Date.now();
-      const decision = options.onConnect(identity, now);
+      const decision = options.onConnect(identity, now, request);
       if (decision.type === 'reject') {
         return noStoreEmptyResponse(decision.status);
       }
@@ -296,21 +296,23 @@ export function createDurableObjectWebSocketHub<Identity, Viewer extends object,
       return active.map(({ viewer }) => viewer);
     },
 
-    webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): void {
+    webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): void | Promise<void> {
       if (message !== 'ping') return;
       const attachment = readAttachment<Viewer>(socket);
       if (!attachment) return;
       const now = Date.now();
-      if (options.onPing && !options.onPing(now)) {
-        return;
-      }
+      const version = options.onPing?.(now);
+      if (version instanceof Promise) return version;
+      if (version === false) return;
       if (now - attachment.lastSeenAt > timeoutMs) {
         closeSafely(socket, 1001, 'Live connection timed out');
         broadcastPresence(new Set([socket]), now);
         return;
       }
       socket.serializeAttachment({ ...attachment, lastSeenAt: now });
-      const heartbeat: LiveHeartbeatMessage = { type: 'heartbeat' };
+      const heartbeat: LiveHeartbeatMessage = version === undefined
+        ? { type: 'heartbeat' }
+        : { type: 'heartbeat', version };
       const sent = sendMessage(socket, heartbeat);
       const excluded = sent ? undefined : new Set([socket]);
       const { prunedCount } = collectActive(excluded, now);

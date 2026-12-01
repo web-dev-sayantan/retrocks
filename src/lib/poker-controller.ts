@@ -577,15 +577,20 @@ export function createPokerRoomController(
     if (!activeId) return;
     if (typeof window === 'undefined') return;
     const stream = createLiveStream<PokerLiveMessage>(
-      `/api/poker/${encodeURIComponent(activeId)}/live`,
+      `/api/poker/${encodeURIComponent(activeId)}/live?resume=1`,
       {
         parse: parsePokerLiveMessage,
         handshake: (message) => (message.type === 'room:snapshot' ? message : undefined),
         isTerminal: (message) =>
           message.type === 'room:missing' ||
-          (message.type === 'room:snapshot' && message.room.closed),
+          (message.type === 'room:snapshot' && (message.room.closed || !message.room.viewer) && message.room.id === activeId
+            && shouldAcceptSnapshot(untrack(serverRoom), message.room)),
+        needsRecovery(message) {
+          if (message.type !== 'heartbeat' || message.version === undefined) return false;
+          return message.version > (untrack(serverRoom)?.version ?? 0);
+        },
         onMessage(message) {
-          if (message.type === 'room:snapshot') {
+          if (message.type === 'room:snapshot' && message.room.id === activeId) {
             applySnapshot(message.room);
           } else if (message.type === 'room:presence') {
             setOnline(message.online);

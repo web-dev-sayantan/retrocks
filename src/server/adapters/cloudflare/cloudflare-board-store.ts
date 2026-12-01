@@ -21,6 +21,7 @@ export interface BoardRoomRpcStub {
     now?: number,
   ): Promise<RawBoardSnapshot | null>;
   getBoardTokenSalt(boardId: string, now?: number): Promise<string | null>;
+  getBoardLiveVersion(boardId: string, now?: number): Promise<number | null>;
   getFacilitatorCapability(
     boardId: string,
     now?: number,
@@ -62,6 +63,9 @@ export function createCloudflareBoardStore(
     },
     getBoardTokenSalt(boardId: string, now?: number): Promise<string | null> {
       return stubFor(boardId).getBoardTokenSalt(boardId, now);
+    },
+    getBoardLiveVersion(boardId, now) {
+      return stubFor(boardId).getBoardLiveVersion(boardId, now);
     },
     getFacilitatorCapability(
       boardId: string,

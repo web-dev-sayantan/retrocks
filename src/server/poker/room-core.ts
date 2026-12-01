@@ -12,6 +12,7 @@ import type { SqlRunner } from '../db/sql-runner';
 import { createBoardWriteRateLimiter, type BoardWriteRateLimiter } from '../rate-limit';
 import {
   PokerRoomStorage,
+  computePokerRoomExpiryAt,
   pokerParticipant,
   pokerRoomRateLimited,
   projectPokerRoom,
@@ -48,13 +49,14 @@ export function projectPokerPublication(
 
 export type PokerLiveConnectDecision =
   | { readonly status: 'missing'; readonly message: Extract<PokerLiveMessage, { type: 'room:missing' }> }
-  | { readonly status: 'closed'; readonly message: Extract<PokerLiveMessage, { type: 'room:snapshot' }> }
+  | { readonly status: 'closed' | 'rejoin'; readonly message: Extract<PokerLiveMessage, { type: 'room:snapshot' }> }
   | { readonly status: 'unjoined'; readonly httpStatus: 403 }
   | { readonly status: 'joined'; readonly viewer: PokerLiveViewer; readonly room: PokerRoomView };
 
 export function evaluatePokerLiveConnect(
   room: StoredPokerRoom | null,
   hash: string,
+  resume = false,
 ): PokerLiveConnectDecision {
   if (!room) {
     return { status: 'missing', message: missingPokerRoom.frame };
@@ -67,7 +69,9 @@ export function evaluatePokerLiveConnect(
   }
   const participant = pokerParticipant(room, hash);
   if (!participant) {
-    return { status: 'unjoined', httpStatus: 403 };
+    return resume
+      ? { status: 'rejoin', message: { type: 'room:snapshot', room: projectPokerRoom(room, hash) } }
+      : { status: 'unjoined', httpStatus: 403 };
   }
   return {
     status: 'joined',
@@ -196,6 +200,7 @@ export interface PokerRoomCoreOptions {
 
 export interface PokerRoomCore extends PokerRoomOperations {
   isAvailable(id: string, now?: number): boolean;
+  liveVersion(id: string, now?: number): number | null;
   snapshot(id: string, now?: number): StoredPokerRoom | null;
   handleExpiry(id: string): Promise<'active' | 'expired'>;
   purgeExpired(now?: number): void;
@@ -210,8 +215,20 @@ export function createPokerRoomCore(
   const clock = options.now ?? (() => Date.now());
   const writeLimiter = options.writeLimiter ?? createBoardWriteRateLimiter();
 
-  async function publish(id: string, publication: PokerRoomPublication): Promise<void> {
-    await options.publisher?.publish(id, publication);
+  async function publish(id: string, publication: PokerRoomPublication, operation: string): Promise<void> {
+    try {
+      await options.publisher?.publish(id, publication);
+    } catch {
+      console.error('Poker Room live delivery failed', { operation });
+    }
+  }
+
+  async function rescheduleCommittedExpiry(id: string, expiresAt: number, operation: string): Promise<void> {
+    try {
+      await options.scheduleExpiry?.(id, expiresAt);
+    } catch {
+      console.error('Poker Room expiry scheduling failed', { operation });
+    }
   }
 
   async function clearExpiry(id: string): Promise<void> {
@@ -224,7 +241,7 @@ export function createPokerRoomCore(
   }
 
   async function handleMissingExpiry(id: string): Promise<void> {
-    await publish(id, missingPokerRoom);
+    await publish(id, missingPokerRoom, 'unavailable');
     await clearExpiry(id);
   }
 
@@ -240,8 +257,9 @@ export function createPokerRoomCore(
 
   return {
     async create(id, hash, displayName, name) {
-      const room = storage.create(id, hash, displayName, name, clock());
-      await options.scheduleExpiry?.(id, room.expiresAt);
+      const now = clock();
+      if (options.scheduleExpiry) await options.scheduleExpiry(id, computePokerRoomExpiryAt(now));
+      const room = storage.create(id, hash, displayName, name, now);
       return projectPokerRoom(room, hash);
     },
 
@@ -263,10 +281,10 @@ export function createPokerRoomCore(
         return handleExpiredFailure(id, result);
       }
       if (result.updated) {
-        await publish(id, pokerRoomSnapshot(result.room));
-        if (command.type !== 'join') {
-          await options.scheduleExpiry?.(id, result.room.expiresAt);
-        }
+        const expiry = command.type === 'join' ? undefined
+          : rescheduleCommittedExpiry(id, result.room.expiresAt, command.type);
+        await publish(id, pokerRoomSnapshot(result.room), command.type);
+        await expiry;
       }
       return { ok: true, room: projectPokerRoom(result.room, hash) };
     },
@@ -302,7 +320,7 @@ export function createPokerRoomCore(
         return handleExpiredFailure(id, result);
       }
       if (result.updated) {
-        await publish(id, pokerRoomSnapshot(result.room));
+        await publish(id, pokerRoomSnapshot(result.room), 'facilitator:replace');
       }
       return { ok: true, value: null };
     },
@@ -328,13 +346,17 @@ export function createPokerRoomCore(
         return handleExpiredFailure(id, result);
       }
       if (result.updated) {
-        await publish(id, pokerRoomSnapshot(result.room));
+        await publish(id, pokerRoomSnapshot(result.room), 'facilitator:claim');
       }
       return { ok: true, value: projectPokerRoom(result.room, hash) };
     },
 
     isAvailable(id, now = clock()) {
       return storage.isAvailable(id, now);
+    },
+
+    liveVersion(id, now = clock()) {
+      return storage.liveVersion(id, now);
     },
 
     snapshot(id, now = clock()) {

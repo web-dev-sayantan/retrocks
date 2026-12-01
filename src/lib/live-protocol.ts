@@ -1,4 +1,4 @@
-export type LiveHeartbeatMessage = { type: 'heartbeat' };
+export type LiveHeartbeatMessage = { type: 'heartbeat'; version?: number };
 
 export const LIVE_CONNECTION_HEADER = 'x-retrocks-live-connection';
 export const LIVE_HEARTBEAT_MS = 30_000;

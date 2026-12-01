@@ -81,13 +81,12 @@ export interface NodeSseHubOptions<Viewer, Message, HeartbeatViewer = Viewer> {
   formatPresence(viewers: readonly Viewer[]): Message;
   /**
    * Optional domain availability/expiry check invoked during heartbeat sweeps
-   * and incoming POST heartbeats. Returning a projector broadcasts a terminal
-   * frame to every subscriber on the channel and closes their streams.
+   * and incoming POST heartbeats. Returns a version or a terminal projector.
    */
   checkAvailability?(
     channelId: string,
     now: number,
-  ): ((viewer: Viewer) => Message) | null;
+  ): number | ((viewer: Viewer) => Message) | null;
 }
 
 export interface NodeSseHub<Viewer, Message, HeartbeatViewer = Viewer> {
@@ -104,6 +103,7 @@ export interface NodeSseHub<Viewer, Message, HeartbeatViewer = Viewer> {
     channelId: string,
     connectionId: string,
     viewer: HeartbeatViewer,
+    version?: number,
   ): boolean;
   getViewers(channelId: string): Viewer[];
   close(): void;
@@ -266,9 +266,9 @@ export function createNodeSseHub<Viewer, Message, HeartbeatViewer = Viewer>(
   function sweepConnections(): void {
     const now = Date.now();
     for (const [channelId, channel] of Array.from(channels.entries())) {
-      const terminalProject = options.checkAvailability?.(channelId, now) ?? null;
-      if (terminalProject) {
-        publish(channelId, { project: terminalProject, terminal: true });
+      const availability = options.checkAvailability?.(channelId, now);
+      if (typeof availability === 'function') {
+        publish(channelId, { project: availability, terminal: true });
         continue;
       }
       let pruned = false;
@@ -388,16 +388,16 @@ export function createNodeSseHub<Viewer, Message, HeartbeatViewer = Viewer>(
 
     publish,
 
-    recordHeartbeat(channelId, connectionId, viewer) {
+    recordHeartbeat(channelId, connectionId, viewer, version) {
       const connection = channels.get(channelId)?.get(connectionId);
       if (!connection || !options.matchesViewer(connection.viewer, viewer)) {
         return false;
       }
 
       const now = Date.now();
-      const terminalProject = options.checkAvailability?.(channelId, now) ?? null;
-      if (terminalProject) {
-        publish(channelId, { project: terminalProject, terminal: true });
+      const availability = options.checkAvailability?.(channelId, now);
+      if (typeof availability === 'function') {
+        publish(channelId, { project: availability, terminal: true });
         return true;
       }
 
@@ -410,6 +410,10 @@ export function createNodeSseHub<Viewer, Message, HeartbeatViewer = Viewer>(
       }
 
       connection.lastSeenAt = now;
+      const currentVersion = version ?? availability;
+      if (typeof currentVersion === 'number') {
+        return deliver(channelId, connection, { type: 'heartbeat', version: currentVersion }, null, true);
+      }
       return deliver(channelId, connection, HEARTBEAT_MESSAGE, HEARTBEAT_FRAME, true);
     },
 

@@ -113,9 +113,11 @@ function mountSession(
     initialFragmentToken?: string | null;
     useBrowserFragment?: boolean;
     claimFacilitatorLink?: BoardFacilitatorClaimer;
+    isUnavailable?: LiveTransport['isUnavailable'];
   } = {},
 ): SessionHarness {
   const { transport, connections } = createFakeLiveTransport();
+  transport.isUnavailable = options.isUnavailable;
   const { dispatchCommand } = createFakeBoardDispatcher(initialBoard ?? makeBoardView());
   const fragment = createFakeFragmentAdapter(options.initialFragmentToken ?? null);
   const claimLinkSpy = vi.fn<BoardFacilitatorClaimer>(
@@ -162,6 +164,62 @@ afterEach(() => {
 });
 
 describe('createBoardController', () => {
+  it('recovers the final missed update on a newer heartbeat and ignores duplicate or stale frames', async () => {
+    vi.useFakeTimers();
+    try {
+      const board = makeBoardView({ version: 3 });
+      const { controller, connections } = mountSession(board);
+      const first = connections[0];
+      first.emit({ type: 'heartbeat' });
+      first.emit({ type: 'heartbeat', version: 2 });
+      first.emit({ type: 'heartbeat', version: 3 });
+      first.emit({ type: 'board:deleted', version: 2 });
+      flush();
+      expect(first.closed).toBe(false);
+      expect(controller.board()?.version).toBe(3);
+
+      first.emit({ type: 'heartbeat', version: 4 });
+      first.emit({ type: 'heartbeat', version: 4 });
+      await vi.advanceTimersByTimeAsync(700);
+      expect(first.closed).toBe(true);
+      expect(connections).toHaveLength(2);
+      connections[1].emit({
+        type: 'board:snapshot', version: 4, serverNow: Date.now(),
+        board: { ...board, version: 4, title: 'Recovered Board' },
+      });
+      first.emit({ type: 'board:deleted', version: 5 });
+      flush();
+      expect(controller.board()).toMatchObject({ version: 4, title: 'Recovered Board' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('continues backoff after a failed availability check and stops on confirmed Board unavailability', async () => {
+    vi.useFakeTimers();
+    try {
+      const isUnavailable = vi.fn<NonNullable<LiveTransport['isUnavailable']>>()
+        .mockRejectedValueOnce(new Error('Network unavailable'))
+        .mockResolvedValueOnce(true);
+      const { controller, connections } = mountSession(makeBoardView(), { isUnavailable });
+      connections[0].fail();
+      connections[0].fail();
+      await vi.advanceTimersByTimeAsync(700);
+      expect(isUnavailable).toHaveBeenCalledTimes(1);
+      expect(controller.board()).not.toBeNull();
+      expect(connections).toHaveLength(2);
+
+      connections[1].fail();
+      await vi.advanceTimersByTimeAsync(30_000);
+      flush();
+      expect(isUnavailable).toHaveBeenCalledTimes(2);
+      expect(controller.board()).toBeNull();
+      expect(connections).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('returns uniform transfer outcomes and does not clobber a caller-reported error when an earlier transfer settles', async () => {
     const first = makeCard({ id: 'card_first' });
     const second = makeCard({ id: 'card_second' });

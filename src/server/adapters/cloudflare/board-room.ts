@@ -13,7 +13,6 @@ import type {
 import {
   SqlBoardOperations,
   computeBoardExpiryAt,
-  isBoardExpired,
 } from '../../db/sql-board-operations';
 import {
   createBoardWriteRateLimiter,
@@ -57,9 +56,9 @@ export class BoardRoom extends DurableObject<Cloudflare.Env> {
           isFacilitator: request.headers.get(LIVE_FACILITATOR_HEADER) === 'true',
         };
       },
-      onConnect: (viewer) => {
+      onConnect: (viewer, now) => {
         const boardId = this.ctx.id.name;
-        const snapshot = boardId ? this.ops.getBoardSnapshot(boardId) : null;
+        const snapshot = boardId ? this.ops.getBoardSnapshot(boardId, now) : null;
         if (!snapshot) return { type: 'reject', status: 404 };
         return {
           type: 'accept',
@@ -73,6 +72,15 @@ export class BoardRoom extends DurableObject<Cloudflare.Env> {
           count: new Set(viewers.map((viewer) => viewer.participantHash)).size,
         };
       },
+      onPing: (now) => {
+        const id = this.ctx.id.name;
+        const board = id ? this.ops.getBoardLifecycle(id) : null;
+        if (id && board) {
+          return board.expiresAt > now ? board.version : this.retireBoard(id, board.version, 'Board expired');
+        }
+        this.live.closeAll({ type: 'board:deleted', version: 0 }, 'Board unavailable');
+        return false;
+      },
     });
   }
 
@@ -82,51 +90,56 @@ export class BoardRoom extends DurableObject<Cloudflare.Env> {
     this.ops.resetSchemaState();
   }
 
-  async createBoard(record: CreateBoardRecord): Promise<RawBoardSnapshot> {
-    const snapshot = this.ops.createBoard(record);
-    await this.ctx.storage.setAlarm(
-      computeBoardExpiryAt(snapshot.board.lastActiveAt, snapshot.board.retentionDays),
-    );
-    return snapshot;
+  private retireBoard(boardId: string, version: number, reason: string): Promise<void> {
+    this.ops.deleteBoard(boardId);
+    this.live.closeAll({ type: 'board:deleted', version: version + 1 }, reason);
+    return this.wipeStorage();
   }
 
-  async getBoardSnapshot(
-    boardId: string,
-    now?: number,
-  ): Promise<RawBoardSnapshot | null> {
-    const hadTable = this.ops.hasBoardsTable();
-    const snapshot = this.ops.getBoardSnapshot(boardId, now);
-    if (!snapshot) {
-      if (hadTable) {
-        await this.wipeStorage();
-      }
+  private expireBoard(boardId: string, now: number): Promise<void> | undefined {
+    const board = this.ops.getBoardLifecycle(boardId);
+    if (board && board.expiresAt <= now) {
+      return this.retireBoard(boardId, board.version, 'Board expired');
+    }
+  }
+
+  async createBoard(record: CreateBoardRecord): Promise<RawBoardSnapshot> {
+    await this.ctx.storage.setAlarm(computeBoardExpiryAt(record.createdAt, record.retentionDays));
+    return this.ops.createBoard(record);
+  }
+
+  async getBoardSnapshot(boardId: string, now = Date.now()): Promise<RawBoardSnapshot | null> {
+    const expiry = this.expireBoard(boardId, now);
+    if (expiry) {
+      await expiry;
       return null;
     }
-    return snapshot;
+    return this.ops.getBoardSnapshot(boardId, now);
   }
 
-  async getBoardTokenSalt(
-    boardId: string,
-    now?: number,
-  ): Promise<string | null> {
-    const hadTable = this.ops.hasBoardsTable();
-    const salt = this.ops.getBoardTokenSalt(boardId, now);
-    if (salt === null && hadTable) {
-      await this.wipeStorage();
+  async getBoardTokenSalt(boardId: string, now = Date.now()): Promise<string | null> {
+    const expiry = this.expireBoard(boardId, now);
+    if (expiry) {
+      await expiry;
+      return null;
     }
-    return salt;
+    return this.ops.getBoardTokenSalt(boardId, now);
   }
 
-  async getFacilitatorCapability(
-    boardId: string,
-    now?: number,
-  ): Promise<FacilitatorCapability | null> {
-    const hadTable = this.ops.hasBoardsTable();
-    const capability = this.ops.getFacilitatorCapability(boardId, now);
-    if (!capability && hadTable) {
-      await this.wipeStorage();
+  async getBoardLiveVersion(boardId: string, now = Date.now()): Promise<number | null> {
+    const board = this.ops.getBoardLifecycle(boardId);
+    if (!board || board.expiresAt > now) return board?.version ?? null;
+    await this.retireBoard(boardId, board.version, 'Board expired');
+    return null;
+  }
+
+  async getFacilitatorCapability(boardId: string, now = Date.now()): Promise<FacilitatorCapability | null> {
+    const expiry = this.expireBoard(boardId, now);
+    if (expiry) {
+      await expiry;
+      return null;
     }
-    return capability;
+    return this.ops.getFacilitatorCapability(boardId, now);
   }
 
   async mutateBoard(
@@ -144,24 +157,30 @@ export class BoardRoom extends DurableObject<Cloudflare.Env> {
       };
     }
 
-    const hadTable = this.ops.hasBoardsTable();
+    const expiry = this.expireBoard(boardId, now);
+    if (expiry) {
+      await expiry;
+      return { ok: false, code: 'BOARD_NOT_FOUND', message: 'Board not found or expired.' };
+    }
+
     const outcome = this.ops.mutateBoard(boardId, actor, command, now);
     if (outcome.ok) {
-      await this.ctx.storage.setAlarm(
-        computeBoardExpiryAt(outcome.lastActiveAt, outcome.retentionDays),
-      );
-    } else if (outcome.code === 'BOARD_NOT_FOUND' && hadTable) {
-      await this.wipeStorage();
+      try {
+        await this.ctx.storage.setAlarm(
+          computeBoardExpiryAt(outcome.lastActiveAt, outcome.retentionDays),
+        );
+      } catch {
+        console.error('Board mutation expiry scheduling failed');
+      }
     }
     return outcome;
   }
 
   async deleteBoard(boardId: string): Promise<boolean> {
-    const deleted = this.ops.deleteBoard(boardId);
-    if (deleted) {
-      await this.wipeStorage();
-    }
-    return deleted;
+    const board = this.ops.getBoardLifecycle(boardId);
+    if (!board) return false;
+    await this.retireBoard(boardId, board.version, 'Board deleted');
+    return true;
   }
 
   async updateFacilitatorTokenEncryption(
@@ -172,40 +191,26 @@ export class BoardRoom extends DurableObject<Cloudflare.Env> {
   }
 
   async alarm(): Promise<void> {
-    if (!this.ops.hasBoardsTable()) {
+    const boardId = this.ctx.id.name;
+    const board = boardId ? this.ops.getBoardLifecycle(boardId) : null;
+    if (!boardId || !board) {
+      if (this.ops.hasBoardsTable()) await this.wipeStorage();
       return;
     }
-    const row = this.ctx.storage.sql
-      .exec('SELECT id, version, last_active_at, retention_days FROM boards LIMIT 1')
-      .toArray()[0] as
-      | { id: string; version: number; last_active_at: number; retention_days: number }
-      | undefined;
-
-    if (!row) {
-      await this.wipeStorage();
-      return;
-    }
-
-    const now = Date.now();
-    if (
-      isBoardExpired(
-        {
-          lastActiveAt: row.last_active_at,
-          retentionDays: row.retention_days,
-        },
-        now,
-      )
-    ) {
-      this.live.closeAll({ type: 'board:deleted', version: row.version + 1 }, 'Board expired');
-      await this.wipeStorage();
+    if (board.expiresAt <= Date.now()) {
+      await this.retireBoard(boardId, board.version, 'Board expired');
     } else {
-      await this.ctx.storage.setAlarm(
-        computeBoardExpiryAt(row.last_active_at, row.retention_days),
-      );
+      await this.ctx.storage.setAlarm(board.expiresAt);
     }
   }
 
   async fetch(request: Request): Promise<Response> {
+    const boardId = this.ctx.id.name;
+    if (boardId && request.headers.get('upgrade')?.toLowerCase() === 'websocket'
+        && request.headers.get(LIVE_PARTICIPANT_HEADER)?.trim()) {
+      const expiry = this.expireBoard(boardId, Date.now());
+      if (expiry) await expiry;
+    }
     return this.live.fetch(request);
   }
 
@@ -230,8 +235,8 @@ export class BoardRoom extends DurableObject<Cloudflare.Env> {
     return new Set(this.live.getActiveViewers().map((viewer) => viewer.participantHash)).size;
   }
 
-  webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): void {
-    this.live.webSocketMessage(socket, message);
+  webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): void | Promise<void> {
+    return this.live.webSocketMessage(socket, message);
   }
 
   webSocketClose(socket: WebSocket): void {

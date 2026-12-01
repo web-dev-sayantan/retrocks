@@ -23,6 +23,7 @@ export interface BoardStore {
     now?: number,
   ): Promise<RawBoardSnapshot | null>;
   getBoardTokenSalt(boardId: string, now?: number): Promise<string | null>;
+  getBoardLiveVersion(boardId: string, now?: number): Promise<number | null>;
   getFacilitatorCapability(
     boardId: string,
     now?: number,
@@ -65,6 +66,6 @@ export interface BoardRealtime {
     boardId: string,
     connectionId: string,
     viewer: LiveViewerContext,
-  ): boolean;
+  ): Promise<boolean> | boolean;
   close?(): void;
 }

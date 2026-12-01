@@ -50,9 +50,9 @@ declare module "virtual:file-routes" {
     {
       path: "/api/boards/:id/live";
       page: false;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/boards/[id]/live"), Extract<"HEAD", keyof typeof import("./src/routes/api/boards/[id]/live")>>>;
       $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/boards/[id]/live"), Extract<"GET", keyof typeof import("./src/routes/api/boards/[id]/live")>>>;
       $POST: FileRouteLazyRef<Pick<typeof import("./src/routes/api/boards/[id]/live"), Extract<"POST", keyof typeof import("./src/routes/api/boards/[id]/live")>>>;
-      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/boards/[id]/live"), Extract<"GET", keyof typeof import("./src/routes/api/boards/[id]/live")>>>;
       $$route?: undefined;
     },
     {

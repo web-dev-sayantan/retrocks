@@ -39,7 +39,13 @@ export async function getBoardStore(): Promise<BoardStore> {
   if (!nodeStorePromise) {
     const dbPath =
       process.env.VITEST ? ':memory:' : (env.DATABASE_URL ?? './data/retrocks.sqlite');
-    nodeStorePromise = createNodeBoardStore(dbPath);
+    nodeStorePromise = createNodeBoardStore(dbPath, {
+      onExpired(boardId, version) {
+        void nodeRealtime.publish(boardId, { type: 'board:deleted', version }).catch(() => {
+          console.error('Board expiry live delivery failed');
+        });
+      },
+    });
   }
   return nodeStorePromise;
 }

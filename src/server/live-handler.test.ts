@@ -222,7 +222,7 @@ it('prunes an SSE subscriber that stops sending heartbeats', async () => {
     for (let elapsed = 0; elapsed < 2 * LIVE_HEARTBEAT_MS; elapsed += LIVE_HEARTBEAT_MS) {
       vi.advanceTimersByTime(LIVE_HEARTBEAT_MS);
       expect((await ping(connectionId!)).status).toBe(204);
-      expect(await active.until('heartbeat')).toEqual({ type: 'heartbeat' });
+      expect(await active.until('heartbeat')).toEqual({ type: 'heartbeat', version: board.version });
     }
     vi.advanceTimersByTime(LIVE_HEARTBEAT_MS);
     expect(await active.until('presence:count', (message) => message.count === 1))
@@ -463,7 +463,7 @@ it('broadcasts board:deleted to all live clients and immediately returns 404 on 
   }
 });
 
-it('rejects unsupported HTTP methods with 405, Allow: GET, POST, and Cache-Control: no-store on Board and Room live endpoints', async () => {
+it('rejects unsupported HTTP methods with the supported methods and no-store on Board and Room live endpoints', async () => {
   vi.stubEnv('SESSION_SECRET', 'test-live-session-secret-with-at-least-32-chars');
   try {
     const { handleLiveRequest } = await import('./live-handler');
@@ -476,8 +476,8 @@ it('rejects unsupported HTTP methods with 405, Allow: GET, POST, and Cache-Contr
         validId,
         new Request(`${origin}/api/boards/${validId}/live`, { method }),
       );
-      expect(boardResponse.status).toBe(405);
-      expect(boardResponse.headers.get('allow')).toBe('GET, POST');
+      expect(boardResponse.status).toBe(method === 'HEAD' ? 401 : 405);
+      expect(boardResponse.headers.get('allow')).toBe(method === 'HEAD' ? null : 'GET, HEAD, POST');
       expect(boardResponse.headers.get('cache-control')).toBe('no-store');
 
       const roomResponse = await handlePokerLiveRequest(
@@ -700,8 +700,42 @@ it('enforces POST heartbeat header validation and Cache-Control: no-store parity
       expect(ok.headers.get('cache-control')).toBe('no-store');
     }
 
-    expect(await boardStream.until('heartbeat')).toEqual({ type: 'heartbeat' });
-    expect(await roomStream.next()).toEqual({ type: 'heartbeat' });
+    expect(await boardStream.until('heartbeat')).toEqual({ type: 'heartbeat', version: board.version });
+    expect(await roomStream.next()).toEqual({ type: 'heartbeat', version: roomSnapshot.room.version });
+
+    const checkBoard = (extraHeaders?: Record<string, string>) => handleLiveRequest(
+      board.id,
+      new Request(boardLiveUrl, { method: 'HEAD', headers: { cookie: boardCookie, ...extraHeaders } }),
+    );
+    const available = await checkBoard();
+    expect(available.status).toBe(204);
+    expect(available.headers.get('cache-control')).toBe('no-store');
+    expect((await checkBoard({ origin: 'https://elsewhere.example' })).status).toBe(403);
+
+    const { getBoardStore } = await import('./adapters/runtime');
+    const store = await getBoardStore();
+    const write = await store.mutateBoard(board.id, { isFacilitator: true, participantHash: 'writer' }, {
+      type: 'board:rename', title: 'Committed without delivery',
+    });
+    expect(write).toMatchObject({ ok: true, version: board.version + 1 });
+    expect((await handleLiveRequest(board.id, new Request(boardLiveUrl, {
+      method: 'POST',
+      headers: { cookie: boardCookie, [LIVE_CONNECTION_HEADER]: boardSnapshot.connectionId! },
+    }))).status).toBe(204);
+    expect(await boardStream.until('heartbeat')).toEqual({ type: 'heartbeat', version: board.version + 1 });
+
+    const recovered = readLiveStream(await handleLiveRequest(board.id, new Request(boardLiveUrl, {
+      headers: { cookie: otherBoardCookie },
+    })));
+    boardStreams.push(recovered);
+    expect(await recovered.until('board:snapshot')).toMatchObject({
+      version: board.version + 1,
+      board: { title: 'Committed without delivery', isFacilitator: false },
+    });
+    expect(await store.deleteBoard(board.id)).toBe(true);
+    expect((await checkBoard()).status).toBe(404);
+    expect(await recovered.until('board:deleted')).toEqual({ type: 'board:deleted', version: 0 });
+    await recovered.expectClosed();
   } finally {
     await roomStream?.close();
     await Promise.all(boardStreams.map((stream) => stream.close()));

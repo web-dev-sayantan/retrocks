@@ -9,6 +9,7 @@ export interface LiveHttpTransport<Viewer> {
 }
 
 export interface LiveHttpHandlerOptions<Viewer> {
+  checkAvailability?: boolean;
   isValidId(id: string): boolean;
   resolveTransport(id: string): Promise<LiveHttpTransport<Viewer>> | LiveHttpTransport<Viewer>;
   resolveViewer(id: string, session: RetrocksSession): Promise<Viewer | null> | Viewer | null;
@@ -50,8 +51,9 @@ export function createLiveHttpHandler<Viewer>(
   options: LiveHttpHandlerOptions<Viewer>,
 ): (id: string, request: Request) => Promise<Response> {
   return async function handleLiveHttpRequest(id: string, request: Request): Promise<Response> {
-    if (request.method !== 'GET' && request.method !== 'POST') {
-      return emptyResponse(405, { allow: 'GET, POST' });
+    const availabilityCheck = options.checkAvailability && request.method === 'HEAD';
+    if (request.method !== 'GET' && request.method !== 'POST' && !availabilityCheck) {
+      return emptyResponse(405, { allow: options.checkAvailability ? 'GET, HEAD, POST' : 'GET, POST' });
     }
 
     const origin = request.headers.get('origin');
@@ -66,6 +68,11 @@ export function createLiveHttpHandler<Viewer>(
     const session = await getSessionFromRequest(request);
     if (!session) {
       return emptyResponse(401);
+    }
+
+    if (availabilityCheck) {
+      const viewer = await options.resolveViewer(id, session);
+      return emptyResponse(viewer === null ? 404 : 204);
     }
 
     const transport = await options.resolveTransport(id);

@@ -42,9 +42,8 @@ export async function openNodePokerRooms(
     matchesViewer: (subscribed, hash) => subscribed.hash === hash,
     formatPresence: projectPokerPresence,
     checkAvailability: (roomId, now) =>
-      core.isAvailable(roomId, options.now ? clock() : now)
-        ? null
-        : (viewer) => projectPokerPublication(missingPokerRoom, viewer.hash),
+      core.liveVersion(roomId, options.now ? clock() : now)
+        ?? ((viewer) => projectPokerPublication(missingPokerRoom, viewer.hash)),
   });
 
   const core = createPokerRoomCore(wrapDatabaseSync(db), {
@@ -90,10 +89,12 @@ export async function openNodePokerRooms(
       core.updateFacilitatorCapabilityEncryption(id, hash, expectedRevision, encrypted),
     claimFacilitator: (id, hash, candidate) => core.claimFacilitator(id, hash, candidate),
     connect(id: string, hash: string, request: Request): Response {
-      const decision = evaluatePokerLiveConnect(core.snapshot(id, clock()), hash);
+      const resume = new URL(request.url).searchParams.get('resume') === '1';
+      const decision = evaluatePokerLiveConnect(core.snapshot(id, clock()), hash, resume);
       switch (decision.status) {
         case 'missing':
         case 'closed':
+        case 'rejoin':
           return createSseFrameResponse(decision.message);
         case 'unjoined':
           return new Response(null, { status: decision.httpStatus });

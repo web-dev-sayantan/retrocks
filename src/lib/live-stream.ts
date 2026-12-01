@@ -26,6 +26,7 @@ export interface LiveConnection {
 /** Opens live streams; SSE and WebSocket ship as defaults, tests inject a fake. */
 export interface LiveTransport {
   connect(path: string, handlers: LiveHandlers): LiveConnection | undefined;
+  isUnavailable?(path: string, signal: AbortSignal): Promise<boolean>;
 }
 
 export function createLiveStream<Message>(
@@ -36,6 +37,8 @@ export function createLiveStream<Message>(
     isTerminal(message: Message): boolean;
     onMessage(message: Message): void;
     onDisconnect(): void;
+    onUnavailable?(): void;
+    needsRecovery?(message: Message): boolean;
   },
   transport = defaultLiveTransport(),
 ) {
@@ -49,6 +52,7 @@ export function createLiveStream<Message>(
   let retry: ReturnType<typeof setTimeout> | undefined;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let availabilityCheck: AbortController | undefined;
 
   function updateStatus(next: LiveStatus): void {
     currentStatus = next;
@@ -60,6 +64,8 @@ export function createLiveStream<Message>(
     clearTimeout(retry);
     clearTimeout(watchdog);
     clearInterval(heartbeat);
+    availabilityCheck?.abort();
+    availabilityCheck = undefined;
     connection?.close();
     connection = undefined;
     lastMessageAt = undefined;
@@ -83,9 +89,27 @@ export function createLiveStream<Message>(
       if (activeGeneration !== generation) return;
       disconnect();
       updateStatus('reconnecting');
+      const retryGeneration = generation;
       const delay = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
       attempt += 1;
-      retry = setTimeout(connect, delay * (1 + Math.random() * 0.2));
+      const scheduleRetry = () => {
+        if (retryGeneration === generation) retry = setTimeout(connect, delay * (1 + Math.random() * 0.2));
+      };
+      const { onUnavailable } = options;
+      if (!onUnavailable || !transport.isUnavailable) {
+        scheduleRetry();
+        return;
+      }
+      availabilityCheck = new AbortController();
+      void transport.isUnavailable(path, availabilityCheck.signal).then((unavailable) => {
+        if (retryGeneration !== generation) return;
+        if (unavailable) {
+          dispose();
+          onUnavailable();
+        } else {
+          scheduleRetry();
+        }
+      }, scheduleRetry);
     }
 
     function resetWatchdog(): void {
@@ -109,6 +133,10 @@ export function createLiveStream<Message>(
         options.onMessage(message);
         return;
       }
+      if (options.needsRecovery?.(message)) {
+        retryConnection();
+        return;
+      }
       const handshake = options.handshake(message);
       if (handshake) {
         attempt = 0;
@@ -122,6 +150,10 @@ export function createLiveStream<Message>(
 
     const opened = transport.connect(path, { onMessage: receive, onFailure: retryConnection });
     if (!opened) return;
+    if (activeGeneration !== generation) {
+      opened.close();
+      return;
+    }
     connection = opened;
     probeConnection = () => {
       if (activeGeneration !== generation) return;
@@ -162,8 +194,17 @@ export function createLiveStream<Message>(
   };
 }
 
+async function isUnavailable(path: string, signal: AbortSignal): Promise<boolean> {
+  const response = await fetch(path, {
+    method: 'HEAD',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+  });
+  return response.status === 404;
+}
+
 export function createSseTransport(): LiveTransport {
   return {
+    isUnavailable,
     connect(path, handlers) {
       if (typeof EventSource === 'undefined') return undefined;
       const stream = new EventSource(path);
@@ -201,6 +242,7 @@ export function createSseTransport(): LiveTransport {
 
 export function createWebSocketTransport(): LiveTransport {
   return {
+    isUnavailable,
     connect(path, handlers) {
       if (typeof WebSocket === 'undefined') return undefined;
       const socket = new WebSocket(new URL(path, window.location.href));

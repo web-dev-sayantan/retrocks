@@ -155,19 +155,19 @@ describe('Node SSE Board realtime lifecycle', () => {
 
       // Heartbeat verifies BOTH participantHash AND isFacilitator.
       expect(
-        realtime.recordHeartbeat(boardId, snapshotMsg.connectionId, {
+        await realtime.recordHeartbeat(boardId, snapshotMsg.connectionId, {
           participantHash: facilitator.participantHash,
           isFacilitator: false,
         }),
       ).toBe(false);
-      expect(realtime.recordHeartbeat(boardId, snapshotMsg.connectionId, participant)).toBe(false);
-      expect(realtime.recordHeartbeat(boardId, snapshotMsg.connectionId, facilitator)).toBe(true);
-      expect(await stream.next()).toEqual({ type: 'heartbeat' });
+      expect(await realtime.recordHeartbeat(boardId, snapshotMsg.connectionId, participant)).toBe(false);
+      expect(await realtime.recordHeartbeat(boardId, snapshotMsg.connectionId, facilitator)).toBe(true);
+      expect(await stream.next()).toEqual({ type: 'heartbeat', version: 3 });
 
       // Explicit close() tears down active streams and clears presence.
       realtime.close();
       expect(await realtime.getPresenceCount(boardId)).toBe(0);
-      expect(realtime.recordHeartbeat(boardId, snapshotMsg.connectionId, facilitator)).toBe(false);
+      expect(await realtime.recordHeartbeat(boardId, snapshotMsg.connectionId, facilitator)).toBe(false);
       await stream.expectClosed();
     } finally {
       realtime.close();
@@ -358,7 +358,7 @@ describe('Node SSE Pointing Poker Room lifecycle', () => {
       for (let i = 0; i < 2; i += 1) {
         vi.advanceTimersByTime(LIVE_HEARTBEAT_MS);
         expect(rooms.heartbeat(roomId, 'facilitator', alex1Snap.connectionId!)).toBe(true);
-        expect(await alexTab1.until('heartbeat')).toEqual({ type: 'heartbeat' });
+        expect(await alexTab1.until('heartbeat')).toEqual({ type: 'heartbeat', version: 2 });
       }
 
       // On the 3rd sweep (90s > 65s timeout), Sam is pruned and Alex receives updated presence.

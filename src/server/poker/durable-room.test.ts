@@ -361,6 +361,40 @@ describe('PointingPokerRoom Durable Object lifecycle (alarms, deletion & lazy ex
 });
 
 describe('PointingPokerRoom Durable Object WebSocket live delivery handoff', () => {
+  test('retains the prior wakeup after committed writes and retries a failed early alarm', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const harness = createFakePokerRoom();
+    try {
+      await harness.room.create(harness.id, 'fac', 'Alex');
+      const originalWakeup = harness.getScheduledAlarm();
+      clock.mockReturnValue(start + day);
+      harness.setAlarm.mockRejectedValueOnce(new Error('Reschedule failed'));
+      expect(await harness.room.mutate(harness.id, 'fac', { type: 'add-story', title: 'Committed Story' }))
+        .toMatchObject({ ok: true, room: { stories: [{ title: 'Committed Story' }] } });
+      expect(harness.getScheduledAlarm()).toBe(originalWakeup);
+
+      clock.mockReturnValue(start + 2 * day);
+      harness.setAlarm.mockRejectedValueOnce(new Error('Close reschedule failed'));
+      expect(await harness.room.mutate(harness.id, 'fac', { type: 'close-room' }))
+        .toMatchObject({ ok: true, room: { closed: true } });
+      expect(harness.getScheduledAlarm()).toBe(originalWakeup);
+
+      clock.mockReturnValue(start + 90 * day);
+      harness.setAlarm.mockRejectedValueOnce(new Error('Alarm re-arm failed'));
+      await expect(harness.room.alarm()).rejects.toThrow('Alarm re-arm failed');
+      expect(await harness.room.read(harness.id, 'fac')).toMatchObject({ closed: true });
+      await harness.room.alarm();
+      expect(harness.getScheduledAlarm()).toBe(start + 92 * day);
+      clock.mockReturnValue(start + 92 * day);
+      await harness.room.alarm();
+      expect(await harness.room.read(harness.id, 'fac')).toBeNull();
+    } finally {
+      log.mockRestore();
+      harness.close();
+    }
+  });
+
   test('enforces 426 Upgrade: websocket, 401 missing identity, 403 unjoined open Room, 101 snapshot + presence, and terminal closed/missing delivery', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(start);
     stubCloudflareWebSocketUpgrade();
@@ -389,6 +423,22 @@ describe('PointingPokerRoom Durable Object WebSocket live delivery handoff', () 
         }),
       );
       expect(unjoined.status).toBe(403);
+
+      const resumed = await harness.room.fetch(
+        new Request(`https://retrocks.app/api/poker/${harness.id}/live?resume=1`, {
+          headers: { upgrade: 'websocket', [POKER_LIVE_VIEWER_HEADER]: 'stranger' },
+        }),
+      );
+      expect(resumed.status).toBe(101);
+      const resumedSocket = harness.sockets.shift();
+      expect(resumedSocket?.events).toEqual([
+        expect.objectContaining({
+          type: 'room:snapshot',
+          room: expect.objectContaining({ closed: false, viewer: null, participants: [], stories: [] }),
+        }),
+        undefined,
+      ]);
+      expect(resumedSocket?.closedWith).toEqual({ code: 1000, reason: 'Join required' });
 
       const joined = await harness.room.fetch(
         new Request(`https://retrocks.app/api/poker/${harness.id}/live`, {
@@ -481,14 +531,14 @@ describe('PointingPokerRoom Durable Object WebSocket live delivery handoff', () 
       alexSock.events.length = 0;
       clock.mockReturnValue(start + Math.floor(LIVE_HEARTBEAT_TIMEOUT_MS / 2));
       harness.room.webSocketMessage(alexSock as unknown as WebSocket, 'ping');
-      expect(alexSock.events).toEqual([{ type: 'heartbeat' }]);
+      expect(alexSock.events).toEqual([{ type: 'heartbeat', version: 3 }]);
 
       clock.mockReturnValue(start + LIVE_HEARTBEAT_TIMEOUT_MS + 1);
       alexSock.events.length = 0;
       harness.room.webSocketMessage(alexSock as unknown as WebSocket, 'ping');
       expect(samSock.closedWith).toEqual({ code: 1001, reason: 'Live connection timed out' });
       expect(alexSock.events).toEqual([
-        { type: 'heartbeat' },
+        { type: 'heartbeat', version: 3 },
         { type: 'room:presence', online: [alexView.viewer.id] },
       ]);
 
@@ -497,7 +547,11 @@ describe('PointingPokerRoom Durable Object WebSocket live delivery handoff', () 
       samFailing.failNextSend = true;
       harness.sockets.push(samFailing);
       alexSock.events.length = 0;
-      await harness.room.mutate(harness.id, 'facilitator', { type: 'add-story', title: 'Story 2' });
+      const committed = await harness.room.mutate(harness.id, 'facilitator', { type: 'add-story', title: 'Story 2' });
+      expect(committed).toMatchObject({ ok: true, room: { version: 4, stories: [{ title: 'Story 1' }, { title: 'Story 2' }] } });
+      expect(await harness.room.read(harness.id, 'voter')).toMatchObject({
+        version: 4, stories: [{ title: 'Story 1' }, { title: 'Story 2' }],
+      });
       expect(samFailing.closedWith).toEqual({ code: 1011, reason: 'Live delivery failed' });
       expect(alexSock.events).toEqual([
         expect.objectContaining({ type: 'room:snapshot' }),

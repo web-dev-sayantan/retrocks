@@ -260,7 +260,7 @@ function applyBoardEvent(
     }
 
     case 'board:deleted': {
-      if (draft.board?.id === boardId) {
+      if (draft.board?.id === boardId && (event.version === 0 || event.version > draft.board.version)) {
         reconcile({ board: null }, 'id')(draft);
         outcome.deleted = true;
       }
@@ -725,7 +725,14 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
       {
         parse: parseBoardLiveMessage,
         handshake: (message) => (message.type === 'board:snapshot' ? message : undefined),
-        isTerminal: (message) => message.type === 'board:deleted',
+        isTerminal: (message) => message.type === 'board:deleted' && untrack(() =>
+          message.version === 0 || message.version > (serverStore.board?.version ?? 0),
+        ),
+        onUnavailable: () => reconcileServerUpdate(boardId, { type: 'board:deleted', version: 0 }),
+        needsRecovery(message) {
+          if (message.type !== 'heartbeat' || message.version === undefined) return false;
+          return message.version > untrack(() => serverStore.board?.version ?? 0);
+        },
         onMessage(message) {
           reconcileServerUpdate(boardId, message);
         },

@@ -178,7 +178,7 @@ const PokerLiveFrameSchema = v.variant('type', [
   v.object({ type: v.literal('room:snapshot'), room: RoomSchema, connectionId: v.optional(v.string()) }),
   v.object({ type: v.literal('room:missing') }),
   v.object({ type: v.literal('room:presence'), online: v.array(v.string()) }),
-  v.object({ type: v.literal('heartbeat') }),
+  v.object({ type: v.literal('heartbeat'), version: v.optional(RoomVersion) }),
 ]);
 
 export type PokerDeckType = v.InferOutput<typeof PokerDeckTypeSchema>;

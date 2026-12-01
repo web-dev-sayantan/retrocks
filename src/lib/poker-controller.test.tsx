@@ -212,12 +212,50 @@ afterEach(() => {
 });
 
 describe('createPokerRoomController', () => {
+  it('recovers a missed Room update on heartbeat and resolves a later reconnect into the join flow', async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, connections } = mountSession(makeLiveRoom({ version: 3 }));
+      const first = connections[0];
+      first.emit({ type: 'heartbeat' });
+      first.emit({ type: 'heartbeat', version: 2 });
+      first.emit({ type: 'heartbeat', version: 3 });
+      first.emit({
+        type: 'room:snapshot',
+        room: { id: ROOM_ID, name: 'Old summary', closed: true, version: 2, canDelete: false, stories: [] },
+      });
+      flush();
+      expect(first.closed).toBe(false);
+      first.emit({ type: 'heartbeat', version: 4 });
+      first.emit({ type: 'heartbeat', version: 4 });
+      await vi.advanceTimersByTimeAsync(700);
+      expect(connections).toHaveLength(2);
+      connections[1].emit({ type: 'room:snapshot', room: makeLiveRoom({ version: 4, name: 'Recovered Room' }) });
+      first.emit({ type: 'room:missing' });
+      flush();
+      expect(controller.roomState()).toMatchObject({ phase: 'live', room: { version: 4, name: 'Recovered Room' } });
+
+      connections[1].fail();
+      await vi.advanceTimersByTimeAsync(700);
+      expect(connections).toHaveLength(3);
+      connections[2].emit({
+        type: 'room:snapshot',
+        room: makeLiveRoom({ version: 6, viewer: null, participants: [], stories: [], activeStoryId: null, round: null }),
+      });
+      flush();
+      expect(controller.roomState()).toMatchObject({ phase: 'unjoined', room: { version: 6, viewer: null } });
+      expect(connections[2].closed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reconciles incoming live snapshots by key for Participants and Stories without re-running unchanged readers, ignores stale versions, and tracks presence', () => {
     const initial = makeLiveRoom();
     const { controller, connections } = mountSession(initial);
 
     expect(connections).toHaveLength(1);
-    expect(connections[0].path).toBe(`/api/poker/${ROOM_ID}/live`);
+    expect(connections[0].path).toBe(`/api/poker/${ROOM_ID}/live?resume=1`);
     expect(controller.status()).toBe('connecting');
 
     let aliceReads = 0;

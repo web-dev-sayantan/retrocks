@@ -20,6 +20,7 @@ export interface CreateNodeBoardStoreOptions {
   expirySweepIntervalMs?: number;
   /** Clock function used by startup and periodic expiry sweeps. */
   now?: () => number;
+  onExpired?(boardId: string, version: number): void;
 }
 
 export interface NodeBoardStore extends BoardStore {
@@ -46,6 +47,14 @@ export async function createNodeBoardStore(
     options.expirySweepIntervalMs ?? DEFAULT_EXPIRY_SWEEP_INTERVAL_MS;
   ops.purgeExpiredBoards(clock());
 
+  function activeVersion(boardId: string, now: number): number | null {
+    const board = ops.getBoardLifecycle(boardId);
+    if (!board || board.expiresAt > now) return board?.version ?? null;
+    ops.deleteBoard(boardId);
+    options.onExpired?.(boardId, board.version + 1);
+    return null;
+  }
+
   let closed = false;
   let sweepTimer: ReturnType<typeof setInterval> | undefined;
   if (sweepIntervalMs > 0) {
@@ -66,27 +75,30 @@ export async function createNodeBoardStore(
     },
     async getBoardSnapshot(
       boardId: string,
-      now?: number,
+      now = clock(),
     ): Promise<RawBoardSnapshot | null> {
-      return ops.getBoardSnapshot(boardId, now);
+      return activeVersion(boardId, now) === null ? null : ops.getBoardSnapshot(boardId, now);
     },
     async getBoardTokenSalt(
       boardId: string,
-      now?: number,
+      now = clock(),
     ): Promise<string | null> {
-      return ops.getBoardTokenSalt(boardId, now);
+      return activeVersion(boardId, now) === null ? null : ops.getBoardTokenSalt(boardId, now);
+    },
+    async getBoardLiveVersion(boardId, now = clock()) {
+      return activeVersion(boardId, now);
     },
     async getFacilitatorCapability(
       boardId: string,
-      now?: number,
+      now = clock(),
     ): Promise<FacilitatorCapability | null> {
-      return ops.getFacilitatorCapability(boardId, now);
+      return activeVersion(boardId, now) === null ? null : ops.getFacilitatorCapability(boardId, now);
     },
     async mutateBoard(
       boardId: string,
       actor: BoardMutationActor,
       command: BoardMutationCommand,
-      now: number = Date.now(),
+      now = clock(),
     ): Promise<BoardMutationOutcome> {
       const limit = checkBoardWriteRateLimit(
         boardId,
@@ -99,6 +111,9 @@ export async function createNodeBoardStore(
           code: 'RATE_LIMITED',
           message: 'Too many changes in a short period. Please slow down.',
         };
+      }
+      if (activeVersion(boardId, now) === null) {
+        return { ok: false, code: 'BOARD_NOT_FOUND', message: 'Board not found or expired.' };
       }
       return ops.mutateBoard(boardId, actor, command, now);
     },

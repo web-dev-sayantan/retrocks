@@ -51,11 +51,12 @@ export class PointingPokerRoom extends DurableObject<Cloudflare.Env> implements 
         const hash = request.headers.get(POKER_LIVE_VIEWER_HEADER)?.trim();
         return hash || null;
       },
-      onConnect: (hash, now) => {
+      onConnect: (hash, now, request) => {
         const id = this.ctx.id.name;
         const decision = evaluatePokerLiveConnect(
           id ? this.core.snapshot(id, now) : null,
           hash,
+          new URL(request.url).searchParams.get('resume') === '1',
         );
         switch (decision.status) {
           case 'unjoined':
@@ -67,10 +68,11 @@ export class PointingPokerRoom extends DurableObject<Cloudflare.Env> implements 
               closeReason: 'Room unavailable',
             };
           case 'closed':
+          case 'rejoin':
             return {
               type: 'terminal',
               message: decision.message,
-              closeReason: 'Room closed',
+              closeReason: decision.status === 'closed' ? 'Room closed' : 'Join required',
             };
           case 'joined':
             return {
@@ -88,11 +90,12 @@ export class PointingPokerRoom extends DurableObject<Cloudflare.Env> implements 
       createPresenceMessage: projectPokerPresence,
       onPing: (now) => {
         const id = this.ctx.id.name;
-        if (!id || !this.core.isAvailable(id, now)) {
+        const version = id ? this.core.liveVersion(id, now) : null;
+        if (version === null) {
           this.publish(missingPokerRoom);
           return false;
         }
-        return true;
+        return version;
       },
     });
   }

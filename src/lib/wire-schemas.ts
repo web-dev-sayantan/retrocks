@@ -207,7 +207,7 @@ export const BoardLiveMessageSchema = v.variant('type', [
     lastActiveAt: v.optional(v.number()),
     events: v.array(BoardEventSchema),
   }),
-  v.object({ type: v.literal('heartbeat') }),
+  v.object({ type: v.literal('heartbeat'), version: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(0))) }),
 ]);
 
 /** Validates a `getBoard` response at the client wire boundary; throws on drift. */

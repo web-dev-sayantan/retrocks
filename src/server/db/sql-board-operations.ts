@@ -562,6 +562,18 @@ export class SqlBoardOperations {
     return this.sql.get<{ version: number }>('SELECT version FROM boards WHERE id = ?', boardId)?.version ?? null;
   }
 
+  getBoardLifecycle(boardId: string): { version: number; expiresAt: number } | null {
+    if (!this.hasBoardsTable()) return null;
+    const row = this.sql.get<Pick<BoardDbRow, 'version' | 'last_active_at' | 'retention_days'>>(
+      'SELECT version, last_active_at, retention_days FROM boards WHERE id = ?',
+      boardId,
+    );
+    return row ? {
+      version: row.version,
+      expiresAt: computeBoardExpiryAt(row.last_active_at, row.retention_days),
+    } : null;
+  }
+
   getBoardSnapshot(
     boardId: string,
     now: number = Date.now(),

@@ -207,6 +207,24 @@ afterEach(() => {
 });
 
 describe('BoardRoom Durable Object lifecycle (delete & DO Alarm expiry)', () => {
+  it('sends a terminal frame and clears storage when a read lazily expires a Board', async () => {
+    const record = makeRecord();
+    const harness = createFakeBoardRoom(record.id);
+    const expiresAt = record.createdAt + record.retentionDays * MS_PER_DAY;
+    try {
+      await harness.room.createBoard(record);
+      const viewer = createFakeSocket({ participantHash: 'viewer', isFacilitator: false, lastSeenAt: expiresAt - 1 });
+      harness.sockets.push(viewer);
+      expect(await harness.room.getBoardTokenSalt(record.id, expiresAt)).toBeNull();
+      expect(viewer.sent.map((frame) => JSON.parse(frame))).toEqual([{ type: 'board:deleted', version: 2 }]);
+      expect(viewer.closedWith).toEqual({ code: 1000, reason: 'Board expired' });
+      expect(harness.getScheduledAlarm()).toBeNull();
+      expect(harness.hasTables()).toBe(false);
+    } finally {
+      harness.close();
+    }
+  });
+
   it('returns null (404) on subsequent reads after deleteBoard wipes DO storage via deleteAll()', async () => {
     const record = makeRecord();
     const harness = createFakeBoardRoom(record.id);
@@ -228,7 +246,6 @@ describe('BoardRoom Durable Object lifecycle (delete & DO Alarm expiry)', () => 
       expect(harness.getScheduledAlarm()).toBeNull();
       expect(harness.hasTables()).toBe(false);
 
-      await harness.room.publishLive({ type: 'board:deleted', version: 2 });
       expect(liveSocket.sent.map((frame) => JSON.parse(frame))).toEqual([
         { type: 'board:deleted', version: 2 },
       ]);
@@ -453,7 +470,7 @@ describe('BoardRoom Durable Object WebSocket hibernation hub', () => {
       const mid = t0 + Math.floor(LIVE_HEARTBEAT_TIMEOUT_MS / 2);
       vi.setSystemTime(mid);
       harness.room.webSocketMessage(active as unknown as WebSocket, 'ping');
-      expect(active.sent.map((f) => JSON.parse(f))).toEqual([{ type: 'heartbeat' }]);
+      expect(active.sent.map((f) => JSON.parse(f))).toEqual([{ type: 'heartbeat', version: 1 }]);
       expect(active.attachment).toEqual({ participantHash: 'p1', isFacilitator: false, lastSeenAt: mid });
 
       // Advance past stale peer's timeout; active peer pings -> prunes stale peer (1001) AND broadcasts updated presence!
@@ -463,7 +480,7 @@ describe('BoardRoom Durable Object WebSocket hibernation hub', () => {
       harness.room.webSocketMessage(active as unknown as WebSocket, 'ping');
       expect(stale.closedWith).toEqual({ code: 1001, reason: 'Live connection timed out' });
       expect(active.sent.map((f) => JSON.parse(f))).toEqual([
-        { type: 'heartbeat' },
+        { type: 'heartbeat', version: 1 },
         { type: 'presence:count', count: 1 },
       ]);
 

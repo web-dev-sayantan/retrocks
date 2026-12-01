@@ -6,4 +6,5 @@ const handle: APIHandler = (event) =>
   handleLiveRequest(event.params?.id ?? '', event.request);
 
 export const GET = handle;
+export const HEAD = handle;
 export const POST = handle;

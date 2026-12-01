@@ -52,6 +52,39 @@ describe('PokerRoomCore', () => {
     db.close();
   });
 
+  test('returns the committed Story once when publication and expiry scheduling fail', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const schedule = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('expiry detail'));
+    const recoveringCore = createPokerRoomCore(wrapDatabaseSync(db), {
+      now: () => now,
+      scheduleExpiry: schedule,
+      publisher: { publish: async () => { throw new Error('publication detail'); } },
+    });
+    try {
+      await recoveringCore.create('room-1', 'fac', 'Alex');
+      now += DAY_MS;
+      const result = await recoveringCore.mutate('room-1', 'fac', { type: 'add-story', title: 'Committed Story' });
+      expect(result).toMatchObject({ ok: true, room: { version: 2, stories: [{ title: 'Committed Story' }] } });
+      expect(await recoveringCore.read('room-1', 'fac')).toEqual(result.ok && result.room);
+      expect(recoveringCore.liveVersion('room-1')).toBe(2);
+      expect(schedule).toHaveBeenLastCalledWith('room-1', START_MS + 91 * DAY_MS);
+      expect(log).toHaveBeenCalledTimes(2);
+      expect(log).toHaveBeenCalledWith('Poker Room live delivery failed', { operation: 'add-story' });
+      expect(log).toHaveBeenCalledWith('Poker Room expiry scheduling failed', { operation: 'add-story' });
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  test('leaves a Room uncreated when its initial expiry cannot be established', async () => {
+    const failingCore = createPokerRoomCore(wrapDatabaseSync(db), {
+      now: () => now,
+      scheduleExpiry: () => { throw new Error('Initial alarm failed'); },
+    });
+    await expect(failingCore.create('room-1', 'fac', 'Alex')).rejects.toThrow('Initial alarm failed');
+    expect(await failingCore.read('room-1', 'fac')).toBeNull();
+  });
+
   test('creates a Room, schedules 90-day expiry using the injected clock, and projects views for Facilitator vs unjoined visitor', async () => {
     const dateNowSpy = vi.spyOn(Date, 'now').mockReturnValue(0);
     try {
