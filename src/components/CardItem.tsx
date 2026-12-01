@@ -360,15 +360,11 @@ export default function CardItem(props: CardItemProps) {
               <span class="text-[11px] text-text-muted tabular-nums">
                 {cardEdit.draftLength()}/{MAX_CARD_CONTENT_LENGTH}
               </span>
-              <div class="flex items-center gap-1.5">
+              <div class="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   onClick={cardEdit.cancel}
-                  class={[
-                    'min-h-11 rounded-sm border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-muted sm:min-h-7 sm:px-2.5 sm:py-1',
-                    'cursor-pointer transition-colors hover:bg-surface-subtle hover:text-text',
-                    'board-focus-ring',
-                  ]}
+                  class="board-edit-cancel board-focus-ring min-h-11 min-w-18 px-2 text-xs font-medium sm:min-h-7"
                 >
                   Cancel
                 </button>
@@ -376,11 +372,7 @@ export default function CardItem(props: CardItemProps) {
                   type="button"
                   onClick={cardEdit.submit}
                   disabled={cardEdit.isSaving() || !cardEdit.hasText()}
-                  class={[
-                    'min-h-11 rounded-sm bg-accent px-3 py-1.5 text-xs font-semibold text-accent-contrast sm:min-h-7 sm:px-2.5 sm:py-1',
-                    'cursor-pointer transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50',
-                    'board-focus-ring',
-                  ]}
+                  class="board-edit-save board-focus-ring min-h-11 min-w-18 px-2 text-xs font-semibold sm:min-h-7"
                 >
                   {cardEdit.isSaving() ? 'Saving…' : 'Save'}
                 </button>

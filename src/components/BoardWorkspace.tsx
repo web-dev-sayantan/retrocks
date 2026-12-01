@@ -182,7 +182,7 @@ function getResponsiveGridClass(columnCount: number): string {
   if (columnCount === 2) return 'sm:grid sm:grid-cols-2';
   if (columnCount === 3) return 'sm:grid sm:grid-cols-2 lg:grid-cols-3';
   if (columnCount === 4) return 'sm:grid sm:grid-cols-2 lg:grid-cols-4';
-  return 'sm:flex sm:overflow-x-auto sm:snap-x sm:snap-mandatory sm:pb-4';
+  return 'sm:grid sm:grid-flow-col sm:auto-cols-[320px] sm:overflow-x-auto sm:snap-x sm:snap-mandatory sm:pb-4';
 }
 
 export default function BoardWorkspace(props: BoardWorkspaceProps) {
@@ -884,10 +884,10 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
 
               <div
                 data-renaming={isRenamingBoard() ? '' : undefined}
-                class="board-masthead-title relative col-span-2 mt-1.5 grid min-h-9 grid-cols-[minmax(0,1fr)] pb-1.5 sm:mt-4 sm:min-h-11 sm:pb-3"
+                class="board-masthead-title board-display-title relative col-span-2 mt-1.5 mb-1.5 grid grid-cols-[minmax(0,1fr)] font-normal [--board-rename-size:max(2.75rem,calc(1lh_+_2px))] sm:mt-4 sm:mb-3"
               >
                 <Show when={isRenamingBoard()}>
-                  <div ref={boardTitleEdit.containerRef} class="board-title-editor absolute inset-0 flex h-full w-full items-center gap-2">
+                  <div ref={boardTitleEdit.containerRef} class="board-rename-row">
                     <input
                       ref={boardTitleEdit.inputRef}
                       type="text"
@@ -895,17 +895,14 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                       maxlength={MAX_BOARD_TITLE_LENGTH}
                       readonly={boardTitleEdit.isSaving()}
                       {...boardTitleEdit.inputProps}
-                      class={[
-                        'board-display-title h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 text-start font-normal text-text',
-                        'board-focus-ring focus-visible:outline-offset-[0.2rem]',
-                      ]}
+                      class="board-rename-input board-focus-ring"
                     />
                     <button
                       type="button"
                       aria-label="Save Board title"
                       disabled={boardTitleEdit.isSaving() || !boardTitleEdit.hasText()}
                       onClick={boardTitleEdit.submit}
-                      class="spring-press inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm bg-accent text-accent-contrast hover:opacity-90 disabled:opacity-50 sm:size-9"
+                      class="spring-press board-rename-action board-edit-save board-focus-ring"
                     >
                       <LucideIcon icon={Check} class="size-4" strokeWidth={2} />
                     </button>
@@ -913,7 +910,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                       type="button"
                       aria-label="Cancel Board rename"
                       onClick={boardTitleEdit.cancel}
-                      class="spring-press inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-border/80 bg-surface text-text-muted hover:bg-surface-subtle hover:text-text sm:size-9"
+                      class="spring-press board-rename-action board-edit-cancel board-focus-ring"
                     >
                       <LucideIcon icon={X} class="size-4" strokeWidth={1.9} />
                     </button>
@@ -921,7 +918,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                 </Show>
                 <div
                   {...boardTitleEdit.triggerProps}
-                  class="board-title-label col-start-1 row-start-1 flex min-h-9 min-w-0 items-center sm:min-h-11"
+                  class="board-title-label col-start-1 row-start-1 flex min-h-(--board-rename-size) min-w-0 items-center"
                 >
                   <h1
                     title={
@@ -930,7 +927,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                         : board().title
                     }
                     class={[
-                      'board-display-title min-w-0 overflow-visible font-normal wrap-anywhere whitespace-normal text-text',
+                      'min-w-0 overflow-visible wrap-anywhere whitespace-normal text-text',
                       canControlFacilitation(board()) && 'cursor-text touch-manipulation',
                     ]}
                   >
@@ -1351,6 +1348,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
               </nav>
               <div
                 data-board-columns="true"
+                style={{ '--board-stream-rows': Math.max(1, ...view.columnViews.map((column) => column.items.length)) }}
                 class={[
                   'touch-pan-y touch-pinch-zoom sm:touch-auto',
                   getResponsiveGridClass(board().columns.length),

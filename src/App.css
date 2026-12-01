@@ -328,6 +328,26 @@
     text-wrap: balance;
   }
 
+  .board-rename-row {
+    @apply absolute inset-0 flex min-w-0 items-center gap-2;
+  }
+
+  .board-rename-input {
+    @apply h-[var(--board-rename-size,2.75rem)] min-w-0 flex-1 rounded-sm border border-control bg-surface px-2 text-start text-text;
+  }
+
+  .board-rename-action {
+    @apply inline-flex size-[var(--board-rename-size,2.75rem)] shrink-0 items-center justify-center;
+  }
+
+  .board-edit-save {
+    @apply cursor-pointer rounded-sm border border-transparent bg-accent text-accent-contrast hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .board-edit-cancel {
+    @apply cursor-pointer rounded-sm border border-control bg-surface text-text-muted hover:bg-surface-subtle hover:text-text;
+  }
+
   /* Keep labels and reading surfaces mounted invisibly while inline editors overlay them with zero layout shift. */
   :is(
     .board-masthead-title[data-renaming] .board-title-label,
@@ -338,56 +358,24 @@
     @apply invisible;
   }
 
-  /* Uniform Card heights so horizontal hairlines align across Columns, including Action Items, reactions, redacted skeletons, and inline editing. */
   [data-card-id] {
     --board-note-padding: 0.625rem;
-    --board-note-reading-size: 4.5rem;
+    --board-note-reading-size: 7.5rem;
     --board-note-follow-up-size: 1.5rem;
     --board-note-tools-size: 1.875rem;
     --board-note-tools-gap: 0.375rem;
 
+    @apply flex flex-col;
     padding-block: var(--board-note-padding);
-    min-block-size: calc(
-      2 * var(--board-note-padding) + var(--board-note-reading-size) +
-      var(--board-note-tools-gap) + var(--board-note-tools-size) + 1px
-    );
   }
 
   .board-note-copy {
-    --scrollbar-thumb: var(--retrocks-control);
-    --scrollbar-track: transparent;
-    @apply overflow-auto text-base leading-6 wrap-anywhere;
-    block-size: var(--board-note-reading-size);
-    scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-  }
-
-  .board-note-copy:has(+ .board-note-action) {
-    block-size: calc(var(--board-note-reading-size) - var(--board-note-follow-up-size));
-  }
-
-  @supports not (scrollbar-color: auto) {
-    .board-note-copy {
-      scrollbar-width: auto;
-    }
-
-    .board-note-copy::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-
-    .board-note-copy::-webkit-scrollbar-thumb {
-      border-radius: 9999px;
-      background: var(--scrollbar-thumb);
-    }
-
-    .board-note-copy::-webkit-scrollbar-track {
-      background: var(--scrollbar-track);
-    }
+    @apply flex-1 text-base leading-6 wrap-anywhere;
+    min-block-size: var(--board-note-reading-size);
   }
 
   .board-note-action {
-    block-size: var(--board-note-follow-up-size);
+    min-block-size: var(--board-note-follow-up-size);
   }
 
   .board-note-footer {
@@ -401,7 +389,7 @@
   }
 
   .board-note-editor textarea {
-    @apply min-h-0 flex-1 resize-none rounded-none border-0 bg-transparent p-0 text-base leading-6 text-text;
+    @apply min-h-0 flex-1 resize-none rounded-sm border border-control bg-surface px-2 py-1 text-base leading-6 text-text;
   }
 
   .board-note-editor-controls {
@@ -429,7 +417,20 @@
   }
 
   [data-board-columns] {
-    gap: clamp(1rem, 2.4vw, 2.5rem);
+    @apply gap-y-0;
+    column-gap: clamp(1rem, 2.4vw, 2.5rem);
+  }
+
+  @media screen and (width >= 40rem) {
+    .board-column-rail {
+      @apply grid grid-rows-subgrid;
+      grid-row: span calc(var(--board-stream-rows) + 1);
+    }
+
+    .board-column-stream {
+      @apply grid grid-rows-subgrid;
+      grid-row: span var(--board-stream-rows);
+    }
   }
 
   .board-column-composer > div:focus-within {
@@ -484,7 +485,6 @@
 
   @media (width < 40rem), (pointer: coarse) {
     [data-card-id] {
-      --board-note-reading-size: 5.75rem;
       --board-note-follow-up-size: 2.75rem;
       --board-note-tools-size: 2.75rem;
     }
@@ -598,9 +598,7 @@
   }
 
   .board-column-editor {
-    bottom: auto;
-    min-height: 2.75rem;
-    background: var(--retrocks-canvas);
+    @apply bottom-auto h-11 bg-canvas;
   }
 
   .board-column-options {
@@ -866,7 +864,7 @@
   --retrocks-control: color-mix(in oklab, var(--column-accent) 70%, var(--retrocks-canvas));
 }
 
-.board-column-rail[data-column-accent] :is(button, [role='button']) svg {
+.board-column-rail[data-column-accent] :is(button, [role='button']):not(.bg-accent, .board-edit-save, .board-edit-cancel) svg {
   @apply text-accent;
 }
 

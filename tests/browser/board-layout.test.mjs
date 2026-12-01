@@ -8,11 +8,18 @@ function geometry(...locators) {
   return Promise.all(locators.map(async (locator) => {
     const box = await locator.boundingBox();
     assert.ok(box, 'Expected a visible layout box');
-    return { y: box.y, height: box.height };
+    const scrollY = await locator.evaluate(() => window.scrollY);
+    return { y: box.y + scrollY, height: box.height };
   }));
 }
 
-test('Board layout keeps uniform Card heights, zero-shift inline edits, and card-mimicking redacted skeletons', { timeout: 40_000 }, async (t) => {
+async function assertAlignedRenameControls(input, save, cancel) {
+  const [field, saveButton, cancelButton] = await geometry(input, save, cancel);
+  assert.deepEqual(saveButton, field, 'Save aligns with the input');
+  assert.deepEqual(cancelButton, field, 'Cancel aligns with the input');
+}
+
+test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and renders redacted skeletons', { timeout: 40_000 }, async (t) => {
   const browser = await chromium.launch({ channel: 'chrome' });
   t.after(() => browser.close());
   const page = await browser.newPage({ baseURL, viewport: { width: 1280, height: 900 } });
@@ -44,11 +51,12 @@ test('Board layout keeps uniform Card heights, zero-shift inline edits, and card
   });
   assert.ok(markBounds.gap > 0 && markBounds.centerDifference < 1, 'Action Items flag and count align horizontally');
 
+  const actionNote = 'Schedule the next handoff\nConfirm the owner\nReview the checklist\nShare the timeline\nFollow up next week';
   for (const [column, note] of [
-    ['Went Well', longNote],
     ['Went Well', 'Release went smoothly'],
+    ['Went Well', longNote],
     ['To Improve', 'Write down the review process'],
-    ['Action Items', 'Schedule the next handoff'],
+    ['Action Items', actionNote],
   ]) {
     const composer = page.getByRole('textbox', { name: `Add card to ${column}`, exact: true });
     await composer.fill(note);
@@ -57,24 +65,40 @@ test('Board layout keeps uniform Card heights, zero-shift inline edits, and card
     await page.locator('[data-card-id]').filter({ hasText: note.split('\n')[0] }).first().waitFor();
   }
 
-  // Cards share uniform heights across columns so horizontal hairlines align (short, long, action, and reacted)
+  // Each row grows to its tallest Card; later rows keep their own natural height.
   const card = (text) => page.locator('[data-card-id]').filter({ hasText: text });
   const shortCard = card('Release went smoothly');
   const longCard = card('Review deployment').first();
   const improveCard = card('Write down the review process');
   const actionCard = card('Schedule the next handoff');
 
-  // Add a reaction to improveCard and verify its height still matches every other card
+  // Reactions and Action Item controls contribute to the shared row height.
   await improveCard.getByRole('button', { name: 'Add reaction', exact: true }).click();
   await page.getByRole('group', { name: 'Choose a reaction' }).locator('button').first().click();
   await improveCard.locator('.board-note-reactions button[aria-pressed="true"]').waitFor();
 
   const [shortSize, longSize, reactedSize, actionSize] = await geometry(shortCard, longCard, improveCard, actionCard);
-  assert.equal(shortSize.height, longSize.height, 'Short and long Cards share uniform height');
-  assert.equal(shortSize.height, reactedSize.height, 'Reacted Card shares uniform height');
-  assert.equal(shortSize.height, actionSize.height, 'Action Item Card shares uniform height');
-  assert.equal(shortSize.y, reactedSize.y, 'Top-row Cards across columns align horizontally');
-  assert.equal(shortSize.y, actionSize.y, 'Action Column top Card aligns horizontally');
+  assert.ok(longSize.height > shortSize.height, 'A long first row does not enlarge the second row');
+  assert.equal(longSize.height, reactedSize.height, 'Reacted Card matches its tallest row sibling');
+  assert.equal(longSize.height, actionSize.height, 'Action Item matches its tallest row sibling');
+  assert.equal(longSize.y, reactedSize.y, 'Top-row Cards across columns align horizontally');
+  assert.equal(longSize.y, actionSize.y, 'Action Column top Card aligns horizontally');
+  for (const item of [shortCard, longCard, improveCard, actionCard]) {
+    const reading = await item.locator('.board-note-copy').evaluate((element) => ({
+      height: element.clientHeight,
+      contentHeight: element.scrollHeight,
+      lineHeight: parseFloat(getComputedStyle(element).lineHeight),
+      overflow: getComputedStyle(element).overflowY,
+    }));
+    assert.ok(reading.height >= reading.lineHeight * 5, 'Every Card reserves at least five text lines');
+    assert.equal(reading.height, reading.contentHeight, 'Card text is fully visible without scrolling');
+    assert.equal(reading.overflow, 'visible', 'Card text is not a nested scroll area');
+  }
+
+  await page.setViewportSize({ width: 768, height: 900 });
+  const [wrappedLong, wrappedReacted] = await geometry(longCard, improveCard);
+  assert.deepEqual(wrappedLong, wrappedReacted, 'Cards keep shared row heights in the two-column layout');
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   // Action Item inside dedicated Action Column omits the redundant per-card flag icon
   assert.equal(await actionCard.locator('[title="Action Item"]').count(), 0);
@@ -85,6 +109,16 @@ test('Board layout keeps uniform Card heights, zero-shift inline edits, and card
   await noteCopy.dblclick();
   const cardEditor = page.getByRole('textbox', { name: 'Edit card text' });
   await cardEditor.waitFor();
+  const [saveCard, cancelCard] = await Promise.all([
+    shortCard.getByRole('button', { name: 'Save', exact: true }).boundingBox(),
+    shortCard.getByRole('button', { name: 'Cancel', exact: true }).boundingBox(),
+  ]);
+  assert.ok(saveCard && cancelCard, 'Card edit actions are visible');
+  assert.deepEqual(
+    { y: saveCard.y, width: saveCard.width, height: saveCard.height },
+    { y: cancelCard.y, width: cancelCard.width, height: cancelCard.height },
+    'Card edit actions share a size and align in the footer',
+  );
   assert.deepEqual(await geometry(shortCard, longCard), beforeEdit, 'Inline Card edit causes zero layout shift');
   await cardEditor.press('Escape');
   await cardEditor.waitFor({ state: 'hidden' });
@@ -93,47 +127,76 @@ test('Board layout keeps uniform Card heights, zero-shift inline edits, and card
   // Board title inline edit stays zero-layout-shift on desktop and mobile
   const boardHeading = page.getByRole('heading', { name: boardTitle, exact: true });
   const filter = page.getByRole('region', { name: 'Search, filter, and sort Board' });
-  for (const width of [1280, 390]) {
+  for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     assert.equal(await page.getByRole('button', { name: 'Rename Board', exact: true }).count(), 0);
-    const before = await geometry(filter, shortCard);
+    const titleRow = page.locator('.board-masthead-title');
+    const before = await geometry(titleRow, filter, shortCard);
     await boardHeading.dblclick();
     const titleEditor = page.getByRole('textbox', { name: 'Board title', exact: true });
     await titleEditor.waitFor();
-    assert.deepEqual(await geometry(filter, shortCard), before);
+    await assertAlignedRenameControls(
+      titleEditor,
+      page.getByRole('button', { name: 'Save Board title', exact: true }),
+      page.getByRole('button', { name: 'Cancel Board rename', exact: true }),
+    );
+    assert.deepEqual(await geometry(titleRow, filter, shortCard), before);
     await titleEditor.press('Escape');
     await boardHeading.waitFor();
-    assert.deepEqual(await geometry(filter, shortCard), before);
+    assert.deepEqual(await geometry(titleRow, filter, shortCard), before);
   }
 
   // Column & Card Group inline title edits stay zero-layout-shift
-  await page.setViewportSize({ width: 1280, height: 900 });
   const columnName = page.getByRole('button', { name: 'Went Well', exact: true });
-  const beforeCol = await geometry(shortCard);
-  await columnName.click();
   const columnEditor = page.getByRole('textbox', { name: 'Column title', exact: true });
-  await columnEditor.waitFor();
-  assert.deepEqual(await geometry(shortCard), beforeCol);
-  await columnEditor.press('Escape');
-  await columnName.waitFor();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const beforeCol = await geometry(shortCard);
+    if (width < 640) {
+      await page.getByRole('button', { name: 'Column options for Went Well', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Rename column', exact: true }).click();
+    } else {
+      await columnName.click();
+    }
+    await columnEditor.waitFor();
+    await assertAlignedRenameControls(
+      columnEditor,
+      page.getByRole('button', { name: 'Save column title', exact: true }),
+      page.getByRole('button', { name: 'Cancel column rename', exact: true }),
+    );
+    assert.deepEqual(await geometry(shortCard), beforeCol);
+    await columnEditor.press('Escape');
+    await columnEditor.waitFor({ state: 'hidden' });
+    assert.deepEqual(await geometry(shortCard), beforeCol);
+  }
 
   await shortCard.getByRole('button', { name: 'Card actions' }).click();
   await page.getByRole('menuitem', { name: /Group with/ }).press('ArrowRight');
   await page.getByRole('menuitem', { name: /Review deployment/ }).click();
   const group = page.locator('[data-group-id]');
   await group.waitFor();
-  const groupedPositions = await geometry(group, shortCard, longCard);
-  await group.getByRole('button', { name: 'Rename Card Group', exact: true }).click();
   const groupEditor = group.getByRole('textbox', { name: 'Card Group title', exact: true });
-  await groupEditor.waitFor();
-  assert.deepEqual(await geometry(group, shortCard, longCard), groupedPositions);
-  await groupEditor.press('Escape');
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const groupedPositions = await geometry(group, shortCard, longCard);
+    await group.getByRole('button', { name: /Edit Card Group title/ }).click();
+    await groupEditor.waitFor();
+    await assertAlignedRenameControls(
+      groupEditor,
+      group.getByRole('button', { name: 'Save Card Group title', exact: true }),
+      group.getByRole('button', { name: 'Cancel Card Group rename', exact: true }),
+    );
+    assert.deepEqual(await geometry(group, shortCard, longCard), groupedPositions);
+    await groupEditor.press('Escape');
+    await groupEditor.waitFor({ state: 'hidden' });
+    assert.deepEqual(await geometry(group, shortCard, longCard), groupedPositions);
+  }
 
   // Private Mode swaps primary CTA emphasis to Reveal All and shows full card-mimicking redacted skeletons with uniform height
   const privacy = page.locator('[data-board-privacy-toggle]');
   await privacy.click();
-  await page.getByRole('button', { name: 'Reveal All', exact: true }).waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Reveal All', exact: true }).getAttribute('data-cta-emphasis'), 'primary');
+  await privacy.filter({ hasText: 'Reveal All' }).waitFor();
+  assert.equal(await privacy.getAttribute('data-cta-emphasis'), 'primary');
   assert.equal(await shareButton.getAttribute('data-cta-emphasis'), 'secondary');
 
   const participantContext = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } });
@@ -151,7 +214,7 @@ test('Board layout keeps uniform Card heights, zero-shift inline edits, and card
     await participantContext.close();
   }
 
-  await page.getByRole('button', { name: 'Reveal All', exact: true }).click();
+  await privacy.click();
   await page.getByRole('button', { name: 'Private Mode', exact: true }).waitFor();
 
   // Filter summary and Clear filters return focus to searchbox
@@ -163,4 +226,15 @@ test('Board layout keeps uniform Card heights, zero-shift inline edits, and card
   await clear.waitFor({ state: 'hidden' });
   assert.equal(await search.inputValue(), '');
   assert.ok(await search.evaluate((input) => document.activeElement === input));
+
+  for (const title of ['Questions', 'Risks']) {
+    await page.getByRole('button', { name: 'Add column', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: 'New column title' }).fill(title);
+    await dialog.getByRole('button', { name: 'Add column', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+  }
+  const [groupRow, reactedRow, actionRow] = await geometry(group, improveCard, actionCard);
+  assert.deepEqual(groupRow, reactedRow, 'Horizontal scrolling Columns align a Card Group with its row');
+  assert.deepEqual(groupRow, actionRow, 'Horizontal scrolling Columns align Action Items with their row');
 });
