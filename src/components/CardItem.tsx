@@ -1,4 +1,5 @@
 import { Menu, MenuItem, MenuSub, MenuSubTrigger, MenuTrigger } from '@ui-sdk/solid/menu';
+import { Textarea } from '@ui-sdk/solid/textarea';
 import { ChevronRight, Ellipsis, Flag, MessageSquare, PanelRightOpen } from 'lucide';
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 
@@ -45,10 +46,11 @@ export interface CardItemProps {
   revealIndex?: number;
   columnCards: readonly CardViewDTO[];
   columnGroups: readonly CardGroupDTO[];
+  isActionColumn?: boolean;
 }
 
 const menuItemClass = 'flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm text-text hover:bg-surface-subtle data-highlighted:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-focus data-disabled:cursor-not-allowed data-disabled:opacity-50 sm:min-h-8';
-const PLACEHOLDER_LINES_1 = ['w-3/4'] as const;
+const PLACEHOLDER_LINES_1 = ['w-3/4', 'w-2/5'] as const;
 const PLACEHOLDER_LINES_2 = ['w-full', 'w-4/5'] as const;
 const PLACEHOLDER_LINES_3 = ['w-full', 'w-11/12', 'w-2/3'] as const;
 
@@ -268,6 +270,7 @@ export default function CardItem(props: CardItemProps) {
     <article
       {...workspace.transfer.slot('card', () => ({ value: `card:${props.card.id}` }))}
       data-card-id={props.card.id}
+      data-note-editing={cardEdit.isEditing() ? '' : undefined}
       data-private-mode={props.card.redacted ? 'server-redacted-nice-try' : undefined}
       style={
         wasRevealed()
@@ -279,12 +282,10 @@ export default function CardItem(props: CardItemProps) {
       tabindex={canDrag() ? 0 : undefined}
       aria-roledescription={canDrag() ? 'draggable' : undefined}
       class={[
-        'relative min-w-0 border bg-surface p-3 shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-colors hover:border-control/70 sm:p-3.5',
-        props.card.groupId === null ? 'rounded-lg border-border/80' : 'rounded-md border-border/60',
+        'relative min-w-0 border-b border-border bg-transparent px-1.5 text-start transition-colors hover:bg-surface-subtle/40 focus-within:bg-surface-subtle/40',
         {
           'cursor-grab active:cursor-grabbing':
             canDrag(),
-          'bg-surface-subtle': props.card.redacted,
           'card-revealed': wasRevealed(),
         },
         'data-drop-active:ring-2 data-drop-active:ring-focus/70 data-moving:opacity-50 data-dragging:opacity-50',
@@ -297,21 +298,44 @@ export default function CardItem(props: CardItemProps) {
             type="button"
             aria-label="Hidden Card in Private Mode"
             onClick={handleRedactedClick}
-            class="block w-full cursor-pointer select-none space-y-2 py-0.5 text-left"
+            class="board-redacted-preview relative flex w-full cursor-pointer select-none flex-col text-left"
           >
-            <div class="space-y-1.5" aria-hidden="true">
+            <span class="board-redacted-lines flex flex-col gap-3 pt-1.5" aria-hidden="true">
               <For each={placeholderLineWidths()}>
                 {(widthClass) => (
-                  <div
+                  <span
                     class={[
-                      'h-3 rounded-sm bg-border/80 blur-[2px]',
+                      'block h-3 rounded-sm bg-border/80 blur-[2px]',
                       widthClass,
                     ]}
                   />
                 )}
               </For>
-            </div>
-            <div class="flex items-center justify-between gap-2 pt-1 text-[11px] text-text-muted">
+            </span>
+            <span
+              class={[
+                'board-redacted-tools flex items-center justify-end gap-3 pe-2 blur-[2px] transition-opacity',
+                { 'opacity-15': peekWhisper() !== null },
+              ]}
+              aria-hidden="true"
+            >
+              <span class="me-auto h-2.5 w-12 rounded-sm bg-border/75" />
+              <span class="size-3.5 rounded-full bg-accent/25" />
+              <span class="flex h-full items-stretch divide-x divide-accent/30 rounded-sm border border-accent/35 bg-accent/10">
+                <span class="w-7 max-sm:w-11 pointer-coarse:w-11" />
+                <span class="w-7" />
+                <span class="w-7 max-sm:w-11 pointer-coarse:w-11" />
+              </span>
+              <span class="size-3.5 rounded-sm bg-accent/25" />
+              <span class="h-1.5 w-3.5 rounded-full bg-accent/25" />
+            </span>
+            <div
+              class={
+                peekWhisper()
+                  ? 'board-redacted-caption pointer-events-none absolute inset-x-0 bottom-0 flex min-h-7 items-center justify-between gap-2 text-[11px] text-text-muted'
+                  : 'board-redacted-caption sr-only'
+              }
+            >
               <span data-redacted-footer="" class="min-w-0 truncate">
                 {peekWhisper() ?? 'Hidden until Reveal All'}
               </span>
@@ -320,273 +344,273 @@ export default function CardItem(props: CardItemProps) {
           </button>
         }
       >
-        <Show
-          when={!cardEdit.isEditing()}
-          fallback={
-            <div ref={cardEdit.containerRef} class="space-y-2">
-              <textarea
-                ref={cardEdit.inputRef}
-                aria-label="Edit card text"
-                aria-invalid={cardEdit.error() ? 'true' : undefined}
-                readonly={cardEdit.isSaving()}
-                maxlength={MAX_CARD_CONTENT_LENGTH}
-                rows={3}
-                {...cardEdit.inputProps}
-                class={[
-                  'w-full resize-none rounded-md border border-border bg-canvas px-2.5 py-2 text-base text-text',
-                  'placeholder:text-text-muted board-focus-ring',
-                ]}
-              />
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-[11px] text-text-muted tabular-nums">
-                  {cardEdit.draftLength()}/{MAX_CARD_CONTENT_LENGTH}
-                </span>
-                <div class="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={cardEdit.cancel}
-                    class={[
-                      'min-h-11 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-muted sm:min-h-7 sm:px-2.5 sm:py-1',
-                      'cursor-pointer transition-colors hover:bg-surface-subtle hover:text-text',
-                      'board-focus-ring',
-                    ]}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={cardEdit.submit}
-                    disabled={cardEdit.isSaving() || !cardEdit.hasText()}
-                    class={[
-                      'min-h-11 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-accent-contrast sm:min-h-7 sm:px-2.5 sm:py-1',
-                      'cursor-pointer transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50',
-                      'board-focus-ring',
-                    ]}
-                  >
-                    {cardEdit.isSaving() ? 'Saving…' : 'Save'}
-                  </button>
-                </div>
-              </div>
-              <Show when={cardEdit.error()}>
-                <p role="alert" class="text-sm text-rose-700 dark:text-rose-300">{cardEdit.error()}</p>
-              </Show>
-            </div>
-          }
-        >
-          <div
-            {...cardEdit.triggerProps}
-            class={[
-              'text-base leading-relaxed sm:touch-manipulation',
-              props.card.isActionItem && actionDone()
-                ? 'text-text-muted line-through'
-                : 'text-text',
-            ]}
-          >
-            <CardText text={props.card.content} />
-          </div>
-
-          <Show when={props.card.isActionItem}>
-            <div class="mt-2.5 flex items-center justify-between gap-2 rounded-sm bg-surface-subtle/65 px-2.5 py-1.5">
-              <label class="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 sm:min-h-6">
-                <input
-                  type="checkbox"
-                  checked={actionDone()}
-                  disabled={!canEditActionItemFollowUp(workspace, props.card) || isUpdatingAction()}
-                  aria-label={`Mark ${props.card.content} as Done`}
-                  onChange={async (event) => {
-                    const checkbox = event.currentTarget;
-                    if (!await updateAction({ actionDone: checkbox.checked }) && checkbox.isConnected) {
-                      checkbox.checked = props.card.actionDone;
-                    }
-                  }}
-                  class="h-4 w-4 shrink-0 cursor-pointer rounded-sm border-border accent-accent disabled:cursor-not-allowed disabled:opacity-50"
-                />
-                <span class="text-xs font-medium text-text-muted">
-                  {actionDone() ? 'Done' : 'Open'}
-                </span>
-              </label>
-              <Show
-                when={props.card.actionOwner}
-                fallback={<LucideIcon icon={Flag} class="size-3.5 shrink-0 text-focus" />}
-              >
-                <span class="min-w-0 wrap-anywhere rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-text-muted">
-                  {props.card.actionOwner}
-                </span>
-              </Show>
-            </div>
-          </Show>
-
-          <footer class="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1 sm:mt-2.5 sm:grid sm:grid-flow-row-dense sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:gap-x-1.5">
-            <CardReactions
-              inCardFooter
-              cardId={props.card.id}
-              reactions={props.card.reactions}
-              myReactions={props.card.myReactions}
-              disabled={!canInteract()}
-              onToggleReaction={workspace.actions.toggleReaction}
+        <Show when={cardEdit.isEditing()}>
+          <div ref={cardEdit.containerRef} class="board-note-editor">
+            <Textarea
+              ref={cardEdit.inputRef}
+              aria-label="Edit card text"
+              aria-invalid={cardEdit.error() ? 'true' : undefined}
+              readonly={cardEdit.isSaving()}
+              maxlength={MAX_CARD_CONTENT_LENGTH}
+              rows={3}
+              {...cardEdit.inputProps}
+              class="placeholder:text-text-muted board-focus-ring"
             />
-
-            <div class="order-first flex min-w-0 basis-full flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-text-muted sm:order-0 sm:col-start-1">
-              <Show when={props.card.isMine}>
-                <span class="rounded-full bg-surface-subtle px-2 py-0.5 text-[11px] font-medium">
-                  You
-                </span>
-              </Show>
-              <time class="max-w-full truncate tabular-nums">{relativeTimestamp()}</time>
-            </div>
-
-            <Show when={props.card.groupId === null}>
-              <div class="flex sm:col-start-3">
-                <VoteControls
-                  target={props.card}
-                  voting={workspace.voting}
-                  isLocked={workspace.isLocked}
-                  disabled={!canInteract()}
-                />
-              </div>
-            </Show>
-
-            <div data-print-hide="true" class="ms-auto flex max-w-full flex-wrap items-center justify-end gap-1 sm:col-start-4 sm:ms-0 sm:max-w-none sm:flex-nowrap">
-              <Show when={props.card.commentCount > 0}>
+            <div class="board-note-editor-controls flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[11px] text-text-muted tabular-nums">
+                {cardEdit.draftLength()}/{MAX_CARD_CONTENT_LENGTH}
+              </span>
+              <div class="flex items-center gap-1.5">
                 <button
                   type="button"
-                  aria-label={`${props.card.commentCount} ${props.card.commentCount === 1 ? 'comment' : 'comments'}`}
-                  onClick={(event) => workspace.openCardDetail(props.card.id, event.currentTarget)}
+                  onClick={cardEdit.cancel}
                   class={[
-                    'spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-full border border-border bg-surface-subtle px-2 text-[11px] font-medium text-text sm:min-h-7 sm:min-w-0',
-                    'transition-colors hover:border-text-muted/50 hover:text-text',
+                    'min-h-11 rounded-sm border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-muted sm:min-h-7 sm:px-2.5 sm:py-1',
+                    'cursor-pointer transition-colors hover:bg-surface-subtle hover:text-text',
                     'board-focus-ring',
                   ]}
                 >
-                  <LucideIcon icon={MessageSquare} class="size-3.5" />
-                  <span class="tabular-nums">{props.card.commentCount}</span>
+                  Cancel
                 </button>
-              </Show>
+                <button
+                  type="button"
+                  onClick={cardEdit.submit}
+                  disabled={cardEdit.isSaving() || !cardEdit.hasText()}
+                  class={[
+                    'min-h-11 rounded-sm bg-accent px-3 py-1.5 text-xs font-semibold text-accent-contrast sm:min-h-7 sm:px-2.5 sm:py-1',
+                    'cursor-pointer transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50',
+                    'board-focus-ring',
+                  ]}
+                >
+                  {cardEdit.isSaving() ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+            </div>
+            <Show when={cardEdit.error()}>
+              <p role="alert" class="text-xs text-rose-700 dark:text-rose-300">{cardEdit.error()}</p>
+            </Show>
+          </div>
+        </Show>
+
+        <div
+          {...cardEdit.triggerProps}
+          class={[
+            'board-note-copy sm:touch-manipulation',
+            props.card.isActionItem && actionDone()
+              ? 'text-text-muted line-through'
+              : 'text-text',
+          ]}
+        >
+          <CardText text={props.card.content} />
+        </div>
+
+        <Show when={props.card.isActionItem}>
+          <div class="board-note-action flex items-center gap-2 overflow-hidden">
+            <label class="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 sm:min-h-6">
+              <input
+                type="checkbox"
+                checked={actionDone()}
+                disabled={!canEditActionItemFollowUp(workspace, props.card) || isUpdatingAction()}
+                aria-label={`Mark ${props.card.content} as Done`}
+                onChange={async (event) => {
+                  const checkbox = event.currentTarget;
+                  if (!await updateAction({ actionDone: checkbox.checked }) && checkbox.isConnected) {
+                    checkbox.checked = props.card.actionDone;
+                  }
+                }}
+                class="h-4 w-4 shrink-0 cursor-pointer rounded-sm border-border accent-accent disabled:cursor-not-allowed disabled:opacity-50"
+              />
+              <span class="text-xs font-medium text-text-muted">
+                {actionDone() ? 'Done' : 'Open'}
+              </span>
+            </label>
+            <Show when={!props.isActionColumn}>
+              <span
+                title="Action Item"
+                aria-hidden="true"
+                class="inline-flex shrink-0 items-center text-focus"
+              >
+                <LucideIcon icon={Flag} class="size-3.5" strokeWidth={2} />
+              </span>
+            </Show>
+            <Show when={props.card.actionOwner}>
+              <span class="min-w-0 truncate rounded-sm border border-border/75 bg-surface-subtle/60 px-1.5 py-0.5 text-[11px] font-medium text-text-muted">
+                {props.card.actionOwner}
+              </span>
+            </Show>
+          </div>
+        </Show>
+
+        <footer class="board-note-footer flex flex-wrap items-center gap-x-1.5 gap-y-1 sm:flex-nowrap">
+          <div class="board-note-meta me-auto flex min-w-0 shrink items-center gap-x-1.5 overflow-hidden text-xs text-text-muted/85">
+            <Show when={props.card.isMine}>
+              <span class="shrink-0 rounded-sm bg-surface-subtle px-1.5 py-0.5 text-[11px] font-medium text-text-muted">
+                You
+              </span>
+            </Show>
+            <time class="min-w-0 truncate tabular-nums">{relativeTimestamp()}</time>
+          </div>
+
+          <CardReactions
+            inCardFooter
+            cardId={props.card.id}
+            reactions={props.card.reactions}
+            myReactions={props.card.myReactions}
+            disabled={!canInteract()}
+            onToggleReaction={workspace.actions.toggleReaction}
+          />
+
+          <Show when={props.card.groupId === null}>
+            <div class="flex shrink-0">
+              <VoteControls
+                target={props.card}
+                voting={workspace.voting}
+                isLocked={workspace.isLocked}
+                disabled={!canInteract()}
+              />
+            </div>
+          </Show>
+
+          <div data-print-hide="true" class="board-note-details flex shrink-0 items-center justify-end gap-0.5">
+            <Show when={props.card.commentCount > 0}>
               <button
                 type="button"
-                aria-label="Open Card details"
-                title="Open Card details"
+                aria-label={`${props.card.commentCount} ${props.card.commentCount === 1 ? 'comment' : 'comments'}`}
                 onClick={(event) => workspace.openCardDetail(props.card.id, event.currentTarget)}
                 class={[
-                  'spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-text-muted sm:min-h-7 sm:min-w-7',
-                  'transition-colors hover:bg-surface-subtle hover:text-text',
+                  'board-note-comment-count spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-sm border border-control/70 bg-surface/50 px-2 text-xs font-medium text-text sm:min-h-7 sm:min-w-0',
+                  'transition-colors hover:border-control hover:bg-surface-subtle',
                   'board-focus-ring',
                 ]}
               >
-                <LucideIcon icon={PanelRightOpen} />
+                <LucideIcon icon={MessageSquare} class="size-3.5" />
+                <span class="tabular-nums">{props.card.commentCount}</span>
               </button>
+            </Show>
+            <button
+              type="button"
+              aria-label="Open Card details"
+              title="Open Card details"
+              onClick={(event) => workspace.openCardDetail(props.card.id, event.currentTarget)}
+              class={[
+                'spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-sm text-text-muted sm:min-h-7 sm:min-w-7',
+                'transition-colors hover:bg-surface-subtle hover:text-text',
+                'board-focus-ring',
+              ]}
+            >
+              <LucideIcon icon={PanelRightOpen} />
+            </button>
 
-              <Show when={canContribute(workspace)}>
-                <Menu
-                  open={menuOpen()}
-                  modal={false}
-                  onOpenChange={(open) => setMenuOpen(open)}
+            <Show when={canContribute(workspace)}>
+              <Menu
+                open={menuOpen()}
+                modal={false}
+                onOpenChange={(open) => setMenuOpen(open)}
+              >
+                <MenuTrigger
+                  ref={menuTrigger}
+                  aria-label="Card actions"
+                  title="Card actions"
+                  disabled={!canInteract()}
+                  class="spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface-subtle hover:text-text data-open:bg-surface-subtle data-open:text-text disabled:cursor-not-allowed disabled:opacity-50 data-disabled:cursor-not-allowed data-disabled:opacity-50 board-focus-ring sm:min-h-7 sm:min-w-7"
                 >
-                  <MenuTrigger
-                    ref={menuTrigger}
-                    aria-label="Card actions"
-                    title="Card actions"
-                    disabled={!canInteract()}
-                    class="spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-subtle hover:text-text data-open:bg-surface-subtle data-open:text-text disabled:cursor-not-allowed disabled:opacity-50 data-disabled:cursor-not-allowed data-disabled:opacity-50 board-focus-ring sm:min-h-7 sm:min-w-7"
+                  <LucideIcon icon={Ellipsis} class="size-4" />
+                </MenuTrigger>
+                <BoardMenuContent
+                  aria-label="Card actions"
+                  finalFocus={cardEdit.isEditing() ? 'none' : undefined}
+                  class="board-popover max-h-[min(50dvh,var(--available-height))] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-md border border-border bg-surface p-1 text-text"
+                >
+                  <Show when={canManage()}>
+                    <MenuItem value="edit" class={menuItemClass} onSelect={startEdit}>
+                      <PencilIcon /> Edit Card
+                    </MenuItem>
+                  </Show>
+                  <Show when={canMove()}>
+                    <MenuSub>
+                      <MenuSubTrigger class={menuItemClass} disabled={isMoving()}>
+                        <ArrowRightLeftIcon /> Move to…
+                        <LucideIcon icon={ChevronRight} class="ml-auto size-3.5 text-text-muted" />
+                      </MenuSubTrigger>
+                      <BoardMenuContent
+                        aria-label="Move Card to Column"
+                        class="board-popover max-h-[min(50dvh,var(--available-height))] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-md border border-border bg-surface p-1 text-text"
+                      >
+                        <For each={otherColumns()}>
+                          {(target) => (
+                            <MenuItem value={target.id} class={menuItemClass} onSelect={() => { void handleSelectMoveTarget(target.id); }}>
+                              <span aria-hidden="true" class={['h-2 w-2 shrink-0 rounded-full', COLUMN_ACCENT_STYLES[target.accent].swatch]} />
+                              <span class="min-w-0 wrap-anywhere">{target.title}</span>
+                            </MenuItem>
+                          )}
+                        </For>
+                      </BoardMenuContent>
+                    </MenuSub>
+                  </Show>
+                  <Show when={canGroup()}>
+                    <MenuSub>
+                      <MenuSubTrigger class={menuItemClass} disabled={isGrouping()}>
+                        <PlusIcon /> Group with…
+                        <LucideIcon icon={ChevronRight} class="ml-auto size-3.5 text-text-muted" />
+                      </MenuSubTrigger>
+                      <BoardMenuContent
+                        aria-label="Group Card with"
+                        class="board-popover max-h-[min(50dvh,var(--available-height))] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-md border border-border bg-surface p-1 text-text"
+                      >
+                        <For each={groupTargets().cards}>
+                          {(target) => (
+                            <MenuItem value={`card:${target.id}`} class={menuItemClass} onSelect={() => { void groupWith(props.card.id, 'card', target.id); }}>
+                              <span class="line-clamp-2 min-w-0 wrap-anywhere">{target.content}</span>
+                            </MenuItem>
+                          )}
+                        </For>
+                        <For each={groupTargets().groups}>
+                          {(target) => (
+                            <MenuItem value={`group:${target.id}`} class={menuItemClass} onSelect={() => { void groupWith(props.card.id, 'group', target.id); }}>
+                              <span class="line-clamp-2 min-w-0 wrap-anywhere">{target.title || 'Card Group'}</span>
+                            </MenuItem>
+                          )}
+                        </For>
+                      </BoardMenuContent>
+                    </MenuSub>
+                  </Show>
+                  <Show when={canUngroup()}>
+                    <MenuItem value="ungroup" class={menuItemClass} disabled={isUngrouping()} onSelect={() => { void handleUngroup(); }}>
+                      Ungroup Card
+                    </MenuItem>
+                  </Show>
+                  <MenuItem
+                    value="flag"
+                    class={menuItemClass}
+                    disabled={!canToggleActionItem() || isUpdatingAction()}
+                    onSelect={() => {
+                      if (!canToggleActionItem()) return;
+                      void updateAction({ isActionItem: !props.card.isActionItem });
+                    }}
                   >
-                    <LucideIcon icon={Ellipsis} class="size-4" />
-                  </MenuTrigger>
-                  <BoardMenuContent
-                    aria-label="Card actions"
-                    finalFocus={cardEdit.isEditing() ? 'none' : undefined}
-                    class="board-popover max-h-[min(50dvh,var(--available-height))] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-md border border-border bg-surface p-1 text-text"
-                  >
-                    <Show when={canManage()}>
-                      <MenuItem value="edit" class={menuItemClass} onSelect={startEdit}>
-                        <PencilIcon /> Edit Card
-                      </MenuItem>
-                    </Show>
-                    <Show when={canMove()}>
-                      <MenuSub>
-                        <MenuSubTrigger class={menuItemClass} disabled={isMoving()}>
-                          <ArrowRightLeftIcon /> Move to…
-                          <LucideIcon icon={ChevronRight} class="ml-auto size-3.5 text-text-muted" />
-                        </MenuSubTrigger>
-                        <BoardMenuContent
-                          aria-label="Move Card to Column"
-                          class="board-popover max-h-[min(50dvh,var(--available-height))] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-md border border-border bg-surface p-1 text-text"
-                        >
-                          <For each={otherColumns()}>
-                            {(target) => (
-                              <MenuItem value={target.id} class={menuItemClass} onSelect={() => { void handleSelectMoveTarget(target.id); }}>
-                                <span aria-hidden="true" class={['h-2 w-2 shrink-0 rounded-full', COLUMN_ACCENT_STYLES[target.accent].swatch]} />
-                                <span class="min-w-0 wrap-anywhere">{target.title}</span>
-                              </MenuItem>
-                            )}
-                          </For>
-                        </BoardMenuContent>
-                      </MenuSub>
-                    </Show>
-                    <Show when={canGroup()}>
-                      <MenuSub>
-                        <MenuSubTrigger class={menuItemClass} disabled={isGrouping()}>
-                          <PlusIcon /> Group with…
-                          <LucideIcon icon={ChevronRight} class="ml-auto size-3.5 text-text-muted" />
-                        </MenuSubTrigger>
-                        <BoardMenuContent
-                          aria-label="Group Card with"
-                          class="board-popover max-h-[min(50dvh,var(--available-height))] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-md border border-border bg-surface p-1 text-text"
-                        >
-                          <For each={groupTargets().cards}>
-                            {(target) => (
-                              <MenuItem value={`card:${target.id}`} class={menuItemClass} onSelect={() => { void groupWith(props.card.id, 'card', target.id); }}>
-                                <span class="line-clamp-2 min-w-0 wrap-anywhere">{target.content}</span>
-                              </MenuItem>
-                            )}
-                          </For>
-                          <For each={groupTargets().groups}>
-                            {(target) => (
-                              <MenuItem value={`group:${target.id}`} class={menuItemClass} onSelect={() => { void groupWith(props.card.id, 'group', target.id); }}>
-                                <span class="line-clamp-2 min-w-0 wrap-anywhere">{target.title || 'Card Group'}</span>
-                              </MenuItem>
-                            )}
-                          </For>
-                        </BoardMenuContent>
-                      </MenuSub>
-                    </Show>
-                    <Show when={canUngroup()}>
-                      <MenuItem value="ungroup" class={menuItemClass} disabled={isUngrouping()} onSelect={() => { void handleUngroup(); }}>
-                        Ungroup Card
-                      </MenuItem>
-                    </Show>
+                    <FlagIcon /> {props.card.isActionItem ? 'Unflag Action Item' : 'Flag as Action Item'}
+                  </MenuItem>
+                  <Show when={canManage()}>
                     <MenuItem
-                      value="flag"
+                      value="delete"
                       class={menuItemClass}
-                      disabled={!canToggleActionItem() || isUpdatingAction()}
+                      disabled={isDeleting()}
                       onSelect={() => {
-                        if (!canToggleActionItem()) return;
-                        void updateAction({ isActionItem: !props.card.isActionItem });
+                        setActionError('');
+                        void handleDeleteCard();
                       }}
                     >
-                      <FlagIcon /> {props.card.isActionItem ? 'Unflag Action Item' : 'Flag as Action Item'}
+                      <TrashIcon /> Delete Card
                     </MenuItem>
-                    <Show when={canManage()}>
-                      <MenuItem
-                        value="delete"
-                        class={menuItemClass}
-                        disabled={isDeleting()}
-                        onSelect={() => {
-                          setActionError('');
-                          void handleDeleteCard();
-                        }}
-                      >
-                        <TrashIcon /> Delete Card
-                      </MenuItem>
-                    </Show>
-                  </BoardMenuContent>
-                </Menu>
-              </Show>
-            </div>
-          </footer>
-          <p class="sr-only" aria-live="polite" aria-atomic="true">{pendingAction()}</p>
-          <Show when={actionError()}>
-            <p role="alert" data-print-hide="true" class="mt-1 text-xs text-rose-700 dark:text-rose-300">{actionError()}</p>
-          </Show>
+                  </Show>
+                </BoardMenuContent>
+              </Menu>
+            </Show>
+          </div>
+        </footer>
+        <p class="sr-only" aria-live="polite" aria-atomic="true">{pendingAction()}</p>
+        <Show when={actionError()}>
+          <p role="alert" data-print-hide="true" class="mt-1 text-xs text-rose-700 dark:text-rose-300">{actionError()}</p>
         </Show>
       </Show>
     </article>

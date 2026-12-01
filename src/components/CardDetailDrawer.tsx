@@ -249,7 +249,7 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
               onToggleReaction={workspace.actions.toggleReaction}
             />
 
-            <div class="space-y-2 rounded-lg border border-border bg-canvas p-3">
+            <div class="board-overlay-row space-y-2 rounded-lg border border-border bg-canvas p-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="text-xs font-semibold text-text-muted">
                   Action Item
@@ -349,7 +349,7 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
             <Show
               when={props.card.comments.length > 0}
               fallback={
-                <p class="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-text-muted">
+                <p class="board-overlay-row rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-text-muted">
                   No comments yet.
                 </p>
               }
@@ -357,7 +357,7 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
               <ul class="space-y-2.5">
                 <For each={props.card.comments}>
                   {(comment) => (
-                    <li class="rounded-lg border border-border bg-canvas/60 p-3">
+                    <li class="board-overlay-row rounded-lg border border-border bg-canvas/60 p-3">
                       <p class="whitespace-pre-wrap wrap-break-word text-sm leading-relaxed text-text">
                         {comment.content}
                       </p>

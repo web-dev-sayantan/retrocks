@@ -54,6 +54,57 @@ function RunningTicker(props: { onSample: (time: number) => void }) {
   return null;
 }
 
+export function StickyTimerBadge(props: {
+  timer: TimerStateDTO;
+  clock: ServerClockSample | null;
+}) {
+  const [sampledAt, setSampledAt] = createSignal(0);
+
+  const remainingMs = createMemo(() => {
+    const { endsAt, remainingMs } = props.timer;
+    if (endsAt === null) return remainingMs;
+    const clock = props.clock;
+    if (!clock) return null;
+    const elapsed = Math.max(0, sampledAt() - clock.receivedAt);
+    return Math.max(0, endsAt - clock.serverNow - elapsed);
+  });
+  const isConfigured = createMemo(() => props.timer.durationMs !== null);
+  const isPaused = createMemo(() => props.timer.remainingMs !== null);
+  const isRunning = createMemo(() => props.timer.endsAt !== null && (remainingMs() ?? 0) > 0);
+  const isExpired = createMemo(() => isConfigured() && !isPaused() && !isRunning());
+  const label = createMemo(() => {
+    const remaining = remainingMs();
+    return remaining === null ? '–:––' : formatCountdown(remaining);
+  });
+
+  return (
+    <Show when={isConfigured()}>
+      <Show when={isRunning()}>
+        <RunningTicker onSample={setSampledAt} />
+      </Show>
+      <span
+        data-sticky-timer=""
+        class={[
+          'inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-xs font-semibold tabular-nums',
+          isPaused()
+            ? 'border-col-amber/60 bg-col-amber-tint text-text'
+            : isExpired()
+              ? 'border-col-rose/60 bg-col-rose-tint text-text'
+              : 'border-accent/50 bg-accent/10 text-text',
+        ]}
+      >
+        <Show
+          when={isPaused()}
+          fallback={<LucideIcon icon={Clock} class="size-3 shrink-0 text-accent" strokeWidth={2} />}
+        >
+          <LucideIcon icon={Pause} class="size-3 shrink-0 text-col-amber" strokeWidth={2.2} />
+        </Show>
+        <span>{label()}</span>
+      </span>
+    </Show>
+  );
+}
+
 export default function CountdownTimer(props: {
   timer: TimerStateDTO;
   clock: ServerClockSample | null;
@@ -258,19 +309,18 @@ export default function CountdownTimer(props: {
                 : 'Countdown Timer'
           }
           class={[
-            'spring-press relative inline-flex board-touch-target min-w-23 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-full border px-2 text-[13px] sm:px-3 leading-none font-medium text-text tabular-nums transition-colors sm:h-9',
-            // Idle on phones: a 44px icon button, not an empty oval; running/paused keeps room for the countdown.
+            'spring-press relative inline-flex board-touch-target sm:min-w-23 shrink-0 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-sm border px-2.5 text-[13px] leading-none font-medium text-text tabular-nums transition-colors sm:h-9 sm:px-3',
             timerState() === 'idle'
-              ? 'max-sm:min-w-11 max-sm:w-11 max-sm:gap-0 max-sm:px-0'
-              : 'max-sm:min-w-20 max-sm:w-20 max-sm:gap-1',
+              ? 'max-sm:min-w-11 max-sm:px-0'
+              : 'max-sm:min-w-20',
             'board-focus-ring',
             timerState() === 'paused'
-              ? 'border-col-amber/55 bg-col-amber-tint hover:bg-col-amber-tint'
+              ? 'border-col-amber/60 bg-col-amber-tint hover:bg-col-amber-tint'
               : timerState() === 'expired'
-                ? 'border-col-rose/55 bg-col-rose-tint hover:bg-col-rose-tint'
+                ? 'border-col-rose/60 bg-col-rose-tint hover:bg-col-rose-tint'
                 : timerState() === 'running'
-                  ? 'border-accent/45 bg-surface hover:bg-surface-subtle'
-                  : 'border-border/80 bg-surface hover:bg-surface-subtle',
+                  ? 'border-accent/55 bg-surface/85 hover:bg-surface-subtle'
+                  : 'border-border/80 bg-surface/75 hover:bg-surface-subtle',
             expiryAnnounced() && 'motion-safe:animate-[timer-expiry-pulse_1.2s_ease-in-out_2]',
           ]}
         >
@@ -290,7 +340,7 @@ export default function CountdownTimer(props: {
             </span>
           </Show>
           <Show when={isConfigured()} fallback={<span class="hidden sm:inline">Timer</span>}>
-            <span>{timeLabel()}</span>
+            <span class="font-semibold tabular-nums">{timeLabel()}</span>
             <progress
               aria-hidden="true"
               data-paused={isPaused() ? '' : undefined}

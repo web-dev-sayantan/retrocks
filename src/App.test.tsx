@@ -311,7 +311,7 @@ it('updates the document title after a Board rename and navigation', async () =>
   window.history.replaceState(null, '', `/b/${board.id}`);
   render(() => <App />);
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Rename Board' }));
+  fireEvent.dblClick(await screen.findByRole('heading', { name: board.title, level: 1 }));
   flush();
   const input = screen.getByRole('textbox', { name: 'Board title' });
   fireEvent.input(input, { target: { value: title } });

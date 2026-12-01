@@ -128,17 +128,19 @@ export default function ShareBoard(props: {
   return (
     <Dialog open={open()} onOpenChange={setOpen}>
       <DialogTrigger
+        data-board-share-trigger=""
         data-cta-emphasis={emphasis()}
+        title="Share Board"
         class={[
-          'spring-press inline-flex board-touch-target min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3.5 text-[13px] leading-none font-medium max-[30rem]:px-2 sm:h-9',
+          'spring-press inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-sm border px-2.5 text-[13px] leading-none font-medium transition-colors sm:min-h-9 sm:min-w-0 sm:px-3',
           'board-focus-ring',
           emphasis() === 'primary'
             ? 'border-transparent bg-accent text-accent-contrast shadow-xs hover:opacity-92 active:opacity-85'
-            : 'border-border/80 bg-surface text-text hover:bg-surface-subtle active:bg-surface-subtle',
+            : 'border-border/80 bg-surface/75 text-text hover:bg-surface-subtle active:bg-surface-subtle',
         ]}
       >
         <LucideIcon icon={Share2} class="size-3.5 shrink-0" strokeWidth={1.9} />
-        <span class="max-[30rem]:sr-only">Share</span>
+        <span class="sr-only sm:not-sr-only">Share</span>
       </DialogTrigger>
       <DialogBackdrop data-print-hide="true" class="board-dialog-backdrop z-40" />
       <DialogContent

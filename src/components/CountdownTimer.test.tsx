@@ -144,7 +144,7 @@ describe('Board Countdown Timer', () => {
     ));
     try {
       flush();
-      fireEvent.click(view.getByRole('button', { name: 'Rename Board' }));
+      fireEvent.dblClick(view.getByRole('heading', { level: 1, name: board.title }));
       flush();
       const titleInput = view.getByRole('textbox', { name: 'Board title' });
       fireEvent.keyDown(titleInput, { key: 't' });
@@ -407,7 +407,7 @@ describe('Board Countdown Timer', () => {
           sendSnapshot(board, SERVER_TIME);
 
           const trigger = view.getByRole('button', { name: 'Countdown Timer' });
-          expect(trigger).toHaveClass('rounded-full', 'spring-press', 'board-touch-target', 'min-w-23');
+          expect(trigger).toHaveClass('rounded-sm', 'spring-press', 'board-touch-target', 'sm:min-w-23');
           expect(trigger).toHaveAttribute('data-timer-state', 'idle');
 
           // Transition to running

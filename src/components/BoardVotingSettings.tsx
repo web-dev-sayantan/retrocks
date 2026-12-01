@@ -208,7 +208,7 @@ export default function BoardVotingSettings(props: {
 
         <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
           <Show when={props.board.isLocked}>
-            <p class="mb-3 rounded-md border border-border bg-surface-subtle px-3 py-2 text-xs text-text">
+            <p class="board-overlay-row mb-3 rounded-md border border-border bg-surface-subtle px-3 py-2 text-xs text-text">
               This Board is Locked. Unlock the Board to adjust Voting settings or reset Votes.
             </p>
           </Show>
@@ -362,7 +362,7 @@ export default function BoardVotingSettings(props: {
 
           <section
             aria-labelledby={destructiveActionsId}
-            class="mt-5 space-y-3 rounded-md border border-col-rose/45 bg-col-rose-tint/35 p-3.5"
+            class="board-overlay-row mt-5 space-y-3 rounded-md border border-col-rose/45 bg-col-rose-tint/35 p-3.5"
           >
             <h3 id={destructiveActionsId} class="text-sm font-semibold text-text">
               Destructive actions

@@ -75,7 +75,7 @@ function ActionItemRow(props: {
     });
 
   return (
-    <li class="rounded-lg border border-border bg-canvas/60 p-3">
+    <li class="board-overlay-row rounded-lg border border-border bg-canvas/60 p-3">
       <div class="flex items-start gap-2.5">
         <label class="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm has-disabled:cursor-not-allowed sm:size-6">
           <input
@@ -253,7 +253,7 @@ export default function ActionItemsDrawer(props: ActionItemsDrawerProps) {
           <Show
             when={visibleItems().length > 0}
             fallback={
-              <p class="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-text-muted">
+              <p class="board-overlay-row rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-text-muted">
                 {emptyMessage()}
               </p>
             }

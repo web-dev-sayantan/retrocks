@@ -39,8 +39,6 @@ export default function CardReactions(props: CardReactionsProps) {
     return items;
   });
 
-  const belongsOnOwnRow = () => activeReactions().length > 0 || !!reactionError();
-
   async function handleToggle(emoji: ReactionEmoji): Promise<void> {
     if (props.disabled || pendingEmoji() !== null) return;
     setPickerOpen(false);
@@ -57,10 +55,13 @@ export default function CardReactions(props: CardReactionsProps) {
   return (
     <div
       class={[
-        'flex flex-wrap items-center gap-1.5',
+        'board-note-reactions flex items-center gap-1',
+        props.inCardFooter
+          ? reactionError()
+            ? 'shrink-0 flex-wrap justify-end'
+            : 'shrink-0 flex-wrap justify-end sm:flex-nowrap'
+          : 'flex-wrap gap-1.5',
         {
-          'order-first basis-full sm:col-span-full': props.inCardFooter && belongsOnOwnRow(),
-          'sm:col-start-2 sm:justify-self-end': props.inCardFooter && !belongsOnOwnRow(),
           hidden: props.disabled && activeReactions().length === 0 && !reactionError(),
         },
       ]}

@@ -923,14 +923,14 @@ describe('<BoardWorkspace />', () => {
     });
   });
 
-  it('renders sticky header, Columns with 3px pastel accent bar and Card count badge, and records Recent Board', () => {
+  it('renders editorial masthead, Columns with hairline accent bar and Card count badge, and records Recent Board', () => {
     const board = makeBoardView();
     const { getByRole, getByText } = render(() => (
       <BoardWorkspace board={board} boardId={board.id} homeHref="/" />
     ));
     flush();
 
-    expect(within(getByRole('banner').querySelector('.board-masthead-island')!)
+    expect(within(getByRole('banner'))
       .getByRole('link', { name: 'Retrocks home' })).toHaveAttribute('href', '/');
     expect(
       getByRole('heading', { level: 1, name: 'Sprint 42 Retro' }),
@@ -2093,7 +2093,7 @@ describe('<BoardWorkspace />', () => {
     flush();
 
     // Inline rename Board
-    fireEvent.click(getByRole('button', { name: 'Rename Board' }));
+    fireEvent.dblClick(getByRole('heading', { level: 1, name: 'Sprint 42 Retro' }));
     flush();
     const boardTitleInput = getByLabelText('Board title') as HTMLInputElement;
     fireEvent.input(boardTitleInput, {
@@ -2112,12 +2112,13 @@ describe('<BoardWorkspace />', () => {
     ).toBeInTheDocument();
 
     // Add Column
-    fireEvent.click(getByRole('button', { name: 'Add a Column' }));
+    fireEvent.click(getByRole('button', { name: 'Add column' }));
     flush();
-    const newColInput = getByLabelText('New column title') as HTMLInputElement;
+    const addDialog = getByRole('dialog', { name: 'Add a Column' });
+    const newColInput = within(addDialog).getByLabelText('New column title') as HTMLInputElement;
     fireEvent.input(newColInput, { target: { value: 'Kudos' } });
     flush();
-    fireEvent.click(getByRole('button', { name: 'Add column' }));
+    fireEvent.click(within(addDialog).getByRole('button', { name: 'Add column' }));
     await flushPromises();
 
     expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
@@ -4315,7 +4316,7 @@ describe('<BoardWorkspace />', () => {
     }
   });
 
-  it('keeps the primary Board controls together while the Board title and status can scroll away', async () => {
+  it('keeps primary Board controls grouped cleanly in the masthead toolbar alongside status', async () => {
     const board = makeBoardView({ isFacilitator: true, voteLimit: 5, remainingVotes: 2 });
     const { artifact } = await captureArtifact(() => {
       const view = render(() => (
@@ -4323,8 +4324,9 @@ describe('<BoardWorkspace />', () => {
       ));
       try {
         flush();
+        const banner = within(view.getByRole('banner'));
         const controls = within(view.getByRole('group', { name: 'Board controls' }));
-        expect(controls.getByRole('link', { name: 'Retrocks home' })).toBeInTheDocument();
+        expect(banner.getByRole('link', { name: 'Retrocks home' })).toBeInTheDocument();
         expect(controls.getByRole('button', { name: 'Countdown Timer' })).toBeInTheDocument();
         expect(controls.getByRole('button', { name: 'Private Mode' })).toBeInTheDocument();
         expect(controls.getByRole('button', { name: 'Share' })).toBeInTheDocument();
@@ -5202,9 +5204,12 @@ describe('<BoardWorkspace />', () => {
     }
   });
 
-  it('frames Columns as architectural rails with 3px accent bars, 5% header tints, Flag cue, and stable stream container', async () => {
+  it('frames Columns as open architectural rails with hairline accent bars, Flag cue, and stable stream container', async () => {
     const board = makeBoardView({
-      cards: [makeCard({ id: 'card_1', columnId: 'col_1', content: 'Clean rail card' })],
+      cards: [
+        makeCard({ id: 'card_1', columnId: 'col_1', content: 'Clean rail card', isActionItem: true }),
+        makeCard({ id: 'card_2', columnId: 'col_3', content: 'Action col card', isActionItem: true }),
+      ],
     });
     const { dispatchCommand } = createFakeBoardDispatcher(board);
 
@@ -5219,19 +5224,20 @@ describe('<BoardWorkspace />', () => {
           const wentWell = view.getByRole('region', { name: 'Went Well' });
           const accentBar = wentWell.querySelector('[data-column-accent-bar="true"]') as HTMLElement;
           expect(accentBar).toBeInTheDocument();
-          expect(accentBar.className).toContain('h-0.75');
+          expect(accentBar.className).toContain('h-0.5');
           expect(accentBar.className).toContain('bg-col-sage');
-          expect(wentWell.querySelector('.bg-col-sage-tint')).toBeInTheDocument();
 
           // Stream container stays :scope > div:last-child for top-level Cards/Groups
           const stream = wentWell.querySelector(':scope > div:last-child')!;
           expect(stream.querySelector('[data-card-id="card_1"]')).toBeInTheDocument();
+          // Action Item outside a dedicated Action Column shows an inline Flag indicator next to Open
+          expect(within(wentWell).getByTitle('Action Item')).toBeInTheDocument();
 
-          // Action Column uses a clean Flag cue instead of the boxy "Actions" text pill
+          // Action Column uses a clean Flag cue in its header and omits the redundant per-card Flag
           const actionCol = view.getByRole('region', { name: 'Action Items' });
-          expect(actionCol.querySelector('.bg-col-sky-tint')).toBeInTheDocument();
           expect(within(actionCol).queryByText('Actions')).not.toBeInTheDocument();
           expect(within(actionCol).getByTitle('Action Column')).toBeInTheDocument();
+          expect(within(actionCol).queryByTitle('Action Item')).not.toBeInTheDocument();
         } finally {
           view.unmount();
         }
@@ -5246,7 +5252,7 @@ describe('<BoardWorkspace />', () => {
     const [board, setBoard] = createSignal(initialBoard);
     const view = render(() => <BoardWorkspace board={board()} boardId={board().id} />);
     const openComposer = () => {
-      fireEvent.click(view.getByRole('button', { name: 'Add a Column' }));
+      fireEvent.click(view.getByRole('button', { name: 'Add column' }));
       flush();
       return within(view.getByRole('dialog', { name: 'Add a Column' }))
         .getByLabelText('New column title');
@@ -5264,7 +5270,7 @@ describe('<BoardWorkspace />', () => {
     expect(openComposer()).toHaveValue('');
   });
 
-  it('keeps 3 Columns balanced at 1024px and opens Add Column in a non-shifting overlay dialog with zero diagnostics', async () => {
+  it('keeps 3 Columns balanced at 1024px and opens Add Column from the filter bar in a non-shifting overlay dialog with zero diagnostics', async () => {
     const board = makeBoardView({ isFacilitator: true });
     const { dispatchCommand } = createFakeBoardDispatcher(board);
 
@@ -5278,12 +5284,11 @@ describe('<BoardWorkspace />', () => {
 
           const columnsGrid = view.container.querySelector('[data-board-columns="true"]') as HTMLElement;
           expect(columnsGrid).toBeInTheDocument();
-          // 3-Column Board does not squeeze columns with a 4th auto track at lg (1024px)
           expect(columnsGrid.className).toContain('lg:grid-cols-3');
           expect(columnsGrid.className).not.toContain('lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]');
 
-          // Inline "+ Add a Column" trigger sits inside the Column grid
-          const addColumnBtn = within(columnsGrid).getByRole('button', { name: 'Add a Column' });
+          const filterRegion = view.getByRole('region', { name: 'Search, filter, and sort Board' });
+          const addColumnBtn = within(filterRegion).getByRole('button', { name: 'Add column' });
           expect(addColumnBtn).toBeInTheDocument();
 
           // Opening Add Column does not mount a form above <main>
@@ -5429,7 +5434,7 @@ describe('<BoardWorkspace />', () => {
     expectNoDiagnostics(artifact, { allow: ['OPTIMISTIC_REVERTED'] });
   });
 
-  it('renders a Home-style floating Dynamic Island header with synced theme toggle and supports double-click / double-tap Board title rename for Facilitators', async () => {
+  it('renders an editorial masthead with synced theme toggle and supports double-click / double-tap Board title rename for Facilitators', async () => {
     const board = makeBoardView({
       title: 'Sprint 42 Retro',
       isFacilitator: true,
@@ -5450,18 +5455,15 @@ describe('<BoardWorkspace />', () => {
         try {
           flush();
 
-          // The island holds the brand link, centered title, and theme toggle.
           const banner = view.getByRole('banner');
-          const island = banner.querySelector('.board-island');
-          expect(island).not.toBeNull();
-          const withinIsland = within(island as HTMLElement);
-          expect(withinIsland.getByRole('link', { name: /Retrocks/i })).toHaveAttribute('href', '/');
-          const heading = withinIsland.getByRole('heading', { level: 1, name: 'Sprint 42 Retro' });
+          const withinBanner = within(banner);
+          expect(withinBanner.getByRole('link', { name: /Retrocks/i })).toHaveAttribute('href', '/');
+          const heading = withinBanner.getByRole('heading', { level: 1, name: 'Sprint 42 Retro' });
           expect(heading).toBeVisible();
-          const islandThemeToggle = withinIsland.getByRole('button', { name: /Switch to (light|dark) theme/ });
-          expect(islandThemeToggle).toHaveAttribute('aria-pressed');
+          const headerThemeToggle = withinBanner.getByRole('button', { name: /Switch to (light|dark) theme/ });
+          expect(headerThemeToggle).toHaveAttribute('aria-pressed');
 
-          // Island ThemeToggle and More menu theme item stay synced and toggle cleanly once
+          // Masthead ThemeToggle and More menu theme item stay synced and toggle cleanly once
           fireEvent.click(view.getByRole('button', { name: 'More board actions' }));
           flush();
           const moreMenu = view.getByRole('menu', { name: 'More board actions' });
@@ -5474,14 +5476,14 @@ describe('<BoardWorkspace />', () => {
           flush();
           const toggledTheme = initialTheme === 'dark' ? 'light' : 'dark';
           expect(document.documentElement.dataset.theme).toBe(toggledTheme);
-          expect(islandThemeToggle).toHaveAttribute('aria-pressed', toggledTheme === 'dark' ? 'true' : 'false');
+          expect(headerThemeToggle).toHaveAttribute('aria-pressed', toggledTheme === 'dark' ? 'true' : 'false');
           fireEvent.keyDown(document, { key: 'Escape' });
           flush();
 
           // Double-clicking the Board title enters inline rename, focuses input, and saves on Enter
           fireEvent.dblClick(heading);
           flush();
-          const titleInput = withinIsland.getByRole('textbox', { name: 'Board title' });
+          const titleInput = withinBanner.getByRole('textbox', { name: 'Board title' });
           expect(titleInput).toHaveFocus();
           expect(titleInput).toHaveValue('Sprint 42 Retro');
           fireEvent.input(titleInput, { target: { value: 'Q4 Platform Retro' } });
@@ -5490,27 +5492,27 @@ describe('<BoardWorkspace />', () => {
           await flushPromises();
 
           expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'board:rename',
-      title: 'Q4 Platform Retro',
-    });
-          expect(withinIsland.getByRole('heading', { level: 1, name: 'Q4 Platform Retro' })).toBeVisible();
+            type: 'board:rename',
+            title: 'Q4 Platform Retro',
+          });
+          expect(withinBanner.getByRole('heading', { level: 1, name: 'Q4 Platform Retro' })).toBeVisible();
 
           // Escape cancels rename and keeps the current title
-          fireEvent.dblClick(withinIsland.getByRole('heading', { level: 1, name: 'Q4 Platform Retro' }));
+          fireEvent.dblClick(withinBanner.getByRole('heading', { level: 1, name: 'Q4 Platform Retro' }));
           flush();
-          const cancelInput = withinIsland.getByRole('textbox', { name: 'Board title' });
+          const cancelInput = withinBanner.getByRole('textbox', { name: 'Board title' });
           expect(cancelInput).toHaveFocus();
           fireEvent.input(cancelInput, { target: { value: 'Unsaved Draft' } });
           flush();
           fireEvent.keyDown(cancelInput, { key: 'Escape' });
           flush();
-          expect(withinIsland.queryByRole('textbox', { name: 'Board title' })).toBeNull();
-          expect(withinIsland.getByRole('heading', { level: 1, name: 'Q4 Platform Retro' })).toBeVisible();
+          expect(withinBanner.queryByRole('textbox', { name: 'Board title' })).toBeNull();
+          expect(withinBanner.getByRole('heading', { level: 1, name: 'Q4 Platform Retro' })).toBeVisible();
         } finally {
           view.unmount();
         }
       },
-      { scenario: 'board-island-header-and-title-rename' },
+      { scenario: 'board-masthead-header-and-title-rename' },
     );
     expectNoDiagnostics(artifact);
   });
@@ -5650,9 +5652,9 @@ describe('<BoardWorkspace />', () => {
           const actionItems = view.getByRole('button', { name: 'Action Items 1 open' });
           const more = view.getByRole('button', { name: 'More board actions' });
 
-          // Unified pill geometry, tactile spring-press, and primary accent rationed strictly to Share
+          // Unified sharp editorial geometry, tactile spring-press, and primary accent rationed strictly to Share
           for (const control of [share, privateToggle, actionItems, more]) {
-            expect(control).toHaveClass('rounded-full', 'spring-press', 'board-touch-target');
+            expect(control).toHaveClass('rounded-sm', 'spring-press');
           }
           expect(share).toHaveAttribute('data-cta-emphasis', 'primary');
           expect(share).toHaveClass('bg-accent');
@@ -5709,7 +5711,7 @@ describe('<BoardWorkspace />', () => {
       title: 'Sprint 43 Retro'
     });
     expect(queryByRole('textbox', { name: 'Board title' })).toBeNull();
-    expect(getByRole('button', { name: 'Rename Board' })).toHaveFocus();
+    expect(getByRole('button', { name: 'Sprint 43 Retro' })).toHaveFocus();
 
     // Blurring an untouched editor finishes the session without a save.
     fireEvent.dblClick(getByRole('heading', { level: 1, name: 'Sprint 43 Retro' }));
@@ -5903,10 +5905,10 @@ describe('<BoardWorkspace />', () => {
     await pending.promise;
     await flushPromises();
     expect(view.queryByRole('textbox', { name: 'Board title' })).toBeNull();
-    expect(view.getByRole('button', { name: 'Rename Board' })).toHaveFocus();
+    expect(view.getByRole('button', { name: 'Sprint 42 Retro' })).toHaveFocus();
 
     // Failed save retains draft and retry succeeds
-    fireEvent.click(view.getByRole('button', { name: 'Rename Board' }));
+    fireEvent.dblClick(view.getByRole('heading', { level: 1, name: 'Sprint 42 Retro' }));
     flush();
     const retryInput = view.getByRole('textbox', { name: 'Board title' });
     fireEvent.input(retryInput, { target: { value: 'Q2 Retro' } });
@@ -6207,5 +6209,80 @@ describe('<BoardWorkspace />', () => {
     await flushPromises();
     expect(view.getAllByRole('alert')).toHaveLength(1);
     expect(cardScope.getByRole('alert')).toHaveTextContent('Action Item flag rejected by Board Lock.');
+  });
+
+  it('surfaces compact facilitation signals in the sticky desktop and mobile strips once the masthead scrolls out of view', () => {
+    let observerCallback: IntersectionObserverCallback | undefined;
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          observerCallback = callback;
+        }
+        observe() {}
+        unobserve() {}
+        disconnect = disconnect;
+      },
+    );
+
+    const board = makeBoardView({
+      isFacilitator: true,
+      isBlurred: true,
+      voteLimit: 5,
+      remainingVotes: 3,
+      timer: { endsAt: null, remainingMs: 90_000, durationMs: 180_000 },
+    });
+    const view = render(() => (
+      <BoardWorkspace
+        board={board}
+        boardId={board.id}
+        dispatchCommand={createFakeBoardDispatcher(board).dispatchCommand}
+      />
+    ));
+    try {
+      flush();
+      const filterRegion = view.getByRole('region', { name: 'Search, filter, and sort Board' });
+      expect(filterRegion).not.toHaveAttribute('data-stuck');
+      expect(view.container.querySelector('[data-sticky-facilitation="desktop"]')).toBeNull();
+      expect(view.container.querySelector('[data-sticky-facilitation="mobile"]')).toBeNull();
+
+      observerCallback?.(
+        [{
+          isIntersecting: false,
+          boundingClientRect: { bottom: -12 } as DOMRectReadOnly,
+        } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+      flush();
+
+      expect(filterRegion).toHaveAttribute('data-stuck', '');
+      const desktopSticky = view.container.querySelector('[data-sticky-facilitation="desktop"]') as HTMLElement;
+      expect(desktopSticky).not.toBeNull();
+      expect(within(desktopSticky).getByText('01:30')).toBeInTheDocument();
+      expect(within(desktopSticky).getByText('3/5 votes')).toBeInTheDocument();
+      expect(within(desktopSticky).getByRole('button', { name: 'Reveal All' })).toBeInTheDocument();
+
+      const mobileSticky = view.container.querySelector('[data-sticky-facilitation="mobile"]') as HTMLElement;
+      expect(mobileSticky).not.toBeNull();
+      expect(within(mobileSticky).getByText('01:30')).toBeInTheDocument();
+      expect(within(mobileSticky).getByText('3/5 votes')).toBeInTheDocument();
+
+      observerCallback?.(
+        [{
+          isIntersecting: true,
+          boundingClientRect: { bottom: 180 } as DOMRectReadOnly,
+        } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+      flush();
+      expect(filterRegion).not.toHaveAttribute('data-stuck');
+      expect(view.container.querySelector('[data-sticky-facilitation="desktop"]')).toBeNull();
+      expect(view.container.querySelector('[data-sticky-facilitation="mobile"]')).toBeNull();
+    } finally {
+      view.unmount();
+      vi.unstubAllGlobals();
+    }
+    expect(disconnect).toHaveBeenCalled();
   });
 });

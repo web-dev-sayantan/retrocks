@@ -26,8 +26,8 @@ export default function ShareQrCode(props: ShareQrCodeProps) {
   return (
     <figure
       class={[
-        'flex items-center gap-3 rounded-md p-2.5 sm:gap-4',
-        isCompact() ? 'bg-surface-subtle/75' : 'bg-surface-subtle',
+        'flex items-center gap-3 rounded-sm border border-border/70 p-2.5 sm:gap-4',
+        isCompact() ? 'bg-surface-subtle/60' : 'bg-surface-subtle/75',
       ]}
     >
       <svg

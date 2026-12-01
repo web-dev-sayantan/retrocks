@@ -1,4 +1,5 @@
-import { ArrowUpDown, ChevronDown, Search, SlidersHorizontal, X } from 'lucide';
+import type { JSX } from '@solidjs/web';
+import { ArrowUpDown, ChevronDown, Plus, Search, SlidersHorizontal, X } from 'lucide';
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/solid/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/solid/select';
 import { For, Show, createMemo, createSignal, createUniqueId } from 'solid-js';
@@ -20,6 +21,8 @@ export interface BoardFilterBarProps {
   blindVoting: boolean;
   hasActiveFilter: boolean;
   hasSearchQuery: boolean;
+  stuck?: boolean;
+  stickyStatus?: JSX.Element;
   widenSearch?: boolean;
   matchedCardCount: number;
   totalCardCount: number;
@@ -27,11 +30,11 @@ export interface BoardFilterBarProps {
   onFilterChange: (filter: BoardQuickFilter) => void;
   onSortChange: (sortMode: BoardSortMode) => void;
   onResetFilters: () => void;
+  onAddColumn?: () => void;
   onSearchInputRef?: (el: HTMLInputElement) => void;
 }
 
-const focusRingClass =
-  'board-focus-ring';
+const focusRingClass = 'board-focus-ring';
 
 export default function BoardFilterBar(props: BoardFilterBarProps) {
   const searchId = createUniqueId();
@@ -54,6 +57,7 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
     const filter = props.filter;
     return BOARD_QUICK_FILTERS.find((option) => option.value === filter)?.label;
   });
+
   const matchSummary = createMemo(() =>
     formatMatchCountSummary(
       props.matchedCardCount,
@@ -77,17 +81,23 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
     }
   }
 
+  function clearFilters(): void {
+    props.onResetFilters();
+    searchInput?.focus();
+  }
+
   return (
     <section
       aria-label="Search, filter, and sort Board"
       data-print-hide="true"
-      class="border-b border-border/65"
+      data-stuck={props.stuck ? '' : undefined}
+      class="board-filter-bar"
     >
-      <div class="mx-auto max-w-[1600px] px-3 py-2 sm:px-6 sm:py-2.5">
-        <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 sm:max-lg:grid sm:max-lg:grid-cols-[minmax(10rem,1fr)_minmax(0,auto)] lg:flex-nowrap lg:gap-3">
+      <div class="board-filter-bar-inner border-b border-border/65 bg-surface">
+        <div class="board-container board-filter-controls flex flex-wrap items-center gap-x-3 gap-y-2 py-2 sm:max-lg:grid sm:max-lg:grid-cols-[minmax(10rem,1fr)_minmax(0,auto)] lg:flex-wrap lg:gap-x-4">
           <div
             class={[
-              'secret-search-field group min-w-0 flex-1 sm:min-w-[min(10rem,100%)] sm:max-lg:col-start-1 sm:max-lg:row-start-1 lg:max-w-48 xl:max-w-64',
+              'secret-search-field group min-w-0 flex-1 sm:min-w-[min(10rem,100%)] sm:max-lg:col-start-1 sm:max-lg:row-start-1 lg:max-w-52 xl:max-w-64',
               { 'secret-search-wide': props.widenSearch },
             ]}
           >
@@ -97,7 +107,7 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
             <div class="relative min-w-0">
               <LucideIcon
                 icon={Search}
-                class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted transition-colors group-focus-within:text-text"
+                class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-text-muted transition-colors group-focus-within:text-text"
                 strokeWidth={1.85}
               />
               <input
@@ -114,7 +124,7 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
                 onInput={(event) => props.onQueryChange(event.currentTarget.value)}
                 onKeyDown={handleSearchKeyDown}
                 class={[
-                  'h-11 w-full rounded-md border border-border/85 bg-surface py-1.5 pl-9 text-base text-text placeholder:text-text-muted/75 transition-colors hover:border-control/75 sm:h-9 sm:pr-9 sm:text-[13px]',
+                  'h-11 w-full rounded-sm border border-transparent bg-transparent py-1.5 pl-9 text-base text-text placeholder:text-text-muted/75 transition-colors hover:bg-surface-subtle/75 focus-visible:bg-surface sm:h-9 sm:pr-9 sm:text-[13px]',
                   props.query.length > 0 ? 'pr-11' : 'pr-2',
                   focusRingClass,
                   '[&::-webkit-search-cancel-button]:appearance-none',
@@ -125,7 +135,7 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
                 fallback={
                   <kbd
                     aria-hidden="true"
-                    class="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 items-center justify-center rounded-sm border border-border/80 bg-surface-subtle/80 px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none text-text-muted sm:inline-flex"
+                    class="pointer-events-none absolute top-1/2 right-2 hidden size-6 -translate-y-1/2 place-items-center rounded-sm border border-border/80 bg-surface-subtle/60 font-mono text-[11px] font-medium leading-none text-text-muted sm:inline-grid"
                   >
                     /
                   </kbd>
@@ -149,13 +159,15 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
             </div>
           </div>
 
+          <span aria-hidden="true" class="hidden h-4 w-px shrink-0 bg-border/80 lg:block" />
+
           <button
             type="button"
             aria-expanded={showFilters() ? 'true' : 'false'}
             aria-controls={`${filterControlsId} ${filterStatusId}`}
             onClick={() => setShowFilters((open) => !open)}
             class={[
-              'spring-press relative inline-flex h-11 w-36 max-w-full shrink-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border border-border/85 bg-surface px-3 text-left text-sm font-medium text-text transition-colors hover:border-control/75 hover:bg-surface-subtle active:bg-surface-subtle max-[25rem]:w-11 max-[25rem]:justify-center max-[25rem]:px-0 sm:hidden',
+              'spring-press relative inline-flex h-11 w-36 max-w-full shrink-0 cursor-pointer items-center justify-between gap-1.5 rounded-sm border border-transparent bg-transparent px-2.5 text-left text-sm font-medium text-text transition-colors hover:bg-surface-subtle active:bg-surface-subtle max-[25rem]:w-11 max-[25rem]:justify-center max-[25rem]:px-0 sm:hidden',
               focusRingClass,
             ]}
           >
@@ -164,7 +176,6 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
               class="size-3.5 shrink-0 text-text-muted"
               strokeWidth={1.85}
             />
-            {/* Compact icon mode hides the match summary, so keep active-filter state visible. */}
             <Show when={hasStatusContent()}>
               <span aria-hidden="true" class="absolute top-1.5 right-1.5 hidden size-1.5 rounded-full bg-accent max-[25rem]:block" />
             </Show>
@@ -191,7 +202,7 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
           <div
             id={filterControlsId}
             class={[
-              'w-full min-w-0 flex-wrap items-center gap-2 sm:flex sm:w-auto sm:shrink-0 sm:flex-nowrap sm:gap-2.5 sm:max-lg:col-span-2 sm:max-lg:row-start-2 lg:gap-3',
+              'board-filter-options w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:flex sm:w-auto sm:shrink-0 sm:max-lg:col-span-2 sm:max-lg:row-start-2 lg:flex-nowrap',
               showFilters() ? 'disclosure-reveal flex' : 'hidden',
             ]}
           >
@@ -201,11 +212,11 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
               onValueChange={(next) => {
                 if (next) props.onFilterChange(next);
               }}
-              class="segmented-track relative isolate grid w-full grid-cols-4 items-center rounded-md border border-border/75 p-1 sm:h-9 sm:w-auto"
+              class="segmented-track relative isolate grid w-full grid-cols-4 items-center sm:h-9 sm:w-auto"
             >
               <SegmentedControlIndicator
                 aria-hidden="true"
-                class="segmented-thumb pointer-events-none rounded-sm"
+                class="segmented-thumb pointer-events-none"
               />
               <For each={BOARD_QUICK_FILTERS}>
                 {(option) => (
@@ -213,7 +224,7 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
                     value={option.value}
                     data-label={option.label}
                     class={[
-                      'spring-press relative z-10 inline-flex board-touch-target cursor-pointer flex-col items-center justify-center whitespace-nowrap rounded-sm px-2 text-xs font-medium leading-none text-text-muted transition-colors after:block after:h-0 after:overflow-hidden after:invisible after:select-none after:font-semibold after:content-[attr(data-label)] hover:text-text data-checked:font-semibold data-checked:text-text max-[25rem]:px-0.5 sm:h-full sm:min-h-0 sm:px-2 sm:text-[13px] xl:px-2.5',
+                      'spring-press relative z-10 inline-flex board-touch-target cursor-pointer flex-col items-center justify-center whitespace-nowrap rounded-sm px-2 text-[13px] font-medium leading-none text-text-muted transition-colors after:block after:h-0 after:overflow-hidden after:invisible after:select-none after:font-semibold after:content-[attr(data-label)] hover:text-text data-checked:font-semibold data-checked:text-text max-[25rem]:px-0.5 sm:h-full sm:min-h-0 sm:px-2.5',
                       focusRingClass,
                     ]}
                   >
@@ -223,7 +234,7 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
               </For>
             </SegmentedControl>
 
-            <div class="flex w-full items-center sm:w-auto">
+            <div class="board-filter-sort flex w-full items-center gap-1 sm:w-auto">
               <Select
                 items={sortItems()}
                 value={props.effectiveSortMode}
@@ -234,7 +245,8 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
                 <SelectTrigger
                   aria-label="Sort cards"
                   class={[
-                    'relative inline-flex h-11 w-full cursor-pointer items-center gap-2 rounded-md border border-border/85 bg-surface pl-9 pr-2.5 text-base font-medium text-text transition-colors hover:border-control/75 hover:bg-surface-subtle/50 sm:h-9 sm:w-auto sm:text-[13px]',
+                    'relative inline-flex h-11 w-full cursor-pointer items-center gap-2 rounded-sm border border-transparent bg-transparent pl-9 pr-2.5 text-base font-medium text-text transition-colors hover:bg-surface-subtle sm:h-9 sm:w-auto sm:text-[13px]',
+                    hasStatusContent() && 'w-auto shrink-0',
                     focusRingClass,
                   ]}
                 >
@@ -280,17 +292,17 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
             id={filterStatusId}
             data-filter-status-slot=""
             class={[
-              'flex min-w-0 items-center justify-between gap-2 text-xs text-text-muted sm:ml-auto sm:justify-end sm:max-lg:col-start-2 sm:max-lg:row-start-1',
+              'flex min-w-0 items-center justify-between gap-2 text-xs text-text-muted sm:justify-start',
               showFilters() ? 'max-sm:h-11 max-sm:w-full' : 'max-sm:sr-only',
               !hasStatusContent() && 'sm:sr-only',
             ]}
           >
             <div
               aria-live="polite"
-              class="flex min-w-0 items-start gap-x-2 gap-y-1 tabular-nums max-sm:flex-col sm:items-center"
+              class="board-filter-summary flex min-w-0 items-start gap-x-2 gap-y-1 tabular-nums max-sm:flex-col sm:items-center sm:border-s sm:border-border sm:ps-2.5"
             >
               <Show when={props.hasActiveFilter}>
-                <span class="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full bg-surface-subtle/80 px-2.5 py-1 text-xs leading-none text-text-muted ring-1 ring-inset ring-border/70 sm:h-7">
+                <span class="inline-flex max-w-full min-w-0 items-center gap-1.5 text-xs leading-none text-text-muted">
                   <Show when={props.filter !== 'all'}>
                     <span class="shrink-0 font-semibold text-text">Filter: {filterLabel()}</span>
                     <span aria-hidden="true" class="h-3 w-px shrink-0 bg-border/80" />
@@ -304,7 +316,7 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
                 <span class="sr-only">No Cards match your current search or filter.</span>
               </Show>
               <Show when={isMostVotedPausedByBlindVoting()}>
-                <span class="block max-w-full truncate rounded-full bg-surface-subtle/80 px-2.5 py-1 text-xs leading-none text-text-muted ring-1 ring-inset ring-border/70 sm:py-2" title="Most Voted paused during Blind Voting">
+                <span class="block max-w-full truncate text-xs leading-none text-text-muted" title="Most Voted paused during Blind Voting">
                   Most Voted paused during Blind Voting
                 </span>
               </Show>
@@ -312,21 +324,44 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
             <Show when={props.hasActiveFilter}>
               <button
                 type="button"
-                onClick={() => {
-                  props.onResetFilters();
-                  searchInput?.focus();
-                }}
+                aria-label="Clear filters"
+                title="Clear filters"
+                onClick={clearFilters}
                 class={[
-                  'spring-press inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border/85 bg-surface px-3 text-xs font-semibold text-text transition-colors hover:border-control/75 hover:bg-surface-subtle active:bg-surface-subtle sm:h-9 sm:min-h-0 sm:px-2.5 sm:text-[13px]',
+                  'spring-press inline-grid size-11 shrink-0 cursor-pointer place-items-center rounded-sm text-text-muted transition-colors hover:bg-surface-subtle hover:text-text sm:size-9 pointer-coarse:size-11',
                   !showFilters() && 'max-sm:hidden',
                   focusRingClass,
                 ]}
               >
-                <LucideIcon icon={X} class="size-3.5 text-text-muted" strokeWidth={2} />
-                <span>Clear filters</span>
+                <span class="inline-grid size-6 place-items-center rounded-sm border border-border/80 bg-surface-subtle/60">
+                  <LucideIcon icon={X} class="size-3.5" strokeWidth={2} />
+                </span>
               </button>
             </Show>
           </div>
+
+          <Show when={props.stuck && props.stickyStatus}>
+            <div
+              data-sticky-facilitation="desktop"
+              class="hidden items-center gap-2.5 border-s border-border/80 ps-3 text-[13px] font-medium text-text sm:ms-auto sm:flex"
+            >
+              {props.stickyStatus}
+            </div>
+          </Show>
+
+          <Show when={props.onAddColumn}>
+            <button
+              type="button"
+              onClick={() => props.onAddColumn?.()}
+              class={[
+                'board-add-column spring-press board-focus-ring hidden h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 text-[13px] font-semibold text-text transition-colors hover:bg-surface-subtle sm:inline-flex sm:max-lg:col-start-2 sm:max-lg:row-start-1',
+                !(props.stuck && props.stickyStatus) && 'sm:ms-auto',
+              ]}
+            >
+              <LucideIcon icon={Plus} class="size-4" />
+              <span>Add column</span>
+            </button>
+          </Show>
         </div>
       </div>
     </section>

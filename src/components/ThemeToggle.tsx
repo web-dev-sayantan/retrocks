@@ -8,7 +8,7 @@ import LucideIcon from './LucideIcon';
 
 export default function ThemeToggle(props: {
   menuItem?: boolean;
-  variant?: 'default' | 'island';
+  variant?: 'default' | 'island' | 'masthead';
   menuItemProps?: JSX.ButtonHTMLAttributes<HTMLButtonElement>;
 }) {
   // Start with light to match SSR, then sync with the pre-painted document.
@@ -28,6 +28,14 @@ export default function ThemeToggle(props: {
 
   const buttonClass = () => {
     if (props.menuItem) return 'board-menu-item';
+    if (props.variant === 'masthead') {
+      return [
+        'spring-press inline-flex size-11 cursor-pointer items-center justify-center rounded-sm sm:size-9',
+        'border border-transparent bg-transparent text-text-muted',
+        'hover:bg-surface-subtle hover:text-text active:bg-surface-subtle',
+        'board-focus-ring',
+      ];
+    }
     if (props.variant === 'island') {
       return [
         'spring-press inline-flex size-10 cursor-pointer items-center justify-center rounded-full',

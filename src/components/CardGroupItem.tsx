@@ -24,9 +24,10 @@ export interface CardGroupItemProps {
   revealIndexOffset?: number;
   columnCards: readonly CardViewDTO[];
   columnGroups: readonly CardGroupDTO[];
+  isActionColumn?: boolean;
 }
 
-const actionButtonClass = 'spring-press inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted hover:bg-surface hover:text-text active:bg-surface board-focus-ring disabled:opacity-50 sm:size-7';
+const actionButtonClass = 'spring-press inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-muted hover:bg-surface-subtle hover:text-text active:bg-surface-subtle board-focus-ring disabled:opacity-50 sm:size-7';
 const titleTextClass = 'line-clamp-2 wrap-anywhere text-sm leading-5 font-semibold text-ellipsis text-text';
 
 export default function CardGroupItem(props: CardGroupItemProps) {
@@ -112,7 +113,7 @@ export default function CardGroupItem(props: CardGroupItemProps) {
           )}
           data-group-id={props.group.id}
           class={[
-            'relative min-w-0 rounded-lg border border-border/80 bg-surface-subtle/50 p-1.5 transition-shadow',
+            'relative min-w-0 border-b border-border bg-transparent px-1.5 py-3.5 text-start transition-shadow',
             'data-drop-active:ring-2 data-drop-active:ring-focus/70',
           ]}
         />
@@ -125,93 +126,92 @@ export default function CardGroupItem(props: CardGroupItemProps) {
         tabindex={canManageGroup() ? 0 : undefined}
         aria-roledescription={canManageGroup() ? 'draggable' : undefined}
         class={[
-          'grid min-w-0 gap-1 px-0.5',
+          'grid min-w-0 gap-1.5 px-0',
           {
             'cursor-grab active:cursor-grabbing touch-none': canManageGroup(),
           },
           'data-moving:opacity-50 data-dragging:opacity-50',
         ]}
       >
-        <div class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-1.5">
+        <div
+          class="board-group-heading relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-1.5"
+          data-renaming={titleEdit.isEditing() && canManageGroup() ? '' : undefined}
+        >
           <CollapsibleTrigger
             data-print-hide="true"
             aria-label={expanded() ? 'Collapse Card Group' : 'Expand Card Group'}
-            class={actionButtonClass}
+            class={['group', actionButtonClass]}
           >
             <LucideIcon
               icon={ChevronRight}
-              class="spring-chevron size-4 data-open:rotate-90 motion-reduce:transition-none"
+              class="spring-chevron size-4 group-data-open:rotate-90 motion-reduce:transition-none"
             />
           </CollapsibleTrigger>
 
+          <Show when={titleEdit.isEditing() && canManageGroup()}>
+            <div ref={titleEdit.containerRef} class="board-group-editor absolute inset-0 col-start-2 col-end-4 row-start-1 row-end-2 flex min-w-0 items-center gap-1">
+              <input
+                ref={titleEdit.inputRef}
+                type="text"
+                aria-label="Card Group title"
+                readonly={titleEdit.isSaving()}
+                maxlength={MAX_GROUP_TITLE_LENGTH}
+                {...titleEdit.inputProps}
+                class="min-h-0 min-w-0 flex-1 self-stretch rounded-none border-0 bg-transparent px-0 py-0 text-sm leading-5 font-semibold text-text board-focus-ring"
+              />
+              <button
+                type="button"
+                aria-label="Save Card Group title"
+                disabled={titleEdit.isSaving() || !titleEdit.hasText()}
+                onClick={titleEdit.submit}
+                class="spring-press inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm bg-accent text-accent-contrast hover:opacity-90 board-focus-ring disabled:opacity-50 sm:size-7"
+              >
+                <LucideIcon icon={Check} />
+              </button>
+              <button
+                type="button"
+                aria-label="Cancel Card Group rename"
+                onClick={titleEdit.cancel}
+                class={actionButtonClass}
+              >
+                <LucideIcon icon={X} />
+              </button>
+            </div>
+          </Show>
           <Show
-            when={!titleEdit.isEditing() || !canManageGroup()}
+            when={!isRedacted()}
             fallback={
-              <div ref={titleEdit.containerRef} class="col-span-2 flex min-w-0 items-center gap-1">
-                <input
-                  ref={titleEdit.inputRef}
-                  type="text"
-                  aria-label="Card Group title"
-                  readonly={titleEdit.isSaving()}
-                  maxlength={MAX_GROUP_TITLE_LENGTH}
-                  {...titleEdit.inputProps}
-                  class="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-surface px-2 py-1 text-base font-semibold text-text board-focus-ring sm:min-h-7"
-                />
-                <button
-                  type="button"
-                  aria-label="Save Card Group title"
-                  disabled={titleEdit.isSaving() || !titleEdit.hasText()}
-                  onClick={titleEdit.submit}
-                  class="spring-press inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md bg-accent text-accent-contrast hover:opacity-90 board-focus-ring disabled:opacity-50 sm:size-7"
-                >
-                  <LucideIcon icon={Check} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Cancel Card Group rename"
-                  onClick={titleEdit.cancel}
-                  class={actionButtonClass}
-                >
-                  <LucideIcon icon={X} />
-                </button>
-              </div>
+              <span class="truncate py-3 text-xs leading-5 font-medium text-text-muted italic sm:py-1">
+                Hidden until Reveal All
+              </span>
             }
           >
             <Show
-              when={!isRedacted()}
+              when={canManageGroup()}
               fallback={
-                <span class="truncate py-3 text-xs leading-5 font-medium text-text-muted italic sm:py-1">
-                  Hidden until Reveal All
-                </span>
+                <div class="board-group-title-label min-w-0 py-3 sm:py-1" title={groupTitle()}>
+                  <span class={titleTextClass}>{groupTitle()}</span>
+                </div>
               }
             >
-              <Show
-                when={canManageGroup()}
-                fallback={
-                  <div class="min-w-0 py-3 sm:py-1" title={groupTitle()}>
-                    <span class={titleTextClass}>{groupTitle()}</span>
-                  </div>
-                }
+              <button
+                ref={titleButtonEl}
+                type="button"
+                aria-label={`${groupTitle()} — Edit Card Group title`}
+                title={groupTitle()}
+                onClick={startRename}
+                class="board-group-title-label min-w-0 cursor-pointer rounded-sm py-3 text-left hover:underline board-focus-ring sm:py-1"
               >
-                <button
-                  ref={titleButtonEl}
-                  type="button"
-                  aria-label={`${groupTitle()} — Edit Card Group title`}
-                  title={groupTitle()}
-                  onClick={startRename}
-                  class="min-w-0 cursor-pointer rounded-sm py-3 text-left hover:underline board-focus-ring sm:py-1"
-                >
-                  <span class={titleTextClass}>{groupTitle()}</span>
-                </button>
-              </Show>
+                <span class={titleTextClass}>{groupTitle()}</span>
+              </button>
             </Show>
-            <span
-              aria-label={`${props.cards.length} cards`}
-              class="mt-3.5 rounded-full border border-border/75 bg-surface px-2 py-px text-[11px] leading-4 font-medium whitespace-nowrap text-text-muted tabular-nums sm:mt-1.5"
-            >
-              {props.cards.length} {props.cards.length === 1 ? 'card' : 'cards'}
-            </span>
           </Show>
+          <span
+            aria-label={`${props.cards.length} cards`}
+            class="board-group-count mt-3.5 text-[13px] leading-4 font-medium whitespace-nowrap text-text-muted tabular-nums sm:mt-1.5"
+          >
+            {props.cards.length} {props.cards.length === 1 ? 'card' : 'cards'}
+          </span>
         </div>
 
         <Show when={!isRedacted()}>
@@ -302,7 +302,7 @@ export default function CardGroupItem(props: CardGroupItemProps) {
         </Show>
       </div>
 
-        <CollapsiblePanel class="mt-1.5 flex flex-col gap-1.5">
+        <CollapsiblePanel class="board-group-stream ms-2 mt-2 flex flex-col gap-0 border-s-2 border-(--column-accent) ps-3 [&>[data-card-id]:last-child]:border-b-0">
           <For each={props.cards}>
             {(card, cardIndex) => (
               <CardItem
@@ -310,6 +310,7 @@ export default function CardGroupItem(props: CardGroupItemProps) {
                 revealIndex={(props.revealIndexOffset ?? 0) + cardIndex()}
                 columnCards={props.columnCards}
                 columnGroups={props.columnGroups}
+                isActionColumn={props.isActionColumn}
               />
             )}
           </For>

@@ -26,8 +26,6 @@ import {
   Eye,
   EyeOff,
   Flag,
-  Lock,
-  Pencil,
   Plus,
   Vote,
   X,
@@ -92,6 +90,7 @@ import { createTimerChime, isTimerAudioMuted } from '../lib/timer-chime';
 import ActionItemsDrawer from './ActionItemsDrawer';
 import BoardFilterBar from './BoardFilterBar';
 import BoardMenuContent from './BoardMenuContent';
+import BoardStatus from './BoardStatus';
 import BoardVotingSettings from './BoardVotingSettings';
 import {
   BoardWorkspaceContext,
@@ -99,7 +98,7 @@ import {
 } from './BoardWorkspaceContext';
 import CardDetailDrawer from './CardDetailDrawer';
 import ColumnPanel from './ColumnPanel';
-import CountdownTimer from './CountdownTimer';
+import CountdownTimer, { StickyTimerBadge } from './CountdownTimer';
 import ExportBoardMenu from './ExportBoardMenu';
 import { CloseIcon } from './Icons';
 import LucideIcon from './LucideIcon';
@@ -158,13 +157,13 @@ function BoardAlertBanner(props: { message: string; onDismiss: () => void; class
   );
 }
 
-function BoardHomeLink(props: { href: string; class: string }) {
+function BoardHomeLink(props: { href: string; class?: string }) {
   return (
     <a
       href={props.href}
       aria-label="Retrocks home"
       class={[
-        'spring-press min-h-11 min-w-11 w-fit items-center justify-center gap-2 rounded-full px-2 text-sm font-semibold tracking-tight text-text sm:min-h-10 sm:min-w-10 sm:pr-3',
+        'spring-press inline-flex min-h-11 w-fit items-center gap-2 rounded-sm pe-2 text-[15px] font-semibold tracking-tight text-text sm:min-h-9',
         'hover:bg-surface-subtle/80 active:bg-surface-subtle',
         'board-focus-ring',
         props.class,
@@ -173,35 +172,17 @@ function BoardHomeLink(props: { href: string; class: string }) {
       <span aria-hidden="true" class="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast">
         <LucideIcon icon={Columns3} class="size-3.5" strokeWidth={2.1} />
       </span>
-      <span class="hidden sm:inline">Retrocks</span>
+      <span>Retrocks</span>
     </a>
   );
 }
 
-function getResponsiveGridClass(columnCount: number, showAddColumn: boolean): string {
-  if (columnCount <= 1) return showAddColumn
-    ? 'sm:grid sm:grid-cols-[minmax(0,1fr)_auto] lg:max-w-3xl'
-    : 'sm:grid sm:grid-cols-1 lg:max-w-2xl';
-  if (columnCount === 2) return showAddColumn
-    ? 'sm:grid sm:grid-cols-2 lg:grid-cols-[repeat(2,minmax(0,1fr))_auto]'
-    : 'sm:grid sm:grid-cols-2';
-  if (columnCount === 3) return showAddColumn
-    ? 'sm:grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[repeat(3,minmax(0,1fr))_auto]'
-    : 'sm:grid sm:grid-cols-2 lg:grid-cols-3';
-  if (columnCount === 4) return showAddColumn
-    ? 'sm:grid sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-[repeat(4,minmax(0,1fr))_auto]'
-    : 'sm:grid sm:grid-cols-2 lg:grid-cols-4';
+function getResponsiveGridClass(columnCount: number): string {
+  if (columnCount <= 1) return 'sm:grid sm:grid-cols-1 lg:max-w-2xl';
+  if (columnCount === 2) return 'sm:grid sm:grid-cols-2';
+  if (columnCount === 3) return 'sm:grid sm:grid-cols-2 lg:grid-cols-3';
+  if (columnCount === 4) return 'sm:grid sm:grid-cols-2 lg:grid-cols-4';
   return 'sm:flex sm:overflow-x-auto sm:snap-x sm:snap-mandatory sm:pb-4';
-}
-
-function getAddColumnSlotClass(columnCount: number): string {
-  if (columnCount === 3) {
-    return 'lg:col-span-3 lg:justify-self-end xl:col-span-1 xl:justify-self-start';
-  }
-  if (columnCount === 4) {
-    return 'lg:col-span-4 lg:justify-self-end 2xl:col-span-1 2xl:justify-self-start';
-  }
-  return '';
 }
 
 export default function BoardWorkspace(props: BoardWorkspaceProps) {
@@ -299,9 +280,29 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
       renameBoardButtonEl?.focus();
       if (document.activeElement === document.body) boardMenuTriggerEl?.focus();
     },
-    acceptsTarget: (target) => !(target instanceof Element && target.closest('button')),
+    acceptsTarget: (target) => !(target instanceof Element && target.closest('button:not(.board-title-edit-text)')),
   });
   const isRenamingBoard = boardTitleEdit.isEditing;
+
+  const [isMastheadOutOfView, setIsMastheadOutOfView] = createSignal(false);
+  let mastheadObserver: IntersectionObserver | undefined;
+  function attachMastheadObserver(el: HTMLElement): void {
+    mastheadObserver?.disconnect();
+    mastheadObserver = undefined;
+    if (typeof IntersectionObserver === 'undefined') return;
+    mastheadObserver = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        setIsMastheadOutOfView(!entry.isIntersecting && entry.boundingClientRect.bottom <= 0);
+      },
+      { threshold: 0 },
+    );
+    mastheadObserver.observe(el);
+  }
+  onSettled(() => () => {
+    mastheadObserver?.disconnect();
+    mastheadObserver = undefined;
+  });
 
   // Add Column inline composer state
   const [isAddingColumn, setIsAddingColumn] = createSignal(false);
@@ -313,6 +314,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
     const board = controller.board();
     return !!board && canAddBoardColumn(board);
   });
+  const addColumnToolbarAction = () => (canAddColumn() ? openAddColumn : undefined);
   let newColumnTitleEl: HTMLInputElement | undefined;
 
   function openAddColumn(): void {
@@ -789,7 +791,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
           <Title>Board Not Found — Retrocks</Title>
           <header class="pointer-events-none sticky top-0 z-30 px-4 pt-3 pb-1 sm:px-6 sm:pt-4">
             <div class="mx-auto flex max-w-6xl justify-center">
-              <div class="board-island pointer-events-auto inline-flex w-full max-w-md items-center justify-between gap-2 rounded-full px-2 py-1.5 sm:w-auto sm:min-w-80 sm:gap-3">
+              <div class="home-island pointer-events-auto inline-flex w-full max-w-md items-center justify-between gap-2 rounded-full px-2 py-1.5 sm:w-auto sm:min-w-80 sm:gap-3">
                 <a
                   href={props.homeHref ?? '/'}
                   class={[
@@ -851,6 +853,13 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
           actions: controller,
           openCardDetail: handleOpenCardDetail,
         };
+        const hasStickyFacilitationSignals = () =>
+          board().timer.durationMs !== null ||
+          board().voteLimit !== null ||
+          board().isBlurred;
+        const showMobileStickyStatus = () =>
+          isMastheadOutOfView() && hasStickyFacilitationSignals();
+
         return (
           <BoardWorkspaceContext value={workspaceContext}>
             <Title>{`${board().title} — Retrocks`}</Title>
@@ -866,96 +875,90 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
           <div aria-live="polite" aria-atomic="true" class="sr-only">
             {boardModeStatus().announcement}
           </div>
-          <header role="banner" class="board-masthead">
-            <div class="board-island board-masthead-island">
-              <BoardHomeLink href={props.homeHref ?? '/'} class="hidden justify-self-start sm:inline-flex" />
-              <div data-renaming={isRenamingBoard() ? "" : undefined}
-                class="board-masthead-title flex h-7 min-w-0 max-w-full items-center px-3 sm:h-10 sm:justify-center sm:px-0">
-                <Show
-                  when={!isRenamingBoard()}
-                  fallback={
-                    <div ref={boardTitleEdit.containerRef} class="flex h-7 w-full max-w-md items-center gap-1.5 sm:h-10">
-                      <input
-                        ref={boardTitleEdit.inputRef}
-                        type="text"
-                        aria-label="Board title"
-                        maxlength={MAX_BOARD_TITLE_LENGTH}
-                        readonly={boardTitleEdit.isSaving()}
-                        {...boardTitleEdit.inputProps}
-                        class={[
-                          'h-11 min-w-0 flex-1 rounded-md border border-control/80 bg-surface px-3.5 text-xl leading-snug font-semibold tracking-[-0.02em] text-text sm:h-9 sm:text-center sm:text-lg',
-                          'board-focus-ring',
-                        ]}
-                      />
-                      <button
-                        type="button"
-                        aria-label="Save Board title"
-                        disabled={boardTitleEdit.isSaving() || !boardTitleEdit.hasText()}
-                        onClick={boardTitleEdit.submit}
-                        class="spring-press inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md bg-accent text-accent-contrast hover:opacity-90 disabled:opacity-50 sm:size-9"
-                      >
-                        <LucideIcon icon={Check} class="size-4" strokeWidth={2} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Cancel Board rename"
-                        onClick={boardTitleEdit.cancel}
-                        class="spring-press inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border/80 bg-surface text-text-muted hover:bg-surface-subtle hover:text-text sm:size-9"
-                      >
-                        <LucideIcon icon={X} class="size-4" strokeWidth={1.9} />
-                      </button>
-                    </div>
-                  }
-                >
-                  <div
-                    {...boardTitleEdit.triggerProps}
-                    class="flex h-full max-w-full min-w-0 items-center gap-1 sm:justify-center"
-                  >
-                    <h1
-                      title={
-                        canControlFacilitation(board())
-                          ? `${board().title} — Double-click to rename`
-                          : board().title
-                      }
+          <header ref={attachMastheadObserver} role="banner" class="board-masthead">
+            <div class="board-container grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 pt-2 sm:pt-3">
+              <BoardHomeLink href={props.homeHref ?? '/'} class="justify-self-start" />
+              <div data-print-hide="true" class="board-masthead-theme flex items-center justify-self-end gap-1">
+                <ThemeToggle variant="masthead" />
+              </div>
+
+              <div
+                data-renaming={isRenamingBoard() ? '' : undefined}
+                class="board-masthead-title relative col-span-2 mt-1.5 grid min-h-9 grid-cols-[minmax(0,1fr)] pb-1.5 sm:mt-4 sm:min-h-11 sm:pb-3"
+              >
+                <Show when={isRenamingBoard()}>
+                  <div ref={boardTitleEdit.containerRef} class="board-title-editor absolute inset-0 flex h-full w-full items-center gap-2">
+                    <input
+                      ref={boardTitleEdit.inputRef}
+                      type="text"
+                      aria-label="Board title"
+                      maxlength={MAX_BOARD_TITLE_LENGTH}
+                      readonly={boardTitleEdit.isSaving()}
+                      {...boardTitleEdit.inputProps}
                       class={[
-                        'min-w-0 truncate text-xl leading-snug font-semibold tracking-[-0.02em] text-text sm:text-lg',
-                        canControlFacilitation(board()) && 'cursor-text touch-manipulation',
+                        'board-display-title h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 text-start font-normal text-text',
+                        'board-focus-ring focus-visible:outline-offset-[0.2rem]',
                       ]}
+                    />
+                    <button
+                      type="button"
+                      aria-label="Save Board title"
+                      disabled={boardTitleEdit.isSaving() || !boardTitleEdit.hasText()}
+                      onClick={boardTitleEdit.submit}
+                      class="spring-press inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm bg-accent text-accent-contrast hover:opacity-90 disabled:opacity-50 sm:size-9"
                     >
-                      {board().title}
-                    </h1>
-                    <Show when={canControlFacilitation(board())}>
+                      <LucideIcon icon={Check} class="size-4" strokeWidth={2} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Cancel Board rename"
+                      onClick={boardTitleEdit.cancel}
+                      class="spring-press inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-border/80 bg-surface text-text-muted hover:bg-surface-subtle hover:text-text sm:size-9"
+                    >
+                      <LucideIcon icon={X} class="size-4" strokeWidth={1.9} />
+                    </button>
+                  </div>
+                </Show>
+                <div
+                  {...boardTitleEdit.triggerProps}
+                  class="board-title-label col-start-1 row-start-1 flex min-h-9 min-w-0 items-center sm:min-h-11"
+                >
+                  <h1
+                    title={
+                      canControlFacilitation(board())
+                        ? `${board().title} — Double-click to rename`
+                        : board().title
+                    }
+                    class={[
+                      'board-display-title min-w-0 overflow-visible font-normal wrap-anywhere whitespace-normal text-text',
+                      canControlFacilitation(board()) && 'cursor-text touch-manipulation',
+                    ]}
+                  >
+                    <Show when={canControlFacilitation(board())} fallback={board().title}>
                       <button
                         ref={renameBoardButtonEl}
                         type="button"
-                        aria-label="Rename Board"
-                        title="Rename Board"
-                        data-print-hide="true"
-                        onClick={boardTitleEdit.start}
-                        class={[
-                          'spring-press hidden size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-muted sm:inline-flex',
-                          'transition-colors hover:bg-surface-subtle/90 hover:text-text',
-                          'board-focus-ring',
-                        ]}
+                        title="Double-click or press Enter to rename"
+                        class="board-title-edit-text board-focus-ring cursor-text rounded-sm text-start"
+                        onClick={(event) => { if (event.detail === 0) boardTitleEdit.start(); }}
                       >
-                        <LucideIcon icon={Pencil} class="size-3.5" strokeWidth={1.85} />
+                        {board().title}
                       </button>
                     </Show>
-                  </div>
-                </Show>
+                  </h1>
+                </div>
               </div>
 
-              <div data-print-hide="true" class="hidden justify-self-end sm:block">
-                <ThemeToggle variant="island" />
-              </div>
+              <Show when={board().subtitle.length > 0}>
+                <p class="board-masthead-subtitle col-span-2 pb-1.5 max-w-[65ch] wrap-anywhere text-sm leading-snug text-text-muted sm:pb-2.5">
+                  {board().subtitle}
+                </p>
+              </Show>
             </div>
-            <div class="board-masthead-toolbar">
-              <div role="group" aria-label="Board controls" class="board-masthead-controls">
-                <BoardHomeLink href={props.homeHref ?? '/'} class="inline-flex sm:hidden" />
-                <div class="min-w-0 flex-1 truncate text-base leading-snug font-semibold tracking-[-0.02em] text-text sm:hidden" title={board().title}>
-                  {board().title}
-                </div>
-                <div class="flex min-w-0 flex-wrap items-center justify-end gap-1 sm:gap-2">
+
+            <div class="board-masthead-toolbar board-container flex flex-wrap items-center justify-between gap-x-5 gap-y-2 pt-1 pb-2.5 sm:pt-1.5 sm:pb-3.5">
+              <div role="group" aria-label="Board controls" class="board-masthead-controls flex min-w-0 items-center">
+                <div class="board-masthead-actions flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
                   <div data-print-hide="true">
                     <Show when={board().id} keyed>
                       {(_boardId) => (
@@ -973,17 +976,18 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                     <button
                       type="button"
                       data-print-hide="true"
+                      data-board-privacy-toggle=""
                       data-cta-emphasis={board().isBlurred ? 'primary' : 'secondary'}
                       aria-keyshortcuts="B"
                       title={board().isBlurred ? 'Reveal All (B)' : 'Enable Private Mode (B)'}
                       disabled={controller.isChangingPrivateMode()}
                       onClick={(event) => void togglePrivateMode({ dramatic: event.shiftKey })}
                       class={[
-                        'spring-press hidden board-touch-target min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-2 text-[13px] sm:px-3 leading-none font-medium active:opacity-85 sm:inline-flex sm:h-9',
+                        'spring-press hidden min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-sm border px-2.5 text-[13px] leading-none font-medium transition-colors sm:inline-flex sm:min-h-9 sm:px-3',
                         'board-focus-ring disabled:cursor-not-allowed disabled:opacity-50',
                         board().isBlurred
-                          ? 'border-transparent bg-accent sm:px-3.5 text-accent-contrast shadow-xs hover:opacity-92'
-                          : 'border-border/80 bg-surface text-text hover:bg-surface-subtle',
+                          ? 'border-transparent bg-accent text-accent-contrast shadow-xs hover:opacity-92 active:opacity-85'
+                          : 'border-border/80 bg-surface/75 text-text hover:bg-surface-subtle active:bg-surface-subtle',
                       ]}
                     >
                       <Show
@@ -992,34 +996,35 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                       >
                         <LucideIcon icon={Eye} class="size-3.5 shrink-0" strokeWidth={1.9} />
                       </Show>
-                      <span class="sr-only sm:not-sr-only">{board().isBlurred ? 'Reveal All' : 'Private Mode'}</span>
+                      <span>{board().isBlurred ? 'Reveal All' : 'Private Mode'}</span>
                     </button>
                   </Show>
 
-                  <div data-print-hide="true" class="flex shrink-0 items-center gap-1 sm:gap-2">
+                  <div data-print-hide="true" class="board-masthead-action-group flex shrink-0 items-center gap-1.5 sm:gap-2">
                     <button
                       ref={actionItemsHeaderEntry}
                       type="button"
                       aria-keyshortcuts="A"
                       aria-haspopup="dialog"
                       aria-expanded={isActionItemsOpen() ? 'true' : 'false'}
+                      aria-label={`Action Items ${openActionItemCount()} open`}
                       title="Action Items (A)"
                       onClick={(event) => {
                         event.currentTarget.focus();
                         openActionItems();
                       }}
                       class={[
-                        'spring-press hidden board-touch-target min-w-11 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border/80 bg-surface px-3 text-[13px] leading-none font-medium text-text sm:inline-flex sm:h-9',
+                        'spring-press inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border border-border/80 bg-surface/75 px-2.5 text-[13px] leading-none font-medium text-text transition-colors sm:min-h-9 sm:min-w-0 sm:px-2.5',
                         'hover:bg-surface-subtle active:bg-surface-subtle',
                         'board-focus-ring',
                       ]}
                     >
-                      <LucideIcon icon={Flag} class="size-3.5 shrink-0 text-text-muted" strokeWidth={1.9} />
-                      <span>Action Items</span>{' '}
-                      <span class="inline-flex min-w-5 items-center justify-center rounded-full bg-surface-subtle px-1.5 py-0.5 text-xs font-semibold text-text tabular-nums">
-                        {openActionItemCount()}
-                      </span>{' '}
-                      <span class="sr-only">open</span>
+                      <span aria-hidden="true" class="board-action-items-mark inline-flex items-center gap-1.5">
+                        <LucideIcon icon={Flag} class="size-3.5 shrink-0 text-text-muted" strokeWidth={1.9} />
+                        <span class="board-action-items-count text-xs font-semibold tabular-nums">
+                          {openActionItemCount()}
+                        </span>
+                      </span>
                     </button>
 
                     <Show when={board().id} keyed>
@@ -1036,10 +1041,10 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                       <MenuTrigger
                         ref={boardMenuTriggerEl}
                         aria-label="More board actions"
-                        class="spring-press board-focus-ring inline-flex board-touch-target min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border/80 bg-surface px-3 text-[13px] leading-none font-medium text-text hover:bg-surface-subtle active:bg-surface-subtle sm:h-9"
+                        title="More board actions"
+                        class="spring-press board-focus-ring inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-border/80 bg-surface/75 text-text-muted transition-colors hover:bg-surface-subtle hover:text-text active:bg-surface-subtle sm:min-h-9 sm:min-w-9"
                       >
                         <LucideIcon icon={Ellipsis} class="size-4 shrink-0" strokeWidth={1.9} />
-                        <span class="hidden sm:inline">More</span>
                       </MenuTrigger>
 
                       <BoardMenuContent
@@ -1124,52 +1129,8 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                   </div>
                 </div>
               </div>
-              <div role="group" aria-label="Board status" class="board-masthead-status flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 text-xs leading-4 sm:gap-x-2.5 sm:px-0">
-                <div data-print-hide="true" class="inline-flex items-center gap-2 text-text-muted sm:min-h-9 sm:text-[13px]">
-                  <span role="status" class="inline-flex items-center gap-1.5 font-medium text-text">
-                    <span
-                      aria-hidden="true"
-                      class={['size-1.5 shrink-0 rounded-full', controller.isLive() ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-text-muted']}
-                    />
-                    {controller.isLive() ? 'Live' : 'Reconnecting…'}
-                  </span>
-                  <Show when={controller.isLive() && controller.onlineCount() !== null}>
-                    <span class="border-l border-border/80 pl-2 tabular-nums">{controller.onlineCount()} online</span>
-                  </Show>
-                </div>
-                <span aria-hidden="true" data-print-hide="true" class="hidden h-4 w-px bg-border/75 sm:block" />
-
-                <Show when={board().blindVoting}>
-                  <span class="inline-flex items-center gap-1 text-text-muted sm:min-h-9 sm:gap-1.5 sm:rounded-full sm:bg-surface-subtle/90 sm:px-3 sm:text-[13px] sm:font-medium sm:text-text">
-                    <LucideIcon icon={EyeOff} class="hidden size-3.5 shrink-0 text-text-muted sm:block" strokeWidth={1.9} />
-                    <span>Blind Voting</span>
-                  </span>
-                </Show>
-                <Show when={board().isLocked}>
-                  <span class="inline-flex items-center gap-1 text-text-muted sm:min-h-9 sm:gap-1.5 sm:rounded-full sm:bg-surface-subtle/90 sm:px-3 sm:text-[13px] sm:font-medium sm:text-text">
-                    <LucideIcon icon={Lock} class="hidden size-3.5 shrink-0 text-text-muted sm:block" strokeWidth={1.9} />
-                    <span>Locked</span>
-                  </span>
-                </Show>
-                <Show when={board().voteLimit !== null}>
-                  <span
-                    aria-live="polite"
-                    aria-atomic="true"
-                    class="inline-flex max-sm:border-l max-sm:border-border/80 max-sm:pl-2 items-center gap-1 text-text-muted tabular-nums sm:min-h-9 sm:gap-1.5 sm:rounded-full sm:bg-surface-subtle/75 sm:px-3 sm:text-[13px] sm:font-medium sm:text-text"
-                  >
-                    <LucideIcon icon={Vote} class="hidden size-3.5 shrink-0 text-text-muted sm:block" strokeWidth={1.85} />
-                    <span class="tabular-nums">{controller.voting().remainingVotes} / {board().voteLimit} votes left</span>
-                  </span>
-                </Show>
-                <Show when={board().isBlurred}>
-                  <span title="Only you can read your Cards until they’re revealed." class="font-medium text-text">Private Mode</span>
-                  <span class="sr-only">Only you can read your Cards until they’re revealed.</span>
-                </Show>
-              </div>
+              <BoardStatus board={board()} controller={controller} />
             </div>
-            <Show when={board().subtitle.length > 0}>
-              <p class="board-masthead-subtitle mx-3 max-w-[65ch] sm:mx-0 wrap-anywhere text-sm leading-snug text-text-muted">{board().subtitle}</p>
-            </Show>
           </header>
 
           <Show when={canFacilitate(board())}>
@@ -1187,7 +1148,6 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
             />
           </Show>
 
-          {/* Viewer-local Search, Quick Filter & Sort toolbar */}
           <BoardFilterBar
             query={searchQuery()}
             filter={quickFilter()}
@@ -1196,6 +1156,41 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
             blindVoting={board().blindVoting}
             hasActiveFilter={view.hasActiveFilter}
             hasSearchQuery={view.hasSearchQuery}
+            stuck={isMastheadOutOfView()}
+            stickyStatus={
+              hasStickyFacilitationSignals() ? (
+                <>
+                  <StickyTimerBadge timer={board().timer} clock={controller.timerClock()} />
+                  <Show when={board().isBlurred}>
+                    <Show
+                      when={canControlFacilitation(board())}
+                      fallback={
+                        <span class="inline-flex items-center gap-1 text-xs font-medium text-text">
+                          <LucideIcon icon={EyeOff} class="size-3.5 text-accent" strokeWidth={1.9} />
+                          <span>Private Mode</span>
+                        </span>
+                      }
+                    >
+                      <button
+                        type="button"
+                        disabled={controller.isChangingPrivateMode()}
+                        onClick={(event) => void togglePrivateMode({ dramatic: event.shiftKey })}
+                        class="spring-press board-focus-ring inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm bg-accent px-2 text-xs font-semibold text-accent-contrast hover:opacity-92 disabled:opacity-50"
+                      >
+                        <LucideIcon icon={Eye} class="size-3.5" strokeWidth={1.9} />
+                        <span>Reveal All</span>
+                      </button>
+                    </Show>
+                  </Show>
+                  <Show when={board().voteLimit !== null}>
+                    <span class="inline-flex items-center gap-1 text-xs font-medium text-text tabular-nums">
+                      <LucideIcon icon={Vote} class="size-3.5 text-text-muted" strokeWidth={1.85} />
+                      <span>{controller.voting().remainingVotes}/{board().voteLimit} votes</span>
+                    </span>
+                  </Show>
+                </>
+              ) : undefined
+            }
             widenSearch={secretSearch()?.id === 'scope-creep'}
             matchedCardCount={view.matchedCardCount}
             totalCardCount={view.totalCardCount}
@@ -1203,6 +1198,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
             onFilterChange={setQuickFilter}
             onSortChange={setSortMode}
             onResetFilters={resetFilters}
+            onAddColumn={addColumnToolbarAction()}
             onSearchInputRef={(el) => {
               searchInputEl = el;
             }}
@@ -1232,7 +1228,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
             onTouchCancel={() => { swipeStart = undefined; }}
-            class="mx-auto w-full max-w-[1600px] flex-1 px-3 pb-5 sm:px-6 sm:py-6"
+            class="board-container flex-1 pt-2 pb-5 sm:pt-7 sm:pb-8"
           >
             <Show when={secretSearch()}>
               <div class="relative mb-4 rounded-lg border border-dashed border-border bg-surface px-4 py-3 text-sm text-text-muted">
@@ -1279,60 +1275,85 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
               value={activeMobileColumn()?.id ?? null}
               onValueChange={setActiveColumnId}
               class="board-column-deck relative"
-              data-can-manage={canControlFacilitation(board()) ? "" : undefined}
+              data-can-manage={canControlFacilitation(board()) ? '' : undefined}
+              style={showMobileStickyStatus() ? { '--board-mobile-tab-offset': '2.125rem' } : undefined}
             >
               <nav
                 aria-label="Board Columns"
                 data-print-hide="true"
                 class="board-column-tabs min-w-0 sm:hidden"
               >
-                <ScrollArea class="scroll-edge-fade w-full rounded-full bg-surface-subtle">
-                  <ScrollAreaViewport ref={columnTabViewportEl}>
-                    <ScrollAreaContent>
-                      <TabsList ref={columnTabListEl} aria-label="Select Column">
-                        <div class="flex w-max min-w-full items-center gap-0.5 py-0.5 pl-0.5 pr-2">
-                          <For each={view.columnViews}>
-                            {(bucket) => (
-                              <TabsTab
-                                value={bucket.column.id}
-                                title={bucket.column.title}
-                                render={(tabProps) => (
-                                  <button
-                                    {...tabProps}
-                                    id={`column-tab-${bucket.column.id}`}
-                                    aria-controls={`column-${bucket.column.id}`}
-                                    data-column-accent={bucket.column.accent}
+                <Show when={showMobileStickyStatus()}>
+                  <div
+                    data-sticky-facilitation="mobile"
+                    class="flex h-8 items-center justify-between gap-2 border-b border-border/60 text-xs font-medium text-text"
+                  >
+                    <div class="flex min-w-0 items-center gap-2">
+                      <StickyTimerBadge timer={board().timer} clock={controller.timerClock()} />
+                      <Show when={board().isBlurred}>
+                        <span class="inline-flex items-center gap-1 text-text">
+                          <LucideIcon icon={EyeOff} class="size-3.5 text-accent" strokeWidth={1.9} />
+                          <span>Private</span>
+                        </span>
+                      </Show>
+                    </div>
+                    <Show when={board().voteLimit !== null}>
+                      <span class="inline-flex shrink-0 items-center gap-1 text-text tabular-nums">
+                        <LucideIcon icon={Vote} class="size-3.5 text-text-muted" strokeWidth={1.85} />
+                        <span>{controller.voting().remainingVotes}/{board().voteLimit} votes</span>
+                      </span>
+                    </Show>
+                  </div>
+                </Show>
+                <div class="board-column-tabs-bar">
+                  <ScrollArea class="scroll-edge-fade w-full border-b border-border bg-transparent">
+                    <ScrollAreaViewport ref={columnTabViewportEl}>
+                      <ScrollAreaContent>
+                        <TabsList ref={columnTabListEl} aria-label="Select Column">
+                          <div class="flex w-max min-w-full items-center gap-1">
+                            <For each={view.columnViews}>
+                              {(bucket) => (
+                                <TabsTab
+                                  value={bucket.column.id}
+                                  title={bucket.column.title}
+                                  render={(tabProps) => (
+                                    <button
+                                      {...tabProps}
+                                      id={`column-tab-${bucket.column.id}`}
+                                      aria-controls={`column-${bucket.column.id}`}
+                                      data-column-accent={bucket.column.accent}
+                                    />
+                                  )}
+                                  class="inline-flex min-h-11 min-w-11 max-w-[min(17rem,72vw)] shrink-0 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-2.5 text-[13px] font-medium text-text-muted transition-colors hover:text-text active:bg-surface-subtle/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus data-selected:border-(--column-accent) data-selected:font-semibold data-selected:text-text"
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    class={[
+                                      'h-2 w-2 shrink-0 rounded-full',
+                                      COLUMN_ACCENT_STYLES[bucket.column.accent].swatch,
+                                    ]}
                                   />
-                                )}
-                                class="inline-flex min-h-11 min-w-11 max-w-[min(17rem,72vw)] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-3 text-[13px] font-medium text-text-muted transition-colors hover:text-text active:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus data-selected:bg-surface data-selected:text-text data-selected:shadow-xs"
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  class={[
-                                    'h-2 w-2 shrink-0 rounded-full',
-                                    COLUMN_ACCENT_STYLES[bucket.column.accent].swatch,
-                                  ]}
-                                />
-                                <span class="min-w-0 truncate text-left">{bucket.column.title}</span>
-                                <span class="text-xs text-text-muted tabular-nums">
-                                  {view.hasActiveFilter
-                                    ? `${bucket.visibleCardCount}/${bucket.column.cardCount}`
-                                    : bucket.column.cardCount}
-                                </span>
-                              </TabsTab>
-                            )}
-                          </For>
-                        </div>
-                      </TabsList>
-                    </ScrollAreaContent>
-                  </ScrollAreaViewport>
-                </ScrollArea>
+                                  <span class="min-w-0 truncate text-left">{bucket.column.title}</span>
+                                  <span class="text-xs text-text-muted tabular-nums">
+                                    {view.hasActiveFilter
+                                      ? `${bucket.visibleCardCount}/${bucket.column.cardCount}`
+                                      : bucket.column.cardCount}
+                                  </span>
+                                </TabsTab>
+                              )}
+                            </For>
+                          </div>
+                        </TabsList>
+                      </ScrollAreaContent>
+                    </ScrollAreaViewport>
+                  </ScrollArea>
+                </div>
               </nav>
               <div
                 data-board-columns="true"
                 class={[
-                  'gap-4 touch-pan-y touch-pinch-zoom sm:touch-auto',
-                  getResponsiveGridClass(board().columns.length, canAddColumn()),
+                  'touch-pan-y touch-pinch-zoom sm:touch-auto',
+                  getResponsiveGridClass(board().columns.length),
                   { 'secret-search-pivot': secretSearch()?.id === 'pivot' },
                 ]}
               >
@@ -1351,22 +1372,6 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                     />
                   )}
                 </For>
-                <Show when={canAddColumn()}>
-                  <button
-                    type="button"
-                    data-print-hide="true"
-                    onClick={openAddColumn}
-                    class={[
-                      'spring-press hidden w-fit shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-lg border border-dashed border-border/85 bg-surface-subtle/25 px-3.5 py-2.5 text-[13px] font-medium text-text-muted',
-                      'transition-colors hover:border-control/80 hover:bg-surface hover:text-text active:bg-surface-subtle sm:inline-flex sm:min-h-11',
-                      'board-focus-ring',
-                      getAddColumnSlotClass(board().columns.length),
-                    ]}
-                  >
-                    <LucideIcon icon={Plus} class="size-4" strokeWidth={2} />
-                    <span>Add a Column</span>
-                  </button>
-                </Show>
               </div>
             </Tabs>
           </main>
@@ -1562,8 +1567,8 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                     onValueChange={(value) => updateMobileDraft(targetCol().id, value)}
                     onKeyDown={handleMobileComposerKeyDown}
                     class={[
-                      'min-h-11 max-h-32 min-w-0 flex-1 resize-none rounded-md border border-control bg-canvas px-3 py-2.25 text-base leading-6 text-text',
-                      'placeholder:text-text-muted board-focus-ring',
+                      'min-h-11 max-h-32 min-w-0 flex-1 resize-none rounded-none border-0 border-b border-control bg-transparent py-2.25 pe-2 ps-0 text-base leading-6 text-text',
+                      'placeholder:text-text-muted outline-0 outline-focus focus:border-b-2 focus:border-focus focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
                     ]}
                   />
                   <button
@@ -1574,7 +1579,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                     }
                     onClick={() => void handleMobileQuickAdd()}
                     class={[
-                      'inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md bg-accent px-4 text-xs font-medium text-accent-contrast',
+                      'inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-sm bg-accent px-4 text-xs font-semibold text-accent-contrast',
                       'transition-opacity hover:opacity-90 active:opacity-75 disabled:cursor-not-allowed disabled:opacity-50',
                       'board-focus-ring',
                     ]}

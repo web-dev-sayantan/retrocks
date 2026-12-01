@@ -186,7 +186,7 @@ export default function ColumnPanel(props: ColumnPanelProps) {
       data-column-accent={props.view.column.accent}
       onFocusIn={() => props.onActivateColumn?.(props.view.column.id)}
       class={[
-        'board-column-rail board-focus-ring flex-col rounded-lg border transition-shadow',
+        'board-column-rail board-focus-ring flex-col bg-transparent transition-shadow',
         {
           flex: props.isMobileActive,
           'hidden sm:flex': !props.isMobileActive,
@@ -196,101 +196,90 @@ export default function ColumnPanel(props: ColumnPanelProps) {
         'data-drop-armed:ring-1 data-drop-armed:ring-focus/30 data-drop-active:ring-2 data-drop-active:ring-focus/70',
       ]}
     >
-      {/* Rounded-top accent & tint cap stays pointer-events-none so floating popovers inside the rail never clip. */}
-      <div class="board-column-cap relative rounded-t-lg border-b border-border/60">
+      <div class="board-column-cap relative">
         <div
           aria-hidden="true"
-          class="pointer-events-none absolute inset-0 hidden overflow-hidden rounded-t-lg sm:block"
+          class="pointer-events-none absolute inset-x-0 top-0 hidden sm:block"
         >
           <div
             data-column-accent-bar="true"
             class={[
-              'h-0.75 w-full transition-colors duration-200',
+              'h-0.5 w-full transition-colors duration-200',
               COLUMN_ACCENT_STYLES[props.view.column.accent].bar,
-            ]}
-          />
-          <div
-            class={[
-              'h-full w-full transition-colors duration-200',
-              COLUMN_ACCENT_STYLES[props.view.column.accent].tint,
             ]}
           />
         </div>
 
-        <div class="board-column-cap-row relative flex min-h-11 items-center justify-between gap-2 px-3.5 pt-3.25 pb-2.5">
-          <div class="board-column-heading flex min-w-0 flex-1 items-center gap-1.5" data-renaming={titleEdit.isEditing() ? "" : undefined}>
-            <Show
-              when={!titleEdit.isEditing()}
-              fallback={
-                <div ref={titleEdit.containerRef} class="flex min-w-0 flex-1 items-center gap-1">
-                  <input
-                    ref={titleEdit.inputRef}
-                    type="text"
-                    aria-label="Column title"
-                    maxlength={MAX_COLUMN_TITLE_LENGTH}
-                    readonly={titleEdit.isSaving()}
-                    {...titleEdit.inputProps}
-                    class={[
-                      'min-w-0 flex-1 rounded-md border border-border/85 bg-surface px-2 py-1 text-[15px] leading-snug font-semibold tracking-[-0.015em] text-text',
-                      'board-focus-ring',
-                    ]}
-                  />
-                  <button
-                    type="button"
-                    aria-label="Save column title"
-                    disabled={titleEdit.isSaving() || !titleEdit.hasText()}
-                    onClick={titleEdit.submit}
-                    class="spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md bg-accent text-accent-contrast hover:opacity-90 disabled:opacity-50 sm:min-h-8 sm:min-w-8"
-                  >
-                    <LucideIcon icon={Check} class="size-3.5" strokeWidth={2.2} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Cancel column rename"
-                    onClick={titleEdit.cancel}
-                    class="spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md border border-border bg-surface text-text-muted hover:text-text sm:min-h-8 sm:min-w-8"
-                  >
-                    <LucideIcon icon={X} class="size-3.5" strokeWidth={2} />
-                  </button>
-                </div>
-              }
-            >
-              <h2 class="min-w-0 flex-1 wrap-anywhere text-[15px] leading-snug font-semibold tracking-[-0.015em] text-text">
-                <Show
-                  when={canManageColumn()}
-                  fallback={props.view.column.title}
+        <div class="board-column-cap-row relative flex min-h-11 items-center justify-between gap-2 px-0 sm:min-h-16 sm:pt-4 sm:pb-3">
+          <div class="board-column-heading relative flex min-w-0 flex-1 items-center gap-1.5" data-renaming={titleEdit.isEditing() ? '' : undefined}>
+            <Show when={titleEdit.isEditing()}>
+              <div ref={titleEdit.containerRef} class="board-column-editor absolute inset-0 flex min-w-0 flex-1 items-center gap-1">
+                <input
+                  ref={titleEdit.inputRef}
+                  type="text"
+                  aria-label="Column title"
+                  maxlength={MAX_COLUMN_TITLE_LENGTH}
+                  readonly={titleEdit.isSaving()}
+                  {...titleEdit.inputProps}
+                  class={[
+                    'board-column-display min-h-0 min-w-0 flex-1 self-stretch rounded-none border-0 bg-transparent px-0 py-0 font-normal text-text',
+                    'board-focus-ring',
+                  ]}
+                />
+                <button
+                  type="button"
+                  aria-label="Save column title"
+                  disabled={titleEdit.isSaving() || !titleEdit.hasText()}
+                  onClick={titleEdit.submit}
+                  class="spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-sm bg-accent text-accent-contrast hover:opacity-90 disabled:opacity-50 sm:min-h-8 sm:min-w-8"
                 >
-                  <button
-                    ref={titleButtonEl}
-                    type="button"
-                    onClick={startRename}
-                    title="Click to rename Column"
-                    class={[
-                      'min-h-11 w-full cursor-pointer rounded-sm text-left wrap-anywhere hover:underline sm:min-h-7',
-                      'board-focus-ring',
-                    ]}
-                  >
-                    {props.view.column.title}
-                  </button>
-                </Show>
-              </h2>
-              <Show when={props.view.column.isActionColumn}>
-                <span
-                  title="Action Column"
-                  role="img"
-                  aria-label="Action Column"
-                  class="inline-flex shrink-0 items-center text-focus"
+                  <LucideIcon icon={Check} class="size-3.5" strokeWidth={2.2} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Cancel column rename"
+                  onClick={titleEdit.cancel}
+                  class="spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-sm border border-border bg-surface text-text-muted hover:text-text sm:min-h-8 sm:min-w-8"
                 >
-                  <LucideIcon icon={Flag} class="size-3.5" strokeWidth={2} />
-                </span>
+                  <LucideIcon icon={X} class="size-3.5" strokeWidth={2} />
+                </button>
+              </div>
+            </Show>
+            <h2 class="board-column-display min-w-0 flex-1 wrap-anywhere font-normal text-text">
+              <Show
+                when={canManageColumn()}
+                fallback={props.view.column.title}
+              >
+                <button
+                  ref={titleButtonEl}
+                  type="button"
+                  onClick={startRename}
+                  title="Click to rename Column"
+                  class={[
+                    'min-h-11 w-full cursor-pointer rounded-sm text-left wrap-anywhere hover:underline sm:min-h-7',
+                    'board-focus-ring',
+                  ]}
+                >
+                  {props.view.column.title}
+                </button>
               </Show>
+            </h2>
+            <Show when={props.view.column.isActionColumn}>
+              <span
+                title="Action Column"
+                role="img"
+                aria-label="Action Column"
+                class="inline-flex shrink-0 items-center text-focus"
+              >
+                <LucideIcon icon={Flag} class="size-3.5" strokeWidth={2} />
+              </span>
             </Show>
           </div>
 
           <div class="contents shrink-0 items-center gap-1.5 sm:flex">
             <span
               aria-hidden="true"
-              class="hidden min-w-6 items-center justify-center rounded-full bg-surface/85 sm:inline-flex px-2 py-0.5 text-xs font-medium text-text-muted tabular-nums dark:bg-surface-subtle/80"
+              class="board-column-count hidden min-h-6 min-w-6 shrink-0 items-center justify-center whitespace-nowrap rounded-sm border border-control/70 bg-transparent px-1.5 py-0.5 text-xs leading-none font-medium text-text-muted tabular-nums sm:inline-flex"
             >
               {props.hasActiveFilter
                 ? `${props.view.visibleCardCount}/${props.view.column.cardCount}`
@@ -309,8 +298,8 @@ export default function ColumnPanel(props: ColumnPanelProps) {
                   <MenuTrigger
                     aria-label={`Column options for ${props.view.column.title}`}
                     class={[
-                      'spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full border border-border bg-surface text-text-muted sm:min-h-8 sm:min-w-8 sm:rounded-md sm:border-transparent sm:bg-transparent',
-                      'transition-colors hover:bg-surface/80 hover:text-text data-open:bg-surface data-open:text-text',
+                      'spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-sm border border-transparent bg-transparent text-text-muted sm:min-h-8 sm:min-w-8',
+                      'transition-colors hover:bg-surface-subtle hover:text-text data-open:bg-surface-subtle data-open:text-text',
                       'board-focus-ring',
                     ]}
                   >
@@ -416,14 +405,13 @@ export default function ColumnPanel(props: ColumnPanelProps) {
       </div>
 
       <Show when={canContribute(workspace)}>
-        <div data-print-hide="true" class="hidden px-3 pt-3 sm:block">
+        <div data-print-hide="true" class="board-column-composer hidden px-0 pt-0 sm:block">
           <div
             class={[
-              'relative flex items-end gap-1.5 rounded-md border bg-surface px-3 py-1.5 transition-colors',
-              'hover:border-control/70 focus-within:border-focus focus-within:outline-2 focus-within:-outline-offset-1 focus-within:outline-focus',
+              'relative flex items-end gap-1.5 rounded-none border-0 border-b bg-transparent px-0 py-1.5 transition-colors focus-within:bg-surface-subtle/40',
               cardError()
-                ? 'border-col-rose/75 focus-within:border-col-rose'
-                : 'border-border/85',
+                ? 'border-col-rose/80'
+                : 'border-control',
             ]}
           >
             <Textarea
@@ -441,7 +429,7 @@ export default function ColumnPanel(props: ColumnPanelProps) {
               }}
               onKeyDown={handleComposerKeyDown}
               class={[
-                'board-composer-textarea min-h-8 max-h-36 min-w-0 flex-1 resize-none bg-transparent py-1 text-base leading-6 text-text',
+                'board-composer-textarea min-h-8 max-h-36 min-w-0 flex-1 resize-none bg-transparent py-1 ps-1.5 text-[15px] leading-6 text-text',
                 'placeholder:text-text-muted focus:outline-none',
               ]}
             />
@@ -462,7 +450,7 @@ export default function ColumnPanel(props: ColumnPanelProps) {
                 'board-focus-ring',
                 cardDraft().trim().length > 0 && !isCreatingCard()
                   ? 'bg-accent text-accent-contrast hover:opacity-90'
-                  : 'bg-surface-subtle text-text-muted disabled:cursor-not-allowed disabled:opacity-55',
+                  : 'bg-transparent text-text-muted disabled:cursor-not-allowed disabled:opacity-55',
               ]}
             >
               {isCreatingCard() ? 'Adding…' : 'Add'}
@@ -479,31 +467,31 @@ export default function ColumnPanel(props: ColumnPanelProps) {
       </Show>
 
       <Show when={workspace.isLocked}>
-        <p data-print-hide="true" class="mx-3 mt-3 hidden rounded-md bg-surface/75 px-3 py-2 text-xs text-text-muted sm:block">
+        <p data-print-hide="true" class="board-column-lock mt-1 hidden border-b border-border/70 px-1.5 py-2 text-xs text-text-muted sm:block">
           This Board is Locked. You can still read and search Cards.
         </p>
       </Show>
 
       {/* Column Card stream body — must stay :scope > div:last-child */}
-      <div class="flex flex-1 flex-col gap-3 pt-3 pb-3 sm:px-3">
+      <div class="board-column-stream flex flex-1 flex-col gap-0 px-0 pt-1 pb-3">
         <Show
           when={props.view.items.length > 0}
           fallback={
             <Show
               when={props.hasActiveFilter && props.view.cards.length > 0}
               fallback={
-                <p class="rounded-md border border-dashed border-border/80 px-3 py-6 text-center text-sm text-text-muted">
+                <p class="board-column-empty px-1.5 py-4 text-start text-sm text-text-muted">
                   No Cards yet
                 </p>
               }
             >
-              <div class="rounded-md border border-dashed border-border/80 px-3 py-6 text-center text-sm text-text-muted">
+              <div class="board-column-empty px-1.5 py-4 text-start text-sm text-text-muted">
                 <p>No matching Cards in this Column</p>
                 <button
                   type="button"
                   onClick={() => props.onResetFilters()}
                   class={[
-                    'spring-press mt-2.5 inline-flex min-h-11 cursor-pointer items-center rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text sm:min-h-8',
+                    'spring-press mt-2.5 inline-flex min-h-11 cursor-pointer items-center rounded-sm border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text sm:min-h-8',
                     'transition-colors hover:bg-surface-subtle',
                     'board-focus-ring',
                   ]}
@@ -526,6 +514,7 @@ export default function ColumnPanel(props: ColumnPanelProps) {
                         revealIndex={props.columnIndex + streamIndex()}
                         columnCards={props.view.cards}
                         columnGroups={props.view.groups}
+                        isActionColumn={props.view.column.isActionColumn}
                       />
                     )}
                   </Show>
@@ -538,6 +527,7 @@ export default function ColumnPanel(props: ColumnPanelProps) {
                     revealIndexOffset={props.columnIndex + streamIndex()}
                     columnCards={props.view.cards}
                     columnGroups={props.view.groups}
+                    isActionColumn={props.view.column.isActionColumn}
                   />
                 )}
               </Show>
