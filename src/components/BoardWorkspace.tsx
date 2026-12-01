@@ -51,7 +51,7 @@ import {
   canControlFacilitation,
   canFacilitate,
 } from '../lib/board-permissions';
-import { isSpotlightAvailable } from '../lib/board-policy';
+import { canControlSpotlight } from '../lib/board-policy';
 import {
   createBoardController,
   type BoardCommandDispatcher,
@@ -587,7 +587,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
   // Global Board shortcuts. useShortcut pauses them while someone types and
   // while a modal layer is open; shortcuts.list() feeds the help surface.
   useShortcut(
-    () => (controller.board() ? '/' : null),
+    () => (controller.board() && !isFollowingSpotlight() ? '/' : null),
     () => {
       if (searchInputEl?.isConnected) {
         searchInputEl.focus();
@@ -837,9 +837,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
           actions: controller,
           openCardDetail: handleOpenCardDetail,
           get startSpotlight() {
-            return board().isFacilitator && isSpotlightAvailable(board())
-              ? startSpotlight
-              : undefined;
+            return canControlSpotlight(board()) ? startSpotlight : undefined;
           },
         };
         const hasStickyFacilitationSignals = () =>

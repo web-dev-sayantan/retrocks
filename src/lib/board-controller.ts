@@ -32,7 +32,7 @@ import {
   canUngroupCard,
   toBoardPolicyContext,
 } from './board-permissions';
-import { decideBoardAction, decideColumnAction, isReadySignalAvailable, isSpotlightAvailable } from './board-policy';
+import { canControlSpotlight, decideBoardAction, decideColumnAction, isReadySignalAvailable } from './board-policy';
 import {
   cloneCardGroup,
   cloneCardView,
@@ -282,10 +282,7 @@ function applyBoardEvent(
 
   switch (event.type) {
     case 'facilitation:updated':
-      board.facilitation = {
-        ...event.facilitation,
-        spotlight: event.facilitation.spotlight && { ...event.facilitation.spotlight },
-      };
+      reconcile(event.facilitation, 'id')(board.facilitation);
       break;
 
     case 'board:updated': {
@@ -1347,7 +1344,7 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
       authorize: (current) =>
         !isReadySignalPending() &&
         isReadySignalAvailable(current) &&
-        (command.type === 'ready:set' || current.isFacilitator),
+        (command.type === 'ready:set' || decideBoardAction(current, command.type).allowed),
       pendingKeys: ['ready'],
       send: (activeBoardId) => dispatchCommand(activeBoardId, command),
       failureMessage: 'Could not update Ready Signals. Try again.',
@@ -1361,8 +1358,7 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
 
   function changeSpotlight(target: SpotlightTarget | null): Promise<BoardMutationResult> {
     return runGuardedMutation({
-      authorize: (current) =>
-        !isSpotlightPending() && current.isFacilitator && isSpotlightAvailable(current),
+      authorize: (current) => !isSpotlightPending() && canControlSpotlight(current),
       pendingKeys: ['spotlight'],
       send: (activeBoardId) => dispatchCommand(activeBoardId, { type: 'spotlight:set', target }),
       failureMessage: 'Could not update the Spotlight. Try again.',

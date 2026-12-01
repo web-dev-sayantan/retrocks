@@ -136,6 +136,15 @@ describe('parseBoardLiveMessage', () => {
     });
   });
 
+  it('parses Board snapshots from before facilitation support', () => {
+    const { facilitation: _, ...board } = makeBoard();
+    expect(parseBoardLiveMessage(JSON.stringify({
+      type: 'board:snapshot', version: board.version, serverNow: 1000, board,
+    }))).toMatchObject({
+      board: { facilitation: { myReady: false, readyCount: null, spotlight: null } },
+    });
+  });
+
   it('rejects frames that are not valid JSON', () => {
     expect(() => parseBoardLiveMessage('not json')).toThrow();
   });

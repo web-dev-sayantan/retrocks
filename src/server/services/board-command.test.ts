@@ -132,8 +132,15 @@ describe('Unified Board command dispatcher', () => {
     const secondId = await createCard('Second topic');
     const target = { type: 'card', id: firstId } as const;
     const start = { type: 'spotlight:set', target } as const;
+    const secondTarget = { type: 'card', id: secondId };
 
     expect((await actionDispatch(participant, start)).result).toMatchObject({ ok: false, code: 'FORBIDDEN' });
+    await dispatch(facilitator, start);
+    expect((await read()).result?.facilitation.spotlight).toEqual(target);
+    await dispatch(facilitator, { type: 'spotlight:set', target: secondTarget });
+    expect((await read(participant)).result?.facilitation.spotlight).toEqual(secondTarget);
+    await dispatch(facilitator, { type: 'spotlight:set', target: null });
+    expect((await read(participant)).result?.facilitation.spotlight).toBeNull();
     await dispatch(facilitator, start);
     expect((await read(participant)).result?.facilitation.spotlight).toEqual(target);
 
@@ -155,11 +162,14 @@ describe('Unified Board command dispatcher', () => {
     expect((await actionDispatch(facilitator, start)).result).toMatchObject({ ok: false });
 
     await dispatch(facilitator, { type: 'board:set-private-mode', isBlurred: false });
+    expect((await read(participant)).result?.facilitation.spotlight).toBeNull();
     await dispatch(facilitator, { type: 'spotlight:set', target: groupTarget });
     await dispatch(facilitator, { type: 'group:dissolve', groupId: group.id });
     expect((await read(participant)).result?.facilitation.spotlight).toBeNull();
     await dispatch(facilitator, start);
     await dispatch(facilitator, { type: 'board:set-lock', isLocked: true });
+    expect((await read(participant)).result?.facilitation.spotlight).toBeNull();
+    await dispatch(facilitator, { type: 'board:set-lock', isLocked: false });
     expect((await read(participant)).result?.facilitation.spotlight).toBeNull();
   });
 
@@ -169,7 +179,12 @@ describe('Unified Board command dispatcher', () => {
 
     const signal = { type: 'ready:set', ready: true };
     await dispatch(participant, signal);
-    await dispatch(participant, signal);
+    const retry = (await dispatch(participant, signal)).result;
+    expect(retry.events).toContainEqual(expect.objectContaining({
+      type: 'board:snapshot',
+      version: retry.version,
+      board: expect.objectContaining({ facilitation: { myReady: true, readyCount: null, spotlight: null } }),
+    }));
     expect((await actionDispatch(participant, { type: 'ready:reset' })).result).toMatchObject({
       ok: false, code: 'FORBIDDEN',
     });

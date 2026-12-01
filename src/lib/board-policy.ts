@@ -120,6 +120,10 @@ export function isSpotlightAvailable(board: { isLocked: boolean; isBlurred: bool
   return !board.isLocked && !board.isBlurred;
 }
 
+export function canControlSpotlight(board: { isFacilitator: boolean; isLocked: boolean; isBlurred: boolean }): boolean {
+  return board.isFacilitator && isSpotlightAvailable(board);
+}
+
 export type ColumnPolicyAction =
   | { readonly type: 'column:add'; readonly columnCount: number }
   | { readonly type: 'column:update' }

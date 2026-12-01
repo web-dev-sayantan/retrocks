@@ -894,10 +894,21 @@ export class SqlBoardOperations {
       const clearReadySignals = () =>
         this.sql.run('DELETE FROM ready_signals WHERE board_id = ?', boardId).changes;
 
+      const finishFacilitationChange = (changes: number): BoardMutationOutcome => {
+        if (changes === 0) {
+          // A duplicate command can overtake the write that first set this version.
+          rawEvents.push({ type: 'board:snapshot', version: board.version });
+          return finalize(board.version, board.lastActiveAt);
+        }
+        bumpBoard();
+        publishFacilitation();
+        return finalize(nextVersion, now);
+      };
+
       switch (command.type) {
         case 'ready:set':
         case 'ready:reset': {
-          if (command.type === 'ready:set' && !isReadySignalAvailable(board)) {
+          if (!isReadySignalAvailable(board)) {
             return {
               ok: false,
               code: 'FORBIDDEN',
@@ -913,10 +924,7 @@ export class SqlBoardOperations {
               boardId,
               actor.participantHash,
             ).changes;
-          if (changes === 0) return finalize(board.version, board.lastActiveAt);
-          bumpBoard();
-          publishFacilitation();
-          return finalize(nextVersion, now);
+          return finishFacilitationChange(changes);
         }
 
         case 'spotlight:set': {
@@ -939,10 +947,7 @@ export class SqlBoardOperations {
               target.id,
             ).changes
             : clearSpotlight();
-          if (changes === 0) return finalize(board.version, board.lastActiveAt);
-          bumpBoard();
-          publishFacilitation();
-          return finalize(nextVersion, now);
+          return finishFacilitationChange(changes);
         }
 
         case 'voting:configure':

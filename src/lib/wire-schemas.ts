@@ -104,7 +104,7 @@ export const BoardViewDTOSchema = v.object({
   remainingVotes: v.nullable(v.number()),
   isFacilitator: v.boolean(),
   timer: TimerStateDTOSchema,
-  facilitation: BoardFacilitationDTOSchema,
+  facilitation: v.optional(BoardFacilitationDTOSchema, { myReady: false, readyCount: null, spotlight: null }),
   version: v.number(),
   createdAt: v.number(),
   lastActiveAt: v.number(),
