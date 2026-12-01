@@ -11,23 +11,29 @@ Retrocks is a **zero-login, privacy-first** collaborative web app with two live 
 
 ## 1. Day-1 Quickstart
 
-```bash
-pnpm install
-cp .env.example .env
-# Generate a 32+ char SESSION_SECRET and put it in .env:
-openssl rand -base64 32
-```
+Use Node `26.14.0` and pnpm `12.25.1` to match CI. Install dependencies with `pnpm install --frozen-lockfile`. For Cloudflare development, generate a secret with `openssl rand -base64 32` and set it as `SESSION_SECRET` in `.dev.vars`. For standalone Node development, run `SESSION_SECRET="$(openssl rand -base64 32)" pnpm dev:node`.
 
 | Command | Purpose |
 | --- | --- |
 | `pnpm dev` | Default local dev on **Cloudflare Workers (`workerd`) + SQLite Durable Objects** (`http://127.0.0.1:3002`) |
 | `pnpm dev:node` | Standalone **Node.js + `node:sqlite` + SSE** fallback (`RETROCKS_RUNTIME=node`) |
 | `pnpm test` | Runs Vitest in `jsdom` for client tests (`src/**/*.test.tsx` and `src/lib/**/*.test.ts`) and in Node for server tests (`src/server/**/*.test.ts`) |
+| `pnpm test:browser` | Runs the browser suite in Google Chrome against `RETROCKS_TEST_URL` (defaults to `http://127.0.0.1:3002`) |
 | `pnpm typecheck` | TypeScript 7 check (`tsc --noEmit`) |
 | `pnpm lint` | Fast lint via `oxlint src` |
 | `pnpm knip` | Unused files, exports, and dependencies check |
-| `pnpm build` / `pnpm deploy` | Cloudflare production build and `wrangler deploy` |
-| `pnpm build:node && pnpm start` | Standalone Node production build (`dist/server/node.js`) |
+| `pnpm build` | Cloudflare production build |
+| `pnpm build:node` | Standalone Node production build (`dist/server/node.js`) |
+| `pnpm deploy` | Builds and deploys to Cloudflare with Wrangler |
+
+CI builds each target in an isolated job. To reproduce the browser check locally with Google Chrome installed, build with `pnpm build:node` and start the production server on a free port:
+
+```bash
+HOST=127.0.0.1 PORT=3002 DATABASE_URL=:memory: \
+  SESSION_SECRET=local-browser-test-secret-for-retrocks node dist/server/node.js
+```
+
+Run `pnpm test:browser` in another terminal. If you change the port, set `RETROCKS_TEST_URL` to match. Stop the server when the tests finish.
 
 ---
 
@@ -87,10 +93,10 @@ flowchart LR
 | Area | Key Files | What They Own |
 | --- | --- | --- |
 | **Entry & Config** | `vite.config.ts`, `wrangler.jsonc`, `env.ts`, `src/worker.ts`, `src/middleware.ts`, `src/router.ts`, `src/server-config.ts` | Dual-runtime build, typed Standard Schema env, WS 101 bypass, CSP, filesystem routing, single-flight collector |
-| **Retro Boards (Client)** | `src/routes/b/[id].tsx`, `src/lib/board-controller.ts`, `src/lib/board-actions.ts`, `src/lib/board-store.ts`, `src/components/BoardWorkspaceContext.tsx` | Board route preload, optimistic store & command dispatch, live delta reconciliation, reactive workspace context |
+| **Retro Boards (Client)** | `src/routes/b/[id].tsx`, `src/lib/board-controller.ts`, `src/lib/board-actions.ts`, `src/lib/board-view.ts`, `src/components/BoardWorkspaceContext.tsx` | Board route preload, optimistic commands, live delta reconciliation, filtered Column views, reactive workspace context |
 | **Retro Boards (Server)** | `src/server/services/board-service.ts`, `src/server/db/schema.ts`, `src/server/db/sql-board-operations.ts`, `src/server/domain/projection.ts` | Validation, rate limits, 7-table SQLite schema, atomic mutations, allowlist DTO redaction |
 | **Pointing Poker (Client)** | `src/routes/p/[id].tsx`, `src/lib/poker-controller.ts`, `src/lib/poker-actions.ts`, `src/lib/poker-discard-policy.ts`, `src/lib/poker-deck-policy.ts` | Room phase state machine (live/closed/reopening), optimistic voting, discard confirmations |
-| **Pointing Poker (Server)** | `src/server/poker/service.ts`, `src/server/poker/room.ts`, `src/server/poker/runtime.ts`, `src/server/poker/durable-room.ts`, `src/server/poker/node.ts` | Room storage engine, dual-runtime access seam, DO WebSocket & Node SSE implementations |
+| **Pointing Poker (Server)** | `src/server/poker/service.ts`, `src/server/poker/room-core.ts`, `src/server/poker/room.ts`, `src/server/poker/runtime.ts`, `src/server/poker/durable-room.ts`, `src/server/poker/node.ts` | Shared Room command and publication logic, storage engine, dual-runtime access seam, DO WebSocket & Node SSE implementations |
 | **Shared Client Infra** | `src/lib/live-stream.ts`, `src/lib/inline-edit.ts`, `src/lib/wire-schemas.ts` | WS/SSE live transport (30s heartbeat / 65s watchdog / backoff), unified `@ui-sdk/core` inline editor, runtime payload validation |
 | **Server Adapters & Auth** | `src/server/adapters/runtime.ts`, `src/server/adapters/cloudflare/board-room.ts`, `src/server/adapters/node/sqlite-board-store.ts`, `src/server/session.ts`, `src/server/facilitator-capability.ts` | Runtime resolution, Cloudflare DO & Node SQLite/SSE implementations, signed cookies & encrypted facilitator tokens |
 

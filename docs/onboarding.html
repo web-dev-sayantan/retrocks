@@ -1083,7 +1083,7 @@
                 </tr>
                 <tr data-cat="server">
                   <td><code>src/server/poker/</code></td>
-                  <td>Room state machine (<code>room.ts</code>), DO (<code>durable-room.ts</code>), Node (<code>node.ts</code>)</td>
+                  <td>Room commands and publication (<code>room-core.ts</code>), storage (<code>room.ts</code>), DO (<code>durable-room.ts</code>), Node (<code>node.ts</code>)</td>
                   <td class="muted">Parallel dual-runtime seam via <code>getPokerRoomAccess(id)</code></td>
                 </tr>
                 <tr data-cat="security">
@@ -1215,10 +1215,10 @@
             <div class="cmd-card">
               <div class="cmd-top">
                 <span class="cmd-label">1. First-time setup</span>
-                <button class="copy-btn" type="button" data-copy="pnpm install && cp .env.example .env">Copy</button>
+                <button class="copy-btn" type="button" data-copy="pnpm install --frozen-lockfile">Copy</button>
               </div>
-              <pre class="cmd-pre">pnpm install &amp;&amp; cp .env.example .env</pre>
-              <span class="cmd-note">Set <code>SESSION_SECRET</code> in <code>.env</code> (32+ chars via <code>openssl rand -base64 32</code>).</span>
+              <pre class="cmd-pre">pnpm install --frozen-lockfile</pre>
+              <span class="cmd-note">CI uses Node 26.14.0 and pnpm 12.25.1. Generate <code>SESSION_SECRET</code> with <code>openssl rand -base64 32</code> and set it in <code>.dev.vars</code> for Cloudflare development.</span>
             </div>
 
             <div class="cmd-card">
@@ -1227,7 +1227,7 @@
                 <button class="copy-btn" type="button" data-copy="pnpm dev">Copy</button>
               </div>
               <pre class="cmd-pre">pnpm dev        # CF workerd + DO
-pnpm dev:node   # Node + SSE</pre>
+SESSION_SECRET="$(openssl rand -base64 32)" pnpm dev:node</pre>
               <span class="cmd-note">Default matches Cloudflare prod; use <code>dev:node</code> for SSE/SQLite fallback.</span>
             </div>
 
@@ -1237,8 +1237,9 @@ pnpm dev:node   # Node + SSE</pre>
                 <button class="copy-btn" type="button" data-copy="pnpm test">Copy</button>
               </div>
               <pre class="cmd-pre">pnpm test       # jsdom + node
-pnpm test:watch # watch mode</pre>
-              <span class="cmd-note">Server tests run against in-memory <code>node:sqlite</code> with zero Wrangler mocks.</span>
+pnpm test:watch # watch mode
+pnpm test:browser</pre>
+              <span class="cmd-note">Browser tests use Google Chrome. See <a href="./ONBOARDING.md#1-day-1-quickstart">the Node production server setup</a> to reproduce the CI run.</span>
             </div>
 
             <div class="cmd-card">
@@ -1369,7 +1370,7 @@ pnpm test:watch # watch mode</pre>
       controllers: {
         title: 'Client Controllers & Optimistic State',
         body: 'Deep client state machines wrap createOptimisticStore, Solid 2.0 action(function*) transitions, version/gap reconciliation, and permission guards. BoardWorkspaceContext exposes reactive getters so leaf components track fine-grained updates without prop drilling.',
-        files: ['src/lib/board-controller.ts', 'src/lib/poker-controller.ts', 'src/lib/board-store.ts', 'src/lib/inline-edit.ts', 'src/components/BoardWorkspaceContext.tsx'],
+        files: ['src/lib/board-controller.ts', 'src/lib/poker-controller.ts', 'src/lib/board-view.ts', 'src/lib/inline-edit.ts', 'src/components/BoardWorkspaceContext.tsx'],
       },
       livestream: {
         title: 'Live Stream Client (WS / SSE)',
@@ -1389,7 +1390,7 @@ pnpm test:watch # watch mode</pre>
       seam: {
         title: 'Dual-Runtime Seam & Shared SQLite Core',
         body: 'Narrow server interfaces (BoardStore, BoardRealtime, getPokerRoomAccess) hide runtime differences. Atomic transactions and invariant guards live in SqlBoardOperations and PokerRoomStorage, executing identical SQL through a minimal SqlRunner adapter.',
-        files: ['src/server/adapters/types.ts', 'src/server/adapters/runtime.ts', 'src/server/db/schema.ts', 'src/server/db/sql-board-operations.ts', 'src/server/poker/room.ts', 'src/server/poker/runtime.ts'],
+        files: ['src/server/adapters/types.ts', 'src/server/adapters/runtime.ts', 'src/server/db/schema.ts', 'src/server/db/sql-board-operations.ts', 'src/server/poker/room-core.ts', 'src/server/poker/room.ts', 'src/server/poker/runtime.ts'],
       },
       cloudflare: {
         title: 'Cloudflare SQLite Durable Objects',
