@@ -58,19 +58,28 @@ function PokerRoomSessionPage(props: { roomId: string; initialRoom: PokerRoomVie
   submit.onSubmit(() => setJoinSubmitted(true));
 
   const title = () => {
-    const current = session.room();
+    const { room: current } = session.roomState();
     return current ? `${current.name} — Retrocks` : 'Pointing Poker Room — Retrocks';
+  };
+
+  const summaryState = () => {
+    const state = session.roomState();
+    return state.phase === 'closed' || state.phase === 'reopening' ? state : undefined;
+  };
+  const openState = () => {
+    const state = session.roomState();
+    return state.phase === 'unjoined' || state.phase === 'live' ? state : undefined;
   };
 
   return (
     <>
       <Title>{title()}</Title>
       <Switch fallback={<RoomUnavailable focusHeading={session.hasTransitionedPhase()} />}>
-        <Match when={session.closedRoom()}>
-          {(summary) => (
+        <Match when={summaryState()}>
+          {(state) => (
             <PokerRoomSummary
-              room={summary()}
-              reopening={session.phase() === 'reopening'}
+              room={state().room}
+              reopening={state().phase === 'reopening'}
               reopenError={session.reopenError()}
               focusHeading={session.hasTransitionedPhase()}
               onReopen={session.reopenRoom}
@@ -78,15 +87,15 @@ function PokerRoomSessionPage(props: { roomId: string; initialRoom: PokerRoomVie
             />
           )}
         </Match>
-        <Match when={session.liveRoom()}>
-          {(room) => (
+        <Match when={openState()}>
+          {(state) => (
             <Show
-              when={room().viewer}
+              when={state().phase === 'live'}
               fallback={
                 <>
                   <PokerRoomEntryHeader />
                   <RoomNameForm
-                    heading={`Join ${room().name}`}
+                    heading={`Join ${state().room.name}`}
                     description={
                       session.hasPendingFacilitatorClaim()
                         ? 'Join the Room to finish claiming Facilitator access.'
@@ -105,7 +114,7 @@ function PokerRoomSessionPage(props: { roomId: string; initialRoom: PokerRoomVie
               }
             >
               <PokerWorkspace
-                room={room()}
+                room={state().room}
                 online={session.online()}
                 status={session.status()}
                 busy={session.busy()}

@@ -65,7 +65,7 @@ test('wires Reopen Room to the session controller, stays focusable while reopeni
     return (
       <PokerRoomSummary
         room={closedRoom}
-        reopening={session.phase() === 'reopening'}
+        reopening={session.roomState().phase === 'reopening'}
         reopenError={session.reopenError()}
         onReopen={session.reopenRoom}
         onUnavailable={session.markUnavailable}

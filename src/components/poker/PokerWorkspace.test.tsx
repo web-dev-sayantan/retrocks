@@ -186,7 +186,7 @@ test('serializes concurrent Facilitator actions across workspace panels and surf
     return (
       <>
         <PokerWorkspace
-          room={session.liveRoom()!}
+          room={session.roomState().room as PokerLiveRoomView}
           online={['alex', 'priya']}
           status="live"
           busy={session.busy()}
@@ -248,7 +248,7 @@ test('rolls back optimistic active Story title restart when stale confirmation i
     return (
       <>
         <PokerWorkspace
-          room={session.liveRoom()!}
+          room={session.roomState().room as PokerLiveRoomView}
           online={['alex', 'priya']}
           status="live"
           busy={session.busy()}

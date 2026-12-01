@@ -227,28 +227,28 @@ describe('createPokerRoomController', () => {
 
     const cleanupObservers = createRoot((dispose) => {
       const aliceName = createMemo(() => {
-        const room = controller.room();
+        const room = controller.roomState().room;
         if (!room || room.closed) return '';
         const alice = room.participants.find((p) => p.id === ALICE_ID);
         aliceReads += 1;
         return alice?.displayName ?? '';
       });
       const bobName = createMemo(() => {
-        const room = controller.room();
+        const room = controller.roomState().room;
         if (!room || room.closed) return '';
         const bob = room.participants.find((p) => p.id === BOB_ID);
         bobReads += 1;
         return bob?.displayName ?? '';
       });
       const story1Title = createMemo(() => {
-        const room = controller.room();
+        const room = controller.roomState().room;
         if (!room || room.closed) return '';
         const story = room.stories.find((s) => s.id === STORY_1_ID);
         story1Reads += 1;
         return story?.title ?? '';
       });
       const story2Title = createMemo(() => {
-        const room = controller.room();
+        const room = controller.roomState().room;
         if (!room || room.closed) return '';
         const story = room.stories.find((s) => s.id === STORY_2_ID);
         story2Reads += 1;
@@ -282,7 +282,7 @@ describe('createPokerRoomController', () => {
     flush();
 
     expect(controller.status()).toBe('live');
-    const room = controller.room();
+    const room = controller.roomState().room;
     expect(room?.closed).toBe(false);
     if (room && !room.closed) {
       expect(room.version).toBe(2);
@@ -307,7 +307,7 @@ describe('createPokerRoomController', () => {
       }),
     });
     flush();
-    const afterStale = controller.room();
+    const afterStale = controller.roomState().room;
     expect(afterStale?.version).toBe(2);
     if (afterStale && !afterStale.closed) {
       expect(afterStale.participants[1]?.displayName).toBe('Robert');
@@ -353,8 +353,8 @@ describe('createPokerRoomController', () => {
       connections[1].emit({ type: 'room:presence', online: [ALICE_ID] });
       flush();
       expect(controller.status()).toBe('live');
-      expect(controller.room()?.name).toBe('After reconnect');
-      expect(controller.room()?.version).toBe(3);
+      expect(controller.roomState().room?.name).toBe('After reconnect');
+      expect(controller.roomState().room?.version).toBe(3);
       expect(controller.online()).toEqual([ALICE_ID]);
     } finally {
       vi.useRealTimers();
@@ -377,7 +377,7 @@ describe('createPokerRoomController', () => {
     const votePromise = controller.changeRoom({ type: 'vote', roundId: ROUND_1_ID, choice: '5' });
     flush();
 
-    const optimisticRoom = controller.room();
+    const optimisticRoom = controller.roomState().room;
     expect(optimisticRoom?.closed).toBe(false);
     if (optimisticRoom && !optimisticRoom.closed && optimisticRoom.round?.phase === 'open') {
       expect(optimisticRoom.round.ownChoice).toBe('5');
@@ -406,7 +406,7 @@ describe('createPokerRoomController', () => {
     flush();
 
     expect(voteResult).toEqual({ ok: true, room: committedRoom });
-    const afterCommit = controller.room();
+    const afterCommit = controller.roomState().room;
     expect(afterCommit?.version).toBe(2);
     if (afterCommit && !afterCommit.closed && afterCommit.round?.phase === 'open') {
       expect(afterCommit.round.ownChoice).toBe('5');
@@ -424,7 +424,7 @@ describe('createPokerRoomController', () => {
     const clearPromise = controller.changeRoom({ type: 'vote', roundId: ROUND_1_ID, choice: null });
     flush();
 
-    const optimisticCleared = controller.room();
+    const optimisticCleared = controller.roomState().room;
     if (optimisticCleared && !optimisticCleared.closed && optimisticCleared.round?.phase === 'open') {
       expect(optimisticCleared.round.ownChoice).toBeNull();
       expect(optimisticCleared.round.submittedParticipantIds).toEqual([BOB_ID]);
@@ -440,7 +440,7 @@ describe('createPokerRoomController', () => {
     flush();
 
     expect(clearResult).toEqual(rejection);
-    const afterRollback = controller.room();
+    const afterRollback = controller.roomState().room;
     if (afterRollback && !afterRollback.closed && afterRollback.round?.phase === 'open') {
       expect(afterRollback.round.ownChoice).toBe('5');
       expect(afterRollback.round.submittedParticipantIds).toEqual([ALICE_ID, BOB_ID]);
@@ -457,7 +457,7 @@ describe('createPokerRoomController', () => {
     const failingVote = controller.changeRoom({ type: 'vote', roundId: ROUND_1_ID, choice: '8' });
     flush();
 
-    const optimisticEight = controller.room();
+    const optimisticEight = controller.roomState().room;
     if (optimisticEight && !optimisticEight.closed && optimisticEight.round?.phase === 'open') {
       expect(optimisticEight.round.ownChoice).toBe('8');
     }
@@ -472,7 +472,7 @@ describe('createPokerRoomController', () => {
 
     expect(controller.error()).toBe('Could not update the Voting Round. Try again.');
     expect(controller.busy()).toBe(false);
-    const afterNetworkRollback = controller.room();
+    const afterNetworkRollback = controller.roomState().room;
     if (afterNetworkRollback && !afterNetworkRollback.closed && afterNetworkRollback.round?.phase === 'open') {
       expect(afterNetworkRollback.round.ownChoice).toBe('5');
       expect(afterNetworkRollback.round.submittedParticipantIds).toEqual([ALICE_ID, BOB_ID]);
@@ -508,7 +508,7 @@ describe('createPokerRoomController', () => {
     });
     flush();
 
-    let current = controller.room();
+    let current = controller.roomState().room;
     if (current && !current.closed) {
       expect(current.stories[0]?.title).toBe('Renamed story');
       expect(current.round).toBeNull();
@@ -517,7 +517,7 @@ describe('createPokerRoomController', () => {
     const editResult = await editPromise;
     flush();
     expect(editResult.ok).toBe(false);
-    current = controller.room();
+    current = controller.roomState().room;
     if (current && !current.closed) {
       expect(current.stories[0]?.title).toBe('First story');
       expect(current.round?.id).toBe(ROUND_1_ID);
@@ -537,14 +537,14 @@ describe('createPokerRoomController', () => {
       placement: 'before',
     });
     flush();
-    current = controller.room();
+    current = controller.roomState().room;
     if (current && !current.closed) {
       expect(current.stories.map((s) => s.id)).toEqual([STORY_2_ID, STORY_1_ID]);
     }
     resolveMove({ ok: false, code: 'ROOM_CLOSED', message: 'This Room is closed.' });
     await movePromise;
     flush();
-    current = controller.room();
+    current = controller.roomState().room;
     if (current && !current.closed) {
       expect(current.stories.map((s) => s.id)).toEqual([STORY_1_ID, STORY_2_ID]);
     }
@@ -562,7 +562,7 @@ describe('createPokerRoomController', () => {
       discardRoundId: ROUND_1_ID,
     });
     flush();
-    current = controller.room();
+    current = controller.roomState().room;
     if (current && !current.closed) {
       expect(current.deckType).toBe('t-shirt');
       expect(current.deck).toEqual(['XS', 'S', 'M', 'L', 'XL']);
@@ -571,7 +571,7 @@ describe('createPokerRoomController', () => {
     resolveDeck({ ok: false, code: 'ROUND_CHANGED', message: 'The Voting Round has changed.' });
     await deckPromise;
     flush();
-    current = controller.room();
+    current = controller.roomState().room;
     if (current && !current.closed) {
       expect(current.deckType).toBe('fibonacci');
       expect(current.deck).toEqual([...FIBONACCI_DECK]);
@@ -591,7 +591,7 @@ describe('createPokerRoomController', () => {
       choice: '5',
     });
     flush();
-    current = controller.room();
+    current = controller.roomState().room;
     if (current && !current.closed) {
       expect(current.round?.phase).toBe('accepted');
       expect(current.stories[0]?.status).toBe('estimated');
@@ -614,7 +614,7 @@ describe('createPokerRoomController', () => {
     });
     await confirmPromise;
     flush();
-    current = controller.room();
+    current = controller.roomState().room;
     expect(current?.version).toBe(2);
     if (current && !current.closed) {
       expect(current.stories[0]?.acceptedEstimate).toBe('5');
@@ -649,7 +649,7 @@ describe('createPokerRoomController', () => {
       title: 'Should not apply',
     });
     flush();
-    let current = controller.room();
+    let current = controller.roomState().room;
     if (current && !current.closed) {
       expect(current.stories[1]?.title).toBe('Second story');
     }
@@ -669,7 +669,7 @@ describe('createPokerRoomController', () => {
       locked: true,
     });
     flush();
-    current = controller.room();
+    current = controller.roomState().room;
     if (current && !current.closed) {
       expect(current.stories[0]?.locked).toBe(true);
       expect(current.stories[0]?.status).toBe('estimated');
@@ -680,7 +680,7 @@ describe('createPokerRoomController', () => {
     resolveLock({ ok: false, code: 'ROUND_CHANGED', message: 'The Voting Round has changed.' });
     await lockPromise;
     flush();
-    current = controller.room();
+    current = controller.roomState().room;
     if (current && !current.closed) {
       expect(current.stories[0]?.locked).toBe(false);
       expect(current.activeStoryId).toBe(STORY_1_ID);
@@ -699,7 +699,7 @@ describe('createPokerRoomController', () => {
       locked: false,
     });
     flush();
-    current = controller.room();
+    current = controller.roomState().room;
     if (current && !current.closed) {
       expect(current.stories[1]?.locked).toBe(false);
     }
@@ -715,7 +715,7 @@ describe('createPokerRoomController', () => {
     });
     await unlockPromise;
     flush();
-    current = controller.room();
+    current = controller.roomState().room;
     expect(current?.version).toBe(2);
     if (current && !current.closed) {
       expect(current.stories[1]?.locked).toBe(false);
@@ -746,7 +746,7 @@ describe('createPokerRoomController', () => {
     );
     const lockedDelete = controller.changeRoom({ type: 'delete-story', storyId: STORY_2_ID });
     flush();
-    let current = controller.room();
+    let current = controller.roomState().room;
     if (current && !current.closed) {
       expect(current.stories.map((s) => s.id)).toEqual([STORY_1_ID, STORY_2_ID]);
     }
@@ -766,7 +766,7 @@ describe('createPokerRoomController', () => {
       discardRoundId: ROUND_1_ID,
     });
     flush();
-    current = controller.room();
+    current = controller.roomState().room;
     if (current && !current.closed) {
       expect(current.stories.map((s) => s.id)).toEqual([STORY_2_ID]);
       expect(current.activeStoryId).toBeNull();
@@ -775,7 +775,7 @@ describe('createPokerRoomController', () => {
     resolveDeleteReject({ ok: false, code: 'ROUND_CHANGED', message: 'The Voting Round has changed.' });
     await deleteReject;
     flush();
-    current = controller.room();
+    current = controller.roomState().room;
     if (current && !current.closed) {
       expect(current.stories.map((s) => s.id)).toEqual([STORY_1_ID, STORY_2_ID]);
       expect(current.activeStoryId).toBe(STORY_1_ID);
@@ -805,7 +805,7 @@ describe('createPokerRoomController', () => {
     });
     await deleteOk;
     flush();
-    current = controller.room();
+    current = controller.roomState().room;
     expect(current?.version).toBe(2);
     if (current && !current.closed) {
       expect(current.stories.map((s) => s.id)).toEqual([STORY_2_ID]);
@@ -833,7 +833,7 @@ describe('createPokerRoomController', () => {
     liveClose.connections[0].emit({ type: 'room:snapshot', room: closedSnapshot });
     flush();
 
-    expect(liveClose.controller.room()?.closed).toBe(true);
+    expect(liveClose.controller.roomState().room?.closed).toBe(true);
     expect(liveClose.controller.online()).toEqual([]);
     expect(liveClose.connections[0].closed).toBe(true);
     expect(liveClose.connections).toHaveLength(1);
@@ -841,7 +841,7 @@ describe('createPokerRoomController', () => {
     // A stale/equal-version open route prop must not reopen a closed Room.
     liveClose.setRoomProp(makeLiveRoom({ version: 3 }));
     flush();
-    expect(liveClose.controller.room()?.closed).toBe(true);
+    expect(liveClose.controller.roomState().room?.closed).toBe(true);
 
     // Case B: close-room server action closes the Room.
     const actionClose = mountSession(makeLiveRoom());
@@ -853,7 +853,7 @@ describe('createPokerRoomController', () => {
     flush();
 
     expect(result.ok).toBe(true);
-    expect(actionClose.controller.room()?.closed).toBe(true);
+    expect(actionClose.controller.roomState().room?.closed).toBe(true);
     expect(actionClose.controller.online()).toEqual([]);
     expect(actionClose.connections[0].closed).toBe(true);
     expect(actionClose.connections).toHaveLength(1);
@@ -882,19 +882,19 @@ describe('createPokerRoomController', () => {
 
     session.connections[0].emit({ type: 'room:snapshot', room: closedSnapshot });
     flush();
-    expect(session.controller.room()?.closed).toBe(true);
+    expect(session.controller.roomState().room?.closed).toBe(true);
     expect(session.connections[0].closed).toBe(true);
 
     session.setRoomProp(makeLiveRoom({ version: 3 }));
     flush();
-    expect(session.controller.room()?.closed).toBe(true);
+    expect(session.controller.roomState().room?.closed).toBe(true);
 
     session.changeRoomSpy.mockResolvedValueOnce({ ok: true, room: reopenedSnapshot });
     const result = await session.controller.changeRoom({ type: 'reopen-room' });
     flush();
 
     expect(result).toEqual({ ok: true, room: reopenedSnapshot });
-    const current = session.controller.room();
+    const current = session.controller.roomState().room;
     expect(current?.closed).toBe(false);
     expect(current?.version).toBe(4);
     if (current && !current.closed) {
@@ -1000,7 +1000,7 @@ describe('createPokerRoomController', () => {
           },
         });
         flush();
-        expect(controller.room()?.closed).toBe(true);
+        expect(controller.roomState().room?.closed).toBe(true);
       },
       { scenario: 'poker-room-controller-live-and-optimistic-actions' },
     );
@@ -1018,25 +1018,24 @@ describe('createPokerRoomController', () => {
 
     const pending = controller.changeRoom({ type: 'rename-room', name: '  Payments Planning  ' });
     flush();
-    expect(controller.room()?.name).toBe('Payments Planning');
+    expect(controller.roomState().room?.name).toBe('Payments Planning');
 
     resolveRename({ ok: true, room: makeLiveRoom({ name: 'Payments Planning', version: 2 }) });
     await pending;
     flush();
-    expect(controller.room()?.name).toBe('Payments Planning');
+    expect(controller.roomState().room?.name).toBe('Payments Planning');
 
     changeRoomSpy.mockResolvedValueOnce({ ok: false, code: 'FORBIDDEN', message: 'Facilitator access is required.' });
     const rejected = await controller.changeRoom({ type: 'rename-room', name: '   ' });
     flush();
     expect(rejected).toMatchObject({ ok: false, code: 'FORBIDDEN' });
-    expect(controller.room()?.name).toBe('Payments Planning');
+    expect(controller.roomState().room?.name).toBe('Payments Planning');
   });
 
   it('owns initial unavailable state, removes recent rooms, and scrubs #f= fragments without claiming', () => {
     const session = mountSession(null, { roomId: ROOM_ID, initialFragmentToken: 'secret-token' });
 
-    expect(session.controller.phase()).toBe('unavailable');
-    expect(session.controller.room()).toBeNull();
+    expect(session.controller.roomState()).toEqual({ phase: 'unavailable', room: null });
     expect(session.connections).toHaveLength(0);
     expect(session.recentRooms.remove).toHaveBeenCalledWith(ROOM_ID);
     expect(session.recentRooms.record).not.toHaveBeenCalled();
@@ -1055,13 +1054,13 @@ describe('createPokerRoomController', () => {
   it('records recent rooms on live join and rename, updates closed rooms with onlyIfSaved, and removes on unavailable', () => {
     // Unjoined room does not record until joined.
     const unjoined = mountSession(makeLiveRoom({ viewer: null, name: 'Sprint 14' }));
-    expect(unjoined.controller.phase()).toBe('unjoined');
+    expect(unjoined.controller.roomState().phase).toBe('unjoined');
     expect(unjoined.recentRooms.record).not.toHaveBeenCalled();
 
     // Joining transitions to live and records recent room.
     unjoined.setRoomProp(makeLiveRoom({ version: 2, name: 'Sprint 14' }));
     flush();
-    expect(unjoined.controller.phase()).toBe('live');
+    expect(unjoined.controller.roomState().phase).toBe('live');
     expect(unjoined.recentRooms.record).toHaveBeenCalledWith(ROOM_ID, { name: 'Sprint 14', onlyIfSaved: false });
 
     // Live rename updates recent room name.
@@ -1075,7 +1074,7 @@ describe('createPokerRoomController', () => {
     // Transitioning to unavailable removes recent room.
     unjoined.connections[0].emit({ type: 'room:missing' });
     flush();
-    expect(unjoined.controller.phase()).toBe('unavailable');
+    expect(unjoined.controller.roomState().phase).toBe('unavailable');
     expect(unjoined.recentRooms.remove).toHaveBeenCalledWith(ROOM_ID);
 
     // Initially closed room records with onlyIfSaved: true.
@@ -1087,7 +1086,7 @@ describe('createPokerRoomController', () => {
       canDelete: false,
       stories: [],
     });
-    expect(closed.controller.phase()).toBe('closed');
+    expect(closed.controller.roomState().phase).toBe('closed');
     expect(closed.recentRooms.record).toHaveBeenCalledWith(ROOM_ID, { name: 'Closed Sprint', onlyIfSaved: true });
   });
 
@@ -1120,13 +1119,13 @@ describe('createPokerRoomController', () => {
     });
 
     const session = mountSession(makeLiveRoom({ version: 2, name: 'Sprint 14' }));
-    expect(session.controller.phase()).toBe('live');
+    expect(session.controller.roomState().phase).toBe('live');
     expect(session.connections).toHaveLength(1);
 
     // 1. Close Room via live snapshot.
     session.connections[0].emit({ type: 'room:snapshot', room: closedSnapshot });
     flush();
-    expect(session.controller.phase()).toBe('closed');
+    expect(session.controller.roomState().phase).toBe('closed');
     expect(session.connections[0].closed).toBe(true);
     expect(session.controller.hasTransitionedPhase()).toBe(true);
 
@@ -1135,7 +1134,7 @@ describe('createPokerRoomController', () => {
     session.changeRoomSpy.mockImplementationOnce(() => new Promise<PokerResult>((resolve) => { resolveFail = resolve; }));
     const firstAttempt = session.controller.reopenRoom();
     flush();
-    expect(session.controller.phase()).toBe('reopening');
+    expect(session.controller.roomState().phase).toBe('reopening');
 
     // Duplicate click while reopening is deduplicated (single-flight).
     const duplicateAttempt = session.controller.reopenRoom();
@@ -1145,7 +1144,7 @@ describe('createPokerRoomController', () => {
     expect(await firstAttempt).toEqual({ ok: false, code: 'FORBIDDEN', message: 'Facilitator access is required.' });
     expect(await duplicateAttempt).toEqual({ ok: false, code: 'FORBIDDEN', message: 'Facilitator access is required.' });
     flush();
-    expect(session.controller.phase()).toBe('closed');
+    expect(session.controller.roomState().phase).toBe('closed');
     expect(session.controller.reopenError()).toBe('Facilitator access is required.');
 
     // 3. Second reopen attempt succeeds -> transitions to unjoined with ADR-0004 locked Stories & cleared roster.
@@ -1153,20 +1152,21 @@ describe('createPokerRoomController', () => {
     const reopenedResult = await session.controller.reopenRoom();
     flush();
     expect(reopenedResult).toEqual({ ok: true, room: reopenedSnapshot });
-    expect(session.controller.phase()).toBe('unjoined');
+    expect(session.controller.roomState().phase).toBe('unjoined');
     expect(session.controller.reopenError()).toBe('');
     expect(session.connections).toHaveLength(1); // still no live stream while unjoined
-    const unjoinedRoom = session.controller.liveRoom();
-    expect(unjoinedRoom?.viewer).toBeNull();
-    expect(unjoinedRoom?.participants).toEqual([]);
-    expect(unjoinedRoom?.stories[0]?.locked).toBe(true);
+    expect(session.controller.roomState().room).toMatchObject({
+      viewer: null,
+      participants: [],
+      stories: [expect.objectContaining({ locked: true })],
+    });
 
     // 4. Re-joining via route prop update transitions to live and opens a fresh live stream.
     session.setRoomProp(rejoinedSnapshot);
     flush();
-    expect(session.controller.phase()).toBe('live');
+    expect(session.controller.roomState().phase).toBe('live');
     expect(session.connections).toHaveLength(2);
-    expect(session.controller.liveRoom()?.viewer?.isFacilitator).toBe(true);
+    expect(session.controller.roomState().room).toMatchObject({ viewer: { isFacilitator: true } });
   });
 
   it('transitions to unavailable when reopenRoom receives ROOM_NOT_FOUND and surfaces fallback error on network failure', async () => {
@@ -1184,7 +1184,7 @@ describe('createPokerRoomController', () => {
     const networkResult = await session.controller.reopenRoom();
     flush();
     expect(networkResult).toBeNull();
-    expect(session.controller.phase()).toBe('closed');
+    expect(session.controller.roomState().phase).toBe('closed');
     expect(session.controller.reopenError()).toBe('Could not reopen the Room. Try again.');
 
     session.changeRoomSpy.mockResolvedValueOnce({
@@ -1194,8 +1194,7 @@ describe('createPokerRoomController', () => {
     });
     await session.controller.reopenRoom();
     flush();
-    expect(session.controller.phase()).toBe('unavailable');
-    expect(session.controller.room()).toBeNull();
+    expect(session.controller.roomState()).toEqual({ phase: 'unavailable', room: null });
     expect(session.recentRooms.remove).toHaveBeenCalledWith(ROOM_ID);
   });
 
@@ -1228,12 +1227,12 @@ describe('createPokerRoomController', () => {
     flush();
     expect(controlled.controller.claimPending()).toBe(false);
     expect(controlled.controller.hasPendingFacilitatorClaim()).toBe(true);
-    expect(controlled.controller.room()?.version).toBe(3);
+    expect(controlled.controller.roomState().room?.version).toBe(3);
 
     // Stale route prop (version 2) must not overwrite claimed version 3.
     controlled.setRoomProp(makeLiveRoom({ version: 2, viewer: null, facilitatorLinkRevision: 1 }));
     flush();
-    expect(controlled.controller.room()?.version).toBe(3);
+    expect(controlled.controller.roomState().room?.version).toBe(3);
 
     // 2. Live room claims #f= via hashchange and upgrades viewer to Facilitator in place.
     const live = mountSession(makeLiveRoom({
@@ -1252,8 +1251,8 @@ describe('createPokerRoomController', () => {
     await Promise.resolve();
     flush();
     expect(live.claimLinkSpy).toHaveBeenCalledWith(ROOM_ID, 'live-token');
-    expect(live.controller.liveRoom()?.viewer?.isFacilitator).toBe(true);
-    expect(live.controller.room()?.version).toBe(3);
+    expect(live.controller.roomState().room).toMatchObject({ viewer: { isFacilitator: true } });
+    expect(live.controller.roomState().room?.version).toBe(3);
 
     // 3. Closed room scrubs #f= without calling claimFacilitatorLink.
     const closed = mountSession(
@@ -1308,7 +1307,7 @@ describe('createPokerRoomController', () => {
     await Promise.resolve();
     await Promise.resolve();
     flush();
-    expect(live.controller.phase()).toBe('unavailable');
+    expect(live.controller.roomState().phase).toBe('unavailable');
     expect(live.onUnavailable).toHaveBeenCalledTimes(1);
   });
 
@@ -1421,9 +1420,7 @@ describe('createPokerRoomController', () => {
       discardRoundId: ROUND_1_ID,
     });
     // Optimistic restart safety: round is cleared while waiting for replacement round ID.
-    const optimisticDeck = session.controller.liveRoom();
-    expect(optimisticDeck?.deckType).toBe('t-shirt');
-    expect(optimisticDeck?.round).toBeNull();
+    expect(session.controller.roomState().room).toMatchObject({ deckType: 't-shirt', round: null });
 
     deckServer.resolve({ ok: false, code: 'ROUND_CHANGED', message: 'The Voting Round has changed.' });
     expect(await deckPromise).toEqual({
@@ -1432,8 +1429,10 @@ describe('createPokerRoomController', () => {
       message: 'The Voting Round has changed.',
     });
     flush();
-    expect(session.controller.liveRoom()?.deckType).toBe('fibonacci');
-    expect(session.controller.liveRoom()?.round?.id).toBe(ROUND_1_ID);
+    expect(session.controller.roomState().room).toMatchObject({
+      deckType: 'fibonacci',
+      round: { id: ROUND_1_ID },
+    });
     expect(session.controller.error()).toBe('The Voting Round has changed.');
 
     // 3. Stale confirmation: round changes while Close Room modal is open -> still sends originally reviewed discardRoundId.

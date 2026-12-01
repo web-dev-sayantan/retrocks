@@ -188,7 +188,10 @@ function applyOptimisticRoomChange(room: PokerRoomView | null, command: PokerRoo
   }
 }
 
-export type PokerRoomPhase = 'unjoined' | 'live' | 'closed' | 'reopening' | 'unavailable';
+type PokerRoomState =
+  | { phase: 'unjoined' | 'live'; room: PokerLiveRoomView }
+  | { phase: 'closed' | 'reopening'; room: PokerClosedRoomView }
+  | { phase: 'unavailable'; room: null };
 
 export interface PokerChangeOptions {
   /** Called right before opening a modal confirmation dialog. */
@@ -420,7 +423,7 @@ const browserRecentRoomsAdapter: PokerRecentRoomsAdapter = {
 };
 
 export interface PokerRoomControllerOptions {
-  /** Route-provided Room ID (used for fragment scrubbing & recent-room cleanup even when `room()` is `null`). */
+  /** Route-provided Room ID (used for fragment scrubbing and recent-room cleanup when unavailable). */
   roomId?: string;
   /** Route-provided Room snapshot (`null` when unavailable); reconciled into the session when newer. */
   room: () => PokerRoomView | null;
@@ -441,14 +444,8 @@ export interface PokerRoomControllerOptions {
 }
 
 export interface PokerRoomController {
-  /** Current lifecycle phase of the Pointing Poker Room session. */
-  phase(): PokerRoomPhase;
-  /** Current viewer-projected Room state (keyed optimistic store read), or `null` when unavailable. */
-  room(): PokerRoomView | null;
-  /** Current open Room view when in `'unjoined'` or `'live'` phase, otherwise `undefined`. */
-  liveRoom(): PokerLiveRoomView | undefined;
-  /** Current closed Room view when in `'closed'` or `'reopening'` phase, otherwise `undefined`. */
-  closedRoom(): PokerClosedRoomView | undefined;
+  /** Current lifecycle phase and its viewer-projected Room, backed by the optimistic store. */
+  roomState(): PokerRoomState;
   online(): string[];
   status(): LiveStatus;
   /** True while a `#f=` Co-Facilitator Link claim is in flight. */
@@ -561,24 +558,13 @@ export function createPokerRoomController(
     },
   );
 
-  const liveRoom = createMemo<PokerLiveRoomView | undefined>(() => {
-    if (unavailable()) return undefined;
-    const current = store.room;
-    return current && !current.closed ? current : undefined;
-  });
-
-  const closedRoom = createMemo<PokerClosedRoomView | undefined>(() => {
-    if (unavailable()) return undefined;
-    const current = store.room;
-    return current?.closed ? current : undefined;
-  });
-
-  const phase = createMemo<PokerRoomPhase>(() => {
-    if (unavailable()) return 'unavailable';
-    const current = store.room;
-    if (!current) return 'unavailable';
-    if (current.closed) return reopening() ? 'reopening' : 'closed';
-    return current.viewer ? 'live' : 'unjoined';
+  const roomState = createMemo<PokerRoomState>(() => {
+    const room = unavailable() ? null : store.room;
+    if (!room) return { phase: 'unavailable', room };
+    if (room.closed) return { phase: reopening() ? 'reopening' : 'closed', room };
+    return { phase: room.viewer ? 'live' : 'unjoined', room };
+  }, {
+    equals: (previous, next) => previous.phase === next.phase && previous.room === next.room,
   });
 
   const liveRoomId = createMemo(() => {
@@ -797,10 +783,7 @@ export function createPokerRoomController(
   }
 
   return {
-    phase,
-    room: () => (unavailable() ? null : store.room),
-    liveRoom,
-    closedRoom,
+    roomState,
     online,
     status,
     claimPending,

@@ -200,7 +200,7 @@ test('changing the Deck during a round with votes confirms before discarding bal
       <>
         <BoardConfirmDialog />
         <PokerWorkspace
-          room={session.liveRoom()!}
+          room={session.roomState().room as PokerLiveRoomView}
           online={[facilitator.id]}
           status="live"
           busy={session.busy()}
@@ -328,7 +328,7 @@ test('changing Deck between Fibonacci and T-shirt through createPokerRoomControl
       <>
         <BoardConfirmDialog />
         <PokerWorkspace
-          room={controller.room() as PokerLiveRoomView}
+          room={controller.roomState().room as PokerLiveRoomView}
           online={[facilitator.id]}
           status="live"
           busy={controller.busy()}

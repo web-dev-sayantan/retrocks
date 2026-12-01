@@ -23,7 +23,7 @@ function PokerSessionWorkspace(props: {
   return (
     <>
       <PokerWorkspace
-        room={session.liveRoom()!}
+        room={session.roomState().room as PokerLiveRoomView}
         online={props.online ?? []}
         status="live"
         busy={session.busy()}

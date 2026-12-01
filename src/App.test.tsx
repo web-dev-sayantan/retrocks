@@ -85,12 +85,12 @@ it.each(['/', '/retro', '/pointing-poker'])('shows the portfolio and project lin
 
   const footer = within(screen.getByRole('contentinfo'));
   const links = [
-    ['An average dev', 'https://www.anaverage.dev'],
-    ['GitHub', 'https://github.com/webdevsayantan'],
+    ['an average dev', 'https://www.anaverage.dev'],
+    ['GitHub', 'https://github.com/web-dev-sayantan'],
     ['LinkedIn', 'https://www.linkedin.com/in/webdevsayantan/'],
     ['Star on Github', 'https://github.com/web-dev-sayantan/retrocks'],
   ];
-  expect(footer.getByText('Created by')).toContainElement(footer.getByRole('link', { name: 'An average dev' }));
+  expect(footer.getByText('Work of')).toContainElement(footer.getByRole('link', { name: 'an average dev' }));
   for (const [name, href] of links) {
     const link = footer.getByRole('link', { name });
     expect(link).toHaveAttribute('href', href);
@@ -291,11 +291,12 @@ it('reopening a closed Room transitions directly to the join screen without relo
     deckType: 'fibonacci',
     round: null,
   };
+  const reopenResponse = Promise.withResolvers<{ ok: true; room: PokerLiveRoomView }>();
   vi.stubGlobal('fetch', async (resource: string, init?: RequestInit) => {
     if (!new URL(resource, window.location.origin).pathname.startsWith('/_server')) {
       throw new Error(`Unexpected request: ${resource}`);
     }
-    const payload = init?.method === 'POST' ? { ok: true, room: reopenedRoom } : closedRoom;
+    const payload = init?.method === 'POST' ? await reopenResponse.promise : closedRoom;
     return Response.json(payload, {
       status: 200,
       headers: { 'X-Server-Function-Format': '8' },
@@ -307,7 +308,12 @@ it('reopening a closed Room transitions directly to the join screen without relo
 
   await screen.findByRole('heading', { name: 'Poker Room', level: 1 });
   const reopenButton = screen.getByRole('button', { name: 'Reopen Room' });
+  reopenButton.focus();
   fireEvent.click(reopenButton);
+
+  await waitFor(() => expect(reopenButton).toHaveAttribute('aria-disabled', 'true'));
+  expect(reopenButton).toHaveFocus();
+  reopenResponse.resolve({ ok: true, room: reopenedRoom });
 
   const joinHeading = await screen.findByRole('heading', { name: 'Join Poker Room', level: 1 });
   expect(joinHeading).toHaveFocus();
