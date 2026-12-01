@@ -5,7 +5,6 @@ import { For, Show, createMemo } from 'solid-js';
 import {
   buildExportFilename,
   buildExportUrl,
-  formatBoardMarkdown,
 } from '../lib/board-export';
 import type { BoardViewDTO } from '../lib/board-types';
 
@@ -54,16 +53,6 @@ export default function ExportBoardMenu(props: ExportBoardMenuProps) {
     };
   }
 
-  async function handleCopyMarkdown(): Promise<void> {
-    const report = beginExport(`export-md-${props.board.id}`, 'Copying Markdown…');
-    try {
-      await navigator.clipboard.writeText(formatBoardMarkdown(props.board));
-      report({ message: 'Markdown copied.' });
-    } catch {
-      report({ message: 'Could not copy Markdown. Try again.', error: true });
-    }
-  }
-
   async function handleDownload(event: MouseEvent & { currentTarget: HTMLAnchorElement }, label: string): Promise<void> {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -102,17 +91,6 @@ export default function ExportBoardMenu(props: ExportBoardMenuProps) {
 
   return (
     <>
-      <MenuItem
-        value="copy-markdown"
-        onSelect={() => void handleCopyMarkdown()}
-        class="board-menu-item"
-      >
-        <span>Copy Markdown</span>
-        <span aria-hidden="true" class="text-[11px] font-normal text-text-muted">
-          Clipboard
-        </span>
-      </MenuItem>
-
       <For each={downloads}>
         {(download) => (
           <MenuItem

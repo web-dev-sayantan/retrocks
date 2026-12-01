@@ -4,7 +4,9 @@ status: accepted
 
 # Persisted Facilitation Signals in SQLite
 
-`Ready Signal` and `ELMO Pulse` states are persisted in SQLite child tables (`ready_signals` and `spotlight_elmos`, keyed by `board_id` and `participant_token_hash`) inside `SqlBoardOperations` rather than kept in ephemeral WebSocket/SSE hub memory. This keeps Spotlight Mode and Ready Signal mutations 100% runtime-agnostic across Cloudflare Durable Objects and Node SQLite under ADR-0002 with zero new `BoardRealtime` hub seams, survives page reloads, and lets auto-reset rules (Private Mode reveal, Blind Voting reveal, Board lock, Card deletion, Card Group merge/dissolve) execute atomically inside the same SQLite transaction as the triggering Board mutation.
+**Implementation status.** Ready Signal, Spotlight Mode, and ELMO Pulse are planned. The accepted status records the storage decision. Implementation still requires the Board controls, commands, and SQLite schema changes described by this design. [Ready Signal issue](https://github.com/web-dev-sayantan/retrocks/issues/150) · [Spotlight Mode issue](https://github.com/web-dev-sayantan/retrocks/issues/151)
+
+Persist Ready Signal and ELMO Pulse state in SQLite child tables (`ready_signals` and `spotlight_elmos`, keyed by `board_id` and `participant_token_hash`) inside `SqlBoardOperations`. This design shares the implementation across Cloudflare Durable Objects and Node SQLite under ADR-0002, survives reloads, and lets reset rules run in the same transaction as the triggering Board mutation.
 
 ## Considered Options
 
@@ -13,5 +15,6 @@ status: accepted
 
 ## Consequences
 
-- `Ready Signal` and `ELMO Pulse` counts are durable across reloads until cleared by the Participant, by a Facilitator, or by an automatic Board transition (so `readyCount` reflects signaled Participants rather than live socket connections).
-- Both Cloudflare DO SQLite and Node SQLite execute the exact same SQL queries and viewer-projection logic, enabling full end-to-end verification in Node Vitest against in-memory SQLite and `NodeSseHub`.
+- Ready Signals clear when the Facilitator reveals Cards, reveals Votes, locks the Board, or explicitly resets the signals. The count represents Participants who signaled, independent of live connections.
+- ELMO Pulses apply to the current spotlight. Clear them when the spotlight changes or ends. If a Board mutation invalidates the spotlight target, end the spotlight and clear its pulses in that transaction.
+- Share the SQL queries and viewer-projection logic between Cloudflare DO SQLite and Node SQLite so the behavior can be verified in Node Vitest against in-memory SQLite and `NodeSseHub`.

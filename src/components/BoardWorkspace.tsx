@@ -98,6 +98,7 @@ import {
 } from './BoardWorkspaceContext';
 import CardDetailDrawer from './CardDetailDrawer';
 import ColumnPanel from './ColumnPanel';
+import CopyBoardMarkdownButton from './CopyBoardMarkdownButton';
 import CountdownTimer, { StickyTimerBadge } from './CountdownTimer';
 import ExportBoardMenu from './ExportBoardMenu';
 import { CloseIcon } from './Icons';
@@ -1033,6 +1034,8 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                         />
                       )}
                     </Show>
+
+                    <CopyBoardMarkdownButton board={board()} />
 
                     <Menu open={boardMenuOpen()} onOpenChange={setBoardMenuOpen} modal={false}>
                       <MenuTrigger

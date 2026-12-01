@@ -75,7 +75,7 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
   // Reactions and Action Item controls contribute to the shared row height.
   await improveCard.getByRole('button', { name: 'Add reaction', exact: true }).click();
   await page.getByRole('group', { name: 'Choose a reaction' }).locator('button').first().click();
-  await improveCard.locator('.board-note-reactions button[aria-pressed="true"]').waitFor();
+  await improveCard.getByRole('button', { name: 'Reactions: 1 total' }).waitFor();
 
   const [shortSize, longSize, reactedSize, actionSize] = await geometry(shortCard, longCard, improveCard, actionCard);
   assert.ok(longSize.height > shortSize.height, 'A long first row does not enlarge the second row');

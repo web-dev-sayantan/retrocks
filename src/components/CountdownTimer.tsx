@@ -9,7 +9,7 @@ import {
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/solid/segmented-control';
 import { NumberInput, NumberInputControl } from '@ui-sdk/solid/number-input';
 import { useShortcut } from '@ui-sdk/solid/shortcuts';
-import { Clock, Pause, Volume2, VolumeX, X } from 'lucide';
+import { Clock, Hourglass, Pause, Volume2, VolumeX, X } from 'lucide';
 import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onSettled, untrack } from 'solid-js';
 
 import type { BoardMutationResult } from '../lib/board-controller';
@@ -95,7 +95,13 @@ export function StickyTimerBadge(props: {
       >
         <Show
           when={isPaused()}
-          fallback={<LucideIcon icon={Clock} class="size-3 shrink-0 text-accent" strokeWidth={2} />}
+          fallback={
+            <LucideIcon
+              icon={isRunning() ? Hourglass : Clock}
+              class={['size-3 shrink-0 text-accent', isRunning() && 'animate-hourglass-flip']}
+              strokeWidth={2}
+            />
+          }
         >
           <LucideIcon icon={Pause} class="size-3 shrink-0 text-col-amber" strokeWidth={2.2} />
         </Show>
@@ -328,8 +334,8 @@ export default function CountdownTimer(props: {
             when={isPaused()}
             fallback={
               <LucideIcon
-                icon={Clock}
-                class={['size-3.5 shrink-0', isRunning() ? 'text-accent' : 'text-text-muted']}
+                icon={isRunning() ? Hourglass : Clock}
+                class={['size-3.5 shrink-0', isRunning() ? 'animate-hourglass-flip text-accent' : 'text-text-muted']}
                 strokeWidth={1.9}
               />
             }

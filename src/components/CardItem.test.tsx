@@ -392,9 +392,11 @@ describe('<CardItem />', () => {
     expect(article).not.toHaveAttribute('tabindex');
     expect(article).not.toHaveAttribute('aria-roledescription');
 
-    // Reactions are disabled and Add reaction trigger is hidden
+    // Existing reactions remain viewable while editing is disabled.
     expect(queryByRole('button', { name: 'Add reaction' })).not.toBeInTheDocument();
-    expect(getByRole('button', { name: /👍/ })).toBeDisabled();
+    fireEvent.click(getByRole('button', { name: 'Reactions: 1 total' }));
+    flush();
+    expect(getByRole('button', { name: '👍 1 reaction' })).toBeDisabled();
 
     // Vote controls are disabled
     expect(getByRole('button', { name: 'Cast Vote' })).toBeDisabled();

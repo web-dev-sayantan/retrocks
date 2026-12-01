@@ -89,11 +89,16 @@ describe('Board Countdown Timer', () => {
         }],
       });
       expect(view.getByText('03:00')).toBeVisible();
+      const trigger = view.getByRole('button', { name: 'Countdown Timer, 03:00' });
+      const hourglass = trigger.querySelector('svg');
+      expect(hourglass).toHaveClass('animate-hourglass-flip');
+      expect(hourglass).toHaveAttribute('aria-hidden', 'true');
       const announcement = view.getByText('Timer started.').closest('[aria-live]');
       expect(announcement).toHaveAttribute('aria-live', 'polite');
       vi.advanceTimersByTime(1_100);
       flush();
       expect(view.getByText('02:59')).toBeVisible();
+      expect(trigger.querySelector('svg')).toBe(hourglass);
       expect(announcement).toHaveTextContent(/^Timer started\.$/);
       expect(view.getByText('02:59').closest('[aria-live]')).toBeNull();
 
@@ -111,6 +116,7 @@ describe('Board Countdown Timer', () => {
           timer: { endsAt: null, remainingMs: 72_000, durationMs: 180_000 },
         }), SERVER_TIME + 108_000);
         expect(view.getByText('01:12')).toBeVisible();
+        expect(trigger.querySelector('svg')).not.toHaveClass('animate-hourglass-flip');
         expect(announcement).toHaveTextContent('Timer paused.');
         vi.advanceTimersByTime(3_500);
         flush();
@@ -296,6 +302,8 @@ describe('Board Countdown Timer', () => {
       vi.advanceTimersByTime(2_100);
       flush();
       expect(view.getByText('00:00')).toBeVisible();
+      const trigger = view.getByRole('button', { name: 'Countdown Timer, 00:00' });
+      expect(trigger.querySelector('svg')).not.toHaveClass('animate-hourglass-flip');
       expect(view.getByText('Time is up.').closest('[aria-live]')).toHaveAttribute('aria-live', 'polite');
 
       view.unmount();

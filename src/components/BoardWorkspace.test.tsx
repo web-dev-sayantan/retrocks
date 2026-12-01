@@ -360,7 +360,7 @@ describe('<BoardWorkspace />', () => {
         cardId: card.id,
         emoji: '🎉',
       });
-      expect(view.getByRole('button', { name: '🎉 1 reaction' })).toHaveAttribute('aria-pressed', 'true');
+      expect(view.getByRole('button', { name: 'Reactions: 1 total' })).toHaveTextContent('1');
       fireEvent.click(view.getByRole('button', { name: '1 comment' }));
       flush();
       const drawer = within(view.getByRole('dialog', { name: 'Card details' }));
@@ -378,7 +378,13 @@ describe('<BoardWorkspace />', () => {
           { type: 'comment:deleted', version: 3, cardId: card.id, commentId: 'first' },
         ],
       });
+      const reactionSummary = drawer.getByRole('button', { name: 'Reactions: 2 total' });
+      expect(reactionSummary).toHaveTextContent('2');
+      fireEvent.click(reactionSummary);
+      flush();
       expect(drawer.getByRole('button', { name: '🎉 2 reactions' })).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(reactionSummary);
+      flush();
       expect(drawer.getByText('<b>Live reply</b>')).toBeInTheDocument();
       expect(drawer.queryByText('First comment')).not.toBeInTheDocument();
 
@@ -3209,6 +3215,25 @@ describe('<BoardWorkspace />', () => {
           ));
           flush();
 
+          const copyButton = getByRole('button', { name: 'Copy Markdown' });
+          expect(getByRole('button', { name: 'Share' }).nextElementSibling).toBe(copyButton);
+          fireEvent.click(copyButton);
+          await flushPromises();
+          expect(writeText).toHaveBeenCalledTimes(1);
+          const copied = writeText.mock.calls[0][0] as string;
+          expect(copied).toContain('# Sprint 42 Retro');
+          expect(copied).toContain('- Fast deploy pipeline (2 votes)');
+          expect(copied).toContain('  - Comment: Down from 20m to 6m!');
+          expect(copied).toContain(
+            '- [ ] Automate canary rollback (Owner: Platform)',
+          );
+
+          // The copy feedback lands in the toast region.
+          expect(
+            getByText('Markdown copied.', { selector: '[data-slot="toast-region"] *' }),
+          ).toBeVisible();
+          expect(queryByRole('menu', { name: 'More board actions' })).not.toBeInTheDocument();
+
           const exportButton = getByRole('button', { name: 'More board actions' });
           fireEvent.click(exportButton);
           flush();
@@ -3243,28 +3268,9 @@ describe('<BoardWorkspace />', () => {
           );
           expect(jsonLink).toHaveAttribute('download', 'sprint-42-retro.json');
 
-          fireEvent.click(
-            within(menu).getByRole('menuitem', { name: 'Copy Markdown' }),
-          );
-          await flushPromises();
-          expect(writeText).toHaveBeenCalledTimes(1);
-          const copied = writeText.mock.calls[0][0] as string;
-          expect(copied).toContain('# Sprint 42 Retro');
-          expect(copied).toContain('- Fast deploy pipeline (2 votes)');
-          expect(copied).toContain('  - Comment: Down from 20m to 6m!');
-          expect(copied).toContain(
-            '- [ ] Automate canary rollback (Owner: Platform)',
-          );
+          expect(within(menu).queryByRole('menuitem', { name: 'Copy Markdown' })).not.toBeInTheDocument();
 
-          // The copy feedback lands in the toast region.
-          expect(
-            getByText('Markdown copied.', { selector: '[data-slot="toast-region"] *' }),
-          ).toBeVisible();
-          expect(queryByRole('menu', { name: 'More board actions' })).not.toBeInTheDocument();
-
-          // Reopen and close on Escape
-          fireEvent.click(exportButton);
-          flush();
+          // Close on Escape
           fireEvent.keyDown(document, { key: 'Escape' });
           flush();
           expect(
@@ -3438,7 +3444,7 @@ describe('<BoardWorkspace />', () => {
       expect(within(menu).queryByRole('menuitem', { name: 'Board Settings' })).not.toBeInTheDocument();
       expect(within(menu).queryByRole('menuitem', { name: 'Add column' })).not.toBeInTheDocument();
       expect(
-        within(menu).getByRole('menuitem', { name: 'Copy Markdown' }),
+        getByRole('button', { name: 'Copy Markdown' }),
       ).toBeInTheDocument();
       expect(
         within(menu).getByRole('menuitem', { name: /Download CSV/i }),
@@ -4473,8 +4479,7 @@ describe('<BoardWorkspace />', () => {
           settings.focus();
           fireEvent.keyDown(settings, { key: 'ArrowDown' });
           flush();
-          expect(withinMenu.getByRole('menuitem', { name: 'Copy Markdown' })).toHaveFocus();
-          expect(withinMenu.getByRole('menuitem', { name: /Download Markdown/i })).toBeInTheDocument();
+          expect(withinMenu.getByRole('menuitem', { name: /Download Markdown/i })).toHaveFocus();
 
           fireEvent.keyDown(document, { key: 'Escape' });
           flush();
@@ -4595,11 +4600,12 @@ describe('<BoardWorkspace />', () => {
           flush();
 
           // 1. Optimistically increment existing 👍 reaction from 1 -> 2 before server resolves
+          fireEvent.click(view.getByRole('button', { name: 'Reactions: 1 total' }));
+          flush();
           fireEvent.click(view.getByRole('button', { name: '👍 1 reaction' }));
           flush();
 
-          const optimisticBtn = view.getByRole('button', { name: '👍 2 reactions' });
-          expect(optimisticBtn).toHaveAttribute('aria-pressed', 'true');
+          expect(view.getByRole('button', { name: 'Reactions: 2 total' })).toHaveTextContent('2');
 
           pendingSuccess.resolve({
             ok: true,
@@ -4616,13 +4622,15 @@ describe('<BoardWorkspace />', () => {
           });
           await flushPromises();
 
+          fireEvent.click(view.getByRole('button', { name: 'Reactions: 2 total' }));
+          flush();
           expect(view.getByRole('button', { name: '👍 2 reactions' })).toHaveAttribute('aria-pressed', 'true');
 
           // 2. Optimistically decrement 👍 back to 1, then roll back to 2 on server failure
           fireEvent.click(view.getByRole('button', { name: '👍 2 reactions' }));
           flush();
 
-          expect(view.getByRole('button', { name: '👍 1 reaction' })).toHaveAttribute('aria-pressed', 'false');
+          expect(view.getByRole('button', { name: 'Reactions: 1 total' })).toHaveTextContent('1');
 
           pendingFailure.resolve({
             ok: false,
@@ -4631,7 +4639,7 @@ describe('<BoardWorkspace />', () => {
           });
           await flushPromises();
 
-          expect(view.getByRole('button', { name: '👍 2 reactions' })).toHaveAttribute('aria-pressed', 'true');
+          expect(view.getByRole('button', { name: 'Reactions: 2 total' })).toHaveTextContent('2');
           expect(view.getByRole('alert')).toHaveTextContent('Slow down reactions.');
         } finally {
           view.unmount();

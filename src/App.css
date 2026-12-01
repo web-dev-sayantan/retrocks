@@ -267,7 +267,8 @@
 
   .board-workspace,
   .poker-room-frame,
-  .retro-board-preview {
+  .retro-board-preview,
+  .poker-snapshot {
     --board-display: 'Baskerville', Georgia, serif;
   }
 
@@ -1072,6 +1073,19 @@
   }
 }
 
+
+@utility animate-hourglass-flip {
+  @apply origin-center rotate-0 motion-safe:animate-[hourglass-flip_4s_ease-in-out_infinite];
+}
+
+@keyframes hourglass-flip {
+  0%, 85% {
+    rotate: 0deg;
+  }
+  100% {
+    rotate: 180deg;
+  }
+}
 
 @keyframes timer-expiry-pulse {
   50% {

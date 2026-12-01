@@ -433,7 +433,7 @@ export default function CardItem(props: CardItemProps) {
           </div>
         </Show>
 
-        <footer class="board-note-footer flex flex-wrap items-center gap-x-1.5 gap-y-1 sm:flex-nowrap">
+        <footer class="board-note-footer flex flex-wrap items-center gap-x-1.5 gap-y-1">
           <div class="board-note-meta me-auto flex min-w-0 shrink items-center gap-x-1.5 overflow-hidden text-xs text-text-muted/85">
             <Show when={props.card.isMine}>
               <span class="shrink-0 rounded-sm bg-surface-subtle px-1.5 py-0.5 text-[11px] font-medium text-text-muted">

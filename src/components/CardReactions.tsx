@@ -25,19 +25,15 @@ export default function CardReactions(props: CardReactionsProps) {
   const [reactionError, setReactionError] = createSignal<string | null>(null);
   let pickerTrigger: HTMLButtonElement | undefined;
 
-  const activeReactions = createMemo(() => {
-    const counts = props.reactions;
-    const mine = new Set(props.myReactions);
-    const items: Array<{ emoji: ReactionEmoji; count: number; isMine: boolean }> =
-      [];
-    for (const emoji of REACTION_EMOJIS) {
-      const count = counts[emoji] ?? 0;
-      if (count > 0) {
-        items.push({ emoji, count, isMine: mine.has(emoji) });
-      }
-    }
-    return items;
-  });
+  const totalCount = createMemo(() =>
+    REACTION_EMOJIS.reduce((total, emoji) => total + (props.reactions[emoji] ?? 0), 0),
+  );
+  const visibleEmojis = () => props.disabled
+    ? REACTION_EMOJIS.filter((emoji) => (props.reactions[emoji] ?? 0) > 0)
+    : REACTION_EMOJIS;
+  const triggerLabel = () => totalCount() > 0
+    ? `Reactions: ${totalCount()} total`
+    : 'Add reaction';
 
   async function handleToggle(emoji: ReactionEmoji): Promise<void> {
     if (props.disabled || pendingEmoji() !== null) return;
@@ -56,41 +52,10 @@ export default function CardReactions(props: CardReactionsProps) {
     <div
       class={[
         'board-note-reactions flex items-center gap-1',
-        props.inCardFooter
-          ? reactionError()
-            ? 'shrink-0 flex-wrap justify-end'
-            : 'shrink-0 flex-wrap justify-end sm:flex-nowrap'
-          : 'flex-wrap gap-1.5',
-        {
-          hidden: props.disabled && activeReactions().length === 0 && !reactionError(),
-        },
+        props.inCardFooter ? 'shrink-0 flex-wrap justify-end' : 'flex-wrap gap-1.5',
       ]}
     >
-      <For each={activeReactions()}>
-        {(item) => (
-          <button
-            type="button"
-            disabled={props.disabled || pendingEmoji() !== null}
-            aria-label={`${item.emoji} ${item.count} ${item.count === 1 ? 'reaction' : 'reactions'}`}
-            aria-pressed={item.isMine ? 'true' : 'false'}
-            onClick={() => void handleToggle(item.emoji)}
-            class={[
-              'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors sm:min-h-6 sm:min-w-0',
-              'board-focus-ring disabled:cursor-not-allowed disabled:opacity-60',
-              {
-                'border-accent bg-accent/10 font-medium text-text': item.isMine,
-                'border-border bg-surface-subtle text-text-muted hover:border-text-muted/50 hover:text-text':
-                  !item.isMine,
-              },
-            ]}
-          >
-            <span aria-hidden="true">{item.emoji}</span>
-            <span class="tabular-nums">{item.count}</span>
-          </button>
-        )}
-      </For>
-
-      <Show when={!props.disabled}>
+      <Show when={!props.disabled || totalCount() > 0}>
         <Popover
           open={pickerOpen() === true}
           onOpenChange={(open) => setPickerOpen(open)}
@@ -98,18 +63,23 @@ export default function CardReactions(props: CardReactionsProps) {
           <PopoverTrigger
             ref={pickerTrigger}
             data-print-hide="true"
-            aria-label="Add reaction"
-            title="Add reaction"
+            aria-label={triggerLabel()}
+            title={triggerLabel()}
             disabled={pendingEmoji() !== null}
             focusableWhenDisabled
             onClick={(event) => event.currentTarget.focus({ preventScroll: true })}
             class={[
-              'spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-text-muted sm:min-h-7 sm:min-w-7',
+              'spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-0.5 rounded-md px-1 text-text-muted sm:min-h-7 sm:min-w-7',
               'transition-colors hover:bg-surface-subtle hover:text-text data-open:bg-surface-subtle data-open:text-text data-disabled:cursor-not-allowed data-disabled:opacity-60',
               'board-focus-ring',
             ]}
           >
             <LucideIcon icon={SmilePlus} />
+            <Show when={totalCount() > 0}>
+              <span aria-hidden="true" class="self-start rounded-full bg-surface-subtle px-1 text-[10px] leading-4 font-semibold text-text tabular-nums">
+                {totalCount()}
+              </span>
+            </Show>
           </PopoverTrigger>
           <PopoverContent
             inline={props.inlinePicker}
@@ -127,28 +97,41 @@ export default function CardReactions(props: CardReactionsProps) {
               props.inlinePicker ? 'max-w-full basis-full' : 'w-max max-w-[calc(100vw-1.25rem)]',
             ]}
           >
-            <div role="group" aria-label="Choose a reaction" class="flex flex-wrap items-center gap-1">
-              <For each={REACTION_EMOJIS}>
-                {(emoji) => (
-                  <button
-                    type="button"
-                    aria-pressed={props.myReactions.includes(emoji) ? 'true' : 'false'}
-                    onClick={() => {
-                      pickerTrigger?.focus({ preventScroll: true });
-                      void handleToggle(emoji);
-                    }}
-                    class={[
-                      'inline-flex size-11 cursor-pointer items-center justify-center rounded-full text-base transition-colors sm:size-7 sm:text-sm',
-                      'board-focus-ring',
-                      {
-                        'bg-accent/15 ring-1 ring-accent': props.myReactions.includes(emoji),
-                        'hover:bg-surface-subtle': !props.myReactions.includes(emoji),
-                      },
-                    ]}
-                  >
-                    {emoji}
-                  </button>
-                )}
+            <div role="group" aria-label={props.disabled ? 'View reactions' : 'Choose a reaction'} class="flex flex-wrap items-center gap-1">
+              <For each={visibleEmojis()}>
+                {(emoji) => {
+                  const count = () => props.reactions[emoji] ?? 0;
+                  const isMine = () => props.myReactions.includes(emoji);
+                  const label = () => count() > 0
+                    ? `${emoji} ${count()} ${count() === 1 ? 'reaction' : 'reactions'}`
+                    : emoji;
+
+                  return (
+                    <button
+                      type="button"
+                      disabled={props.disabled || pendingEmoji() !== null}
+                      aria-label={label()}
+                      aria-pressed={isMine() ? 'true' : 'false'}
+                      onClick={() => {
+                        pickerTrigger?.focus({ preventScroll: true });
+                        void handleToggle(emoji);
+                      }}
+                      class={[
+                        'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-full px-2 text-base transition-colors sm:min-h-7 sm:min-w-7 sm:text-sm',
+                        'board-focus-ring disabled:cursor-default',
+                        {
+                          'bg-accent/15 ring-1 ring-accent': isMine(),
+                          'hover:bg-surface-subtle': !isMine() && !props.disabled,
+                        },
+                      ]}
+                    >
+                      <span aria-hidden="true">{emoji}</span>
+                      <Show when={count() > 0}>
+                        <span aria-hidden="true" class="text-xs tabular-nums">{count()}</span>
+                      </Show>
+                    </button>
+                  );
+                }}
               </For>
             </div>
           </PopoverContent>
