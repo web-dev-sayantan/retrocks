@@ -13,10 +13,10 @@ Automate release verification and repair the affected Retro layouts. Give Board 
 1. As a maintainer, I want CI to install, type-check, and build both deployment targets from a fresh checkout, so that I can verify each release candidate from its commit[Done: Commit SHA c388225f3ae3ae2d4a407b061bef942cf3f1c7ed].
 2. As a maintainer, I want the test command to discover the existing client-side schema and recent-storage tests, so that green CI reflects the intended suite. [Done: Commit SHA ca47cb0de614bb5982c0773cc6cefb13881fddf9].
 3. As a maintainer, I want browser checks to run in a clean environment, so that layout and input failures can catch a bad release. [Done: Commit SHA 15697bee256efe25eb817ea1cc18922da7371b66].
-4. As a mobile Facilitator, I want to select any Column by tapping its tab, so that I can navigate the Board without relying on swipe.
-5. As a mobile Facilitator, I want Column options to stay reachable alongside the tabs, so that I can manage the active Column.
-6. As a keyboard Participant, I want the Column tabs to keep their selection, focus, and navigation behavior, so that I can use the Board without a pointer.
-7. As a Facilitator, I want opening and closing a Column rename to preserve the Card layout and return focus appropriately, so that I can resume where I left off.
+4. As a mobile Facilitator, I want to select any Column by tapping its tab, so that I can navigate the Board without relying on swipe. [Done: Commit SHA 912ce1944ae737ebdc7734e868e07d2a0e2810c8].
+5. As a mobile Facilitator, I want Column options to stay reachable alongside the tabs, so that I can manage the active Column. [Done: Commit SHA 912ce1944ae737ebdc7734e868e07d2a0e2810c8].
+6. As a keyboard Participant, I want the Column tabs to keep their selection, focus, and navigation behavior, so that I can use the Board without a pointer. [Done: Commit SHA 11211988780738ddec6453a5fdc9b219e26256a1].
+7. As a Facilitator, I want opening and closing a Column rename to preserve the Card layout and return focus appropriately, so that I can resume where I left off. [Done: Commit SHA f86d0938a053e461bd930adb696d5102c55e27d3].
 8. As a Facilitator creating a Board on desktop, I want to see the actual Columns in the preview, so that I can verify the template before creating it.
 9. As a Participant, I want an expired or deleted Board to become visibly unavailable, so that an obsolete view does not look live.
 10. As a Participant, I want to recover a missed update even when no one makes another change, so that I can trust the state shown on screen.
@@ -79,6 +79,6 @@ Changing Board or Room retention durations, adding accounts, redesigning routes 
 ## Further Notes
 
 - The responsive and cache fixes can proceed independently of the live recovery and commit fixes. Land the release checks with their first passing full run.
-- The new browser check reproduced the blocked mobile Column tab and the hidden desktop `/retro` preview Columns against a clean Node production build on macOS. Those failures keep the browser check red pending the layout fixes.
+- The Chrome checks against the Node production build cover mobile Column taps, the active Column options, keyboard and swipe navigation, and rename geometry and focus. The desktop `/retro` preview still fails the browser check pending story 8.
 - The review verified Node and Cloudflare production builds, Chrome on the Node build, and the Cloudflare failure behavior through the local Durable Object harness. It did not verify a deployed Workers instance or measure production performance.
 - Related issues are #135 for overlapping responsive QA and #148 for the original landing preview direction. Existing guidance comes from ADRs 0001, 0002, 0004, and 0005 and the Room mutation publication spec.
