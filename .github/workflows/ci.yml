@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: Cloudflare
+            script: build
+          - target: Node
+            script: build:node
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: '12.25.1'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.14.0'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - name: Build production bundle
+        run: pnpm run ${{ matrix.script }}
+        env:
+          SESSION_SECRET: ci-only-session-secret-for-production-builds
+          DATABASE_URL: ':memory:'
