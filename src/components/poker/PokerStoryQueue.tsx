@@ -339,7 +339,7 @@ export default function PokerStoryQueue(props: {
         onClick={() => setMobileOpen((open) => !open)}
       >
         <span class="flex min-w-0 items-center gap-2">
-          <span class="board-column-display shrink-0">Story queue</span>
+          <span class="poker-section-heading shrink-0">Story queue</span>
           <span class="poker-queue-count" title="Stories estimated">
             {estimatedCount()}/{props.stories.length}
           </span>
@@ -361,7 +361,7 @@ export default function PokerStoryQueue(props: {
         aria-labelledby={headingId}
       >
         <div class="poker-section-cap poker-queue-cap">
-          <h2 id={headingId} class="board-column-display">Story queue</h2>
+          <h2 id={headingId} class="poker-section-heading">Story queue</h2>
           <Show when={props.stories.length > 0}>
             <span class="poker-queue-count" title="Stories estimated">
               {estimatedCount()}/{props.stories.length}<span class="sr-only"> Stories estimated</span>

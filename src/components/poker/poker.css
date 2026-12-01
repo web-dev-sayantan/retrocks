@@ -363,10 +363,9 @@
     }
   }
 
-  @container poker-shell (inline-size < 24rem) {
-    .poker-mobile-queue-toggle .board-column-display {
-      @apply text-xl;
-    }
+  .poker-section-heading {
+    font-family: var(--board-display);
+    @apply text-base font-semibold leading-tight text-text;
   }
 
   .poker-quick-add {
@@ -753,7 +752,7 @@
   .poker-active-title,
   .poker-active-title-input {
     font-family: var(--board-display);
-    font-size: clamp(1.5rem, 1.1rem + 2cqi, 2.5rem);
+    font-size: clamp(1.375rem, 1rem + 1.65cqi, 2.125rem);
     letter-spacing: -0.035em;
     line-height: 1.12;
     @apply min-w-0 py-1 text-text;

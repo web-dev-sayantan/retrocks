@@ -74,10 +74,10 @@ test('Poker keeps the queue and ballot usable on a narrow screen', { timeout: 40
     requestAnimationFrame(() => requestAnimationFrame(resolve));
   }));
   const beforeEdit = await stageTop();
-  await button('Edit Room name').click();
+  await title.dblclick();
   const editor = page.getByRole('textbox', { name: 'Room name', exact: true });
   await editor.waitFor();
   assert.equal(await stageTop(), beforeEdit);
   await editor.press('Escape');
-  assert.equal(await button('Edit Room name').evaluate((element) => element === document.activeElement), true);
+  assert.equal(await title.evaluate((element) => element === document.activeElement), true);
 });

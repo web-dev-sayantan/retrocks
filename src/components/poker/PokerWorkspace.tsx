@@ -1,5 +1,5 @@
 import { Button } from '@ui-sdk/solid/button';
-import { Check, Layers, Pencil, SquareCheck, Users, X } from 'lucide';
+import { Check, Layers, SquareCheck, Users, X } from 'lucide';
 import { For, Show, createMemo, createUniqueId, onSettled } from 'solid-js';
 
 import { createInlineEditSession, type InlineEditOutcome } from '../../lib/inline-edit';
@@ -86,7 +86,6 @@ export default function PokerWorkspace(props: {
 
   const tableHeadingId = createUniqueId();
   let heading!: HTMLHeadingElement;
-  let roomNameButton: HTMLButtonElement | undefined;
   let activeHeading!: HTMLHeadingElement;
 
   const canManage = () => props.room.viewer?.isFacilitator === true;
@@ -96,7 +95,7 @@ export default function PokerWorkspace(props: {
     target: () => props.room.id,
     disabled: () => !canManage(),
     save: saveRoomNameText,
-    fallbackFocus: () => (roomNameButton?.isConnected ? roomNameButton : heading)?.focus(),
+    fallbackFocus: () => heading?.focus(),
     acceptsTarget: (target) => !(target instanceof Element && target.closest('button')),
   });
 
@@ -126,10 +125,17 @@ export default function PokerWorkspace(props: {
           </p>
           <div class="poker-room-title-wrap mt-2 sm:mt-3" data-renaming={roomNameEdit.isEditing() ? '' : undefined}>
             <div {...roomNameEdit.triggerProps} class="poker-room-title-label flex min-w-0 items-center gap-2 sm:gap-3">
+              {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Keep the title semantic and expose inline editing on the title itself. */}
               <h1
                 ref={heading}
-                tabindex={-1}
-                title={canManage() ? `\${props.room.name} — Double-click to rename` : props.room.name}
+                tabindex={canManage() ? 0 : -1}
+                aria-keyshortcuts={canManage() ? 'Enter F2' : undefined}
+                onKeyDown={(event) => {
+                  if (!canManage() || event.isComposing || (event.key !== 'Enter' && event.key !== 'F2')) return;
+                  event.preventDefault();
+                  roomNameEdit.start();
+                }}
+                title={canManage() ? `${props.room.name} — Double-click or press Enter to rename` : props.room.name}
                 class={[
                   'board-display-title board-focus-ring min-w-0 wrap-anywhere rounded-sm',
                   canManage() && 'cursor-text touch-manipulation',
@@ -137,18 +143,6 @@ export default function PokerWorkspace(props: {
               >
                 {props.room.name}
               </h1>
-              <Show when={canManage()}>
-                <Button
-                  ref={roomNameButton}
-                  type="button"
-                  class="poker-icon-btn spring-press board-focus-ring shrink-0"
-                  aria-label="Edit Room name"
-                  title="Edit Room name"
-                  onClick={roomNameEdit.start}
-                >
-                  <LucideIcon icon={Pencil} class="size-4" />
-                </Button>
-              </Show>
             </div>
             <Show when={roomNameEdit.isEditing()}>
               <div ref={roomNameEdit.containerRef} class="absolute inset-0 flex items-center gap-1.5 sm:gap-2">
@@ -257,7 +251,7 @@ export default function PokerWorkspace(props: {
 
         <section class="poker-stage" aria-labelledby="poker-active-story">
           <div class="poker-section-cap poker-stage-cap">
-            <h2 ref={activeHeading} id="poker-active-story" tabindex={-1} class="board-column-display board-focus-ring rounded-sm">
+            <h2 ref={activeHeading} id="poker-active-story" tabindex={-1} class="poker-section-heading board-focus-ring rounded-sm">
               Active Story
             </h2>
             <Show when={openRound()}>
