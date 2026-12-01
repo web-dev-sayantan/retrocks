@@ -1,12 +1,13 @@
 @layer ui-sdk, theme, base, components, utilities;
 
+@reference "../../App.css";
+
 @layer components {
   .poker-entry,
   .poker-entry-studio,
   .poker-workspace,
   .poker-summary {
-    --poker-rail: color-mix(in oklab, var(--retrocks-surface-subtle) 52%, var(--retrocks-canvas));
-    --poker-hairline: color-mix(in oklab, var(--retrocks-border) 62%, transparent);
+    --poker-hairline: var(--retrocks-border);
     --poker-accent-tint: color-mix(in oklab, var(--retrocks-accent) 10%, transparent);
     --poker-accent-border: color-mix(in oklab, var(--retrocks-accent) 48%, var(--retrocks-border));
     --poker-self-accent: #3744a6;
@@ -17,7 +18,6 @@
   }
 
   :is([data-theme='dark'], [data-theme='retro']) :is(.poker-entry, .poker-entry-studio, .poker-workspace, .poker-summary) {
-    --poker-rail: color-mix(in oklab, var(--retrocks-surface) 44%, var(--retrocks-canvas));
     --poker-accent-tint: color-mix(in oklab, var(--retrocks-accent) 12%, transparent);
     --poker-self-tint: color-mix(in oklab, var(--poker-self-accent) 12%, transparent);
     --poker-error-text: var(--retrocks-col-rose);
@@ -51,25 +51,20 @@
     padding: clamp(2.5rem, 8vb, 5rem) 1.25rem 4rem;
   }
 
-  .poker-entry-title {
-    font-size: clamp(1.75rem, 4vi, 2.25rem);
-    font-weight: 650;
-    line-height: 1.12;
-    letter-spacing: -0.035em;
-    text-wrap: balance;
+  .poker-entry > div:first-child {
+    @apply border-t-2 border-accent pt-4;
   }
 
   .poker-summary {
-    max-inline-size: 46rem;
-    margin-inline: auto;
-    padding: clamp(1.75rem, 5vb, 3.25rem) 1.25rem 4rem;
+    @apply pb-12;
+  }
+
+  .poker-summary-content {
+    @apply pt-5 sm:pt-7;
   }
 
   .poker-summary-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    border-block-start: 1px solid var(--poker-hairline);
+    @apply m-0 list-none p-0;
   }
 
   .poker-summary-row {
@@ -83,10 +78,7 @@
 
   .poker-workspace {
     container: poker-shell / inline-size;
-    max-inline-size: 82rem;
-    margin-inline: auto;
-    padding-inline: 0;
-    padding-block-end: 2rem;
+    @apply pb-8 sm:pb-12;
   }
 
   .poker-error-text {
@@ -136,7 +128,7 @@
     gap: 0.375rem;
     min-block-size: var(--poker-target);
     padding-inline: 0.9375rem;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     font: inherit;
     font-size: 0.875rem;
     font-weight: 600;
@@ -189,75 +181,15 @@
   }
 
   .poker-room-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.625rem 1rem;
-    padding: 0.75rem 1rem;
-    border-block-end: 1px solid var(--poker-hairline);
+    @apply border-b border-border;
   }
 
   .poker-room-title-wrap {
-    position: relative;
-    display: flex;
-    min-inline-size: 0;
-    min-block-size: var(--poker-target);
-    align-items: center;
-    gap: 0.25rem;
+    @apply relative min-w-0;
   }
 
-  .poker-room-bar-title {
-    display: inline-flex;
-    align-items: center;
-    min-block-size: 2rem;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    letter-spacing: -0.015em;
-    line-height: 1.25;
-    text-wrap: balance;
-  }
-
-  .poker-room-title-input {
-    field-sizing: content;
-    inline-size: auto;
-    min-inline-size: 2ch;
-    max-inline-size: min(18rem, 55vi);
-    min-block-size: 2rem;
-    margin-inline: calc(-0.375rem - 1px);
-    padding-inline: 0.375rem;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    letter-spacing: -0.015em;
-    line-height: 1.25;
-  }
-
-  .poker-room-title-actions {
-    position: absolute;
-    inset-block-start: calc(100% + 0.125rem);
-    inset-inline-start: calc(-0.375rem - 1px);
-    z-index: 20;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.25rem;
-    border: 1px solid var(--poker-hairline);
-    border-radius: var(--radius-md);
-    background: var(--retrocks-surface);
-    box-shadow: 0 8px 20px -8px color-mix(in oklab, var(--retrocks-text) 24%, transparent);
-  }
-
-  @supports not (field-sizing: content) {
-    .poker-room-title-input {
-      inline-size: min(13rem, 50vi);
-    }
-  }
-
-  @media (pointer: coarse) {
-    .poker-room-title-input {
-      min-block-size: var(--poker-target);
-      font-size: max(1rem, 1em);
-    }
+  .poker-room-title-wrap[data-renaming] .poker-room-title-label {
+    @apply invisible;
   }
 
   .poker-bar-chip {
@@ -267,8 +199,8 @@
     min-block-size: 1.875rem;
     padding-inline: 0.625rem;
     border: 1px solid transparent;
-    border-radius: var(--radius-full);
-    background: color-mix(in oklab, var(--retrocks-surface-subtle) 75%, transparent);
+    border-radius: var(--radius-sm);
+    background: transparent;
     color: var(--retrocks-text-muted);
     font-size: 0.8125rem;
     font-weight: 500;
@@ -279,42 +211,14 @@
   .poker-bar-chip-interactive {
     min-block-size: var(--poker-target);
     border-color: var(--poker-hairline);
-    background: transparent;
+    background: color-mix(in oklab, var(--retrocks-surface) 75%, transparent);
     color: var(--retrocks-text);
     cursor: pointer;
-  }
-
-  @media (pointer: fine) {
-    .poker-bar-chip-interactive {
-      min-block-size: 1.875rem;
-    }
   }
 
   .poker-bar-chip-interactive:hover:not(:disabled, [aria-disabled='true']) {
     background: var(--retrocks-surface-subtle);
     border-color: var(--retrocks-border);
-  }
-
-  .poker-bar-pill {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.375rem;
-    min-block-size: var(--poker-target);
-    padding-inline: 0.875rem;
-    border: 1px solid color-mix(in oklab, var(--retrocks-border) 88%, transparent);
-    border-radius: var(--radius-full);
-    background: var(--retrocks-surface);
-    color: var(--retrocks-text);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    line-height: 1;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .poker-bar-pill:hover:not(:disabled, [aria-disabled='true']) {
-    background: var(--retrocks-surface-subtle);
   }
 
   .poker-icon-btn {
@@ -323,7 +227,7 @@
     min-inline-size: var(--poker-target);
     min-block-size: var(--poker-target);
     border: 1px solid transparent;
-    border-radius: var(--radius-full);
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--retrocks-text-muted);
     cursor: pointer;
@@ -406,81 +310,63 @@
   }
 
   .poker-split {
-    display: grid;
+    @apply grid items-start gap-y-5 pt-4 sm:pt-7;
     grid-template-columns: minmax(0, 1fr);
-    align-items: start;
   }
 
   .poker-queue-pane {
-    background: var(--poker-rail);
-    border-block-end: 1px solid var(--poker-hairline);
+    --poker-section-rule: var(--retrocks-col-amber);
+  }
+
+  .poker-section-cap,
+  .poker-mobile-queue-toggle {
+    @apply flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t-2 py-2.5 text-start text-text;
+    border-block-start-color: var(--poker-section-rule, var(--retrocks-accent));
+  }
+
+  .poker-stage-cap {
+    @apply border-b border-b-border;
+  }
+
+  .poker-queue-cap {
+    @apply hidden;
+  }
+
+  .poker-queue-count {
+    @apply shrink-0 text-xs font-medium text-text-muted tabular-nums;
   }
 
   .poker-mobile-queue-toggle {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    inline-size: 100%;
-    min-block-size: 2.75rem;
-    padding: 0.625rem 1rem;
-    border: 0;
-    background: transparent;
-    color: var(--retrocks-text);
-    font: inherit;
-    font-size: 0.875rem;
-    font-weight: 600;
-    text-align: start;
-    cursor: pointer;
-  }
-
-  .poker-mobile-queue-toggle:hover {
-    background: color-mix(in oklab, var(--retrocks-surface-subtle) 50%, transparent);
+    @apply w-full cursor-pointer flex-nowrap border-b border-b-border bg-transparent hover:bg-surface-subtle/60;
   }
 
   .poker-queue-body[data-mobile-collapsed='true'] {
-    display: none;
+    @apply hidden;
   }
 
   @container poker-shell (inline-size >= 48rem) {
-    .poker-room-bar {
-      padding-inline: 1.5rem;
-    }
-
     .poker-split {
-      grid-template-columns: minmax(17.5rem, 21rem) minmax(0, 1fr);
-      min-block-size: calc(100dvh - 8.5rem);
-      align-items: stretch;
-    }
-
-    .poker-queue-pane {
-      display: flex;
-      flex-direction: column;
-      border-block-end: 0;
-      border-inline-end: 1px solid var(--poker-hairline);
-    }
-
-    .poker-mobile-queue-toggle {
-      display: none;
+      grid-template-columns: minmax(14rem, 24%) minmax(0, 1fr);
+      column-gap: clamp(1.25rem, 3cqi, 3.5rem);
     }
 
     .poker-queue-body[data-mobile-collapsed='true'] {
-      display: flex;
+      @apply block;
+    }
+
+    .poker-queue-cap {
+      @apply flex;
+    }
+
+    .poker-mobile-queue-toggle {
+      @apply hidden;
     }
   }
 
-  .poker-queue-body {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-block-size: 0;
-  }
-
-  .poker-queue-scroll {
-    flex: 1;
-    overflow-y: auto;
-    scrollbar-gutter: stable;
-    overscroll-behavior: contain;
+  @container poker-shell (inline-size < 24rem) {
+    .poker-mobile-queue-toggle .board-column-display {
+      @apply text-xl;
+    }
   }
 
   .poker-quick-add {
@@ -494,8 +380,8 @@
     min-block-size: var(--poker-target);
     padding-inline: 0.625rem;
     border: 1px solid color-mix(in oklab, var(--retrocks-border) 82%, transparent);
-    border-radius: var(--radius-md);
-    background: var(--retrocks-canvas);
+    border-radius: var(--radius-sm);
+    background: var(--retrocks-surface);
     color: var(--retrocks-text);
     font: inherit;
     font-size: 0.875rem;
@@ -533,7 +419,7 @@
     min-block-size: 2rem;
     padding: 0.375rem 0.625rem;
     border: 1px solid color-mix(in oklab, var(--retrocks-border) 85%, transparent);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     background: var(--retrocks-surface);
     color: var(--retrocks-text);
     font: inherit;
@@ -573,26 +459,15 @@
   }
 
   .poker-story-list {
-    list-style: none;
-    margin: 0;
-    padding: 0.25rem 0;
+    @apply m-0 list-none border-t border-border p-0;
   }
 
   .poker-story-row {
-    position: relative;
-    padding: 0.5rem 0.75rem 0.625rem 1rem;
-    transition: background-color 130ms ease-out;
+    @apply relative border-b border-border px-2.5 py-2;
   }
 
-  .poker-story-row:not(:last-child)::after {
-    content: '';
-    position: absolute;
-    inset-inline: 1rem 0.75rem;
-    inset-block-end: 0;
-    block-size: 1px;
-    background: var(--poker-hairline);
-    opacity: 0.55;
-    pointer-events: none;
+  .poker-story-row:last-child {
+    @apply border-b-0;
   }
 
   .poker-story-row:hover {
@@ -607,9 +482,8 @@
     content: '';
     position: absolute;
     inset-inline-start: 0;
-    inset-block: 0.375rem;
-    inline-size: 2.5px;
-    border-radius: 0 var(--radius-full) var(--radius-full) 0;
+    inset-block: 0;
+    inline-size: 2px;
     background: var(--retrocks-accent);
   }
 
@@ -620,7 +494,7 @@
     font-weight: 500;
     line-height: 1.38;
     color: var(--retrocks-text);
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
     text-wrap: pretty;
   }
 
@@ -642,7 +516,7 @@
     margin-inline-start: calc(-0.3125rem - 1px);
     padding: calc(0.25rem - 1px) 0.3125rem;
     border: 1px solid color-mix(in oklab, var(--retrocks-border) 88%, transparent);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     background: var(--retrocks-surface);
     color: var(--retrocks-text);
     font: inherit;
@@ -658,7 +532,7 @@
     min-inline-size: 1.75rem;
     min-block-size: 1.75rem;
     border: 1px solid var(--poker-hairline);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     background: var(--retrocks-surface);
     color: var(--retrocks-text-muted);
     cursor: pointer;
@@ -690,7 +564,7 @@
   .poker-inline-action-stage {
     min-inline-size: var(--poker-target);
     min-block-size: var(--poker-target);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
   }
 
   @media (pointer: coarse) {
@@ -723,18 +597,7 @@
   }
 
   .poker-est-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: 1.5rem;
-    padding: 0.125rem 0.4375rem;
-    border-radius: var(--radius-full);
-    background: var(--retrocks-surface-subtle);
-    color: var(--retrocks-text);
-    font-size: 0.75rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.2;
+    @apply inline-block min-w-6 max-w-full rounded-sm bg-surface-subtle px-1.5 py-0.5 text-center text-xs font-semibold text-text tabular-nums wrap-anywhere;
   }
 
   /* Hover, focus-within, and touch-visible row controls (natural-interactions) */
@@ -844,7 +707,7 @@
   }
 
   .poker-rail-foot {
-    padding: 0.75rem 1rem;
+    padding-block: 0.75rem;
     border-block-start: 1px solid var(--poker-hairline);
     font-size: 0.75rem;
     line-height: 1.45;
@@ -853,66 +716,63 @@
 
   .poker-stage {
     container: poker-stage / inline-size;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-    gap: clamp(1.5rem, 3.5vb, 2.5rem);
-    padding: clamp(1.5rem, 4.5vb, 3rem) clamp(1rem, 4cqi, 2.5rem) clamp(1.5rem, 4vb, 2.5rem);
-    min-inline-size: 0;
+    @apply min-w-0;
   }
 
   .poker-stage-inner {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: clamp(1.25rem, 3vb, 2rem);
-    inline-size: 100%;
-    max-inline-size: 44rem;
-    text-align: center;
+    @apply flex min-w-0 flex-col gap-4 pt-3 sm:gap-5 sm:pt-4;
+  }
+
+  .poker-story-feature {
+    @apply grid min-w-0 justify-items-start gap-2;
+  }
+
+  .poker-stage-empty {
+    @apply grid justify-items-center gap-2 py-5 text-center sm:py-7;
+  }
+
+  .poker-empty-deck {
+    @apply relative mb-2 grid h-12 w-9 place-items-center;
+  }
+
+  .poker-empty-deck::before,
+  .poker-empty-deck::after {
+    content: '';
+    @apply absolute inset-0 rounded-sm border border-control bg-canvas;
+  }
+
+  .poker-empty-deck::before {
+    transform: translateX(-0.4rem) rotate(-15deg);
+  }
+
+  .poker-empty-deck::after {
+    @apply bg-accent/10;
+    transform: translateX(0.25rem) rotate(12deg);
+  }
+
+  .poker-active-title,
+  .poker-active-title-input {
+    font-family: var(--board-display);
+    font-size: clamp(1.5rem, 1.1rem + 2cqi, 2.5rem);
+    letter-spacing: -0.035em;
+    line-height: 1.12;
+    @apply min-w-0 py-1 text-text;
   }
 
   .poker-active-title {
-    min-block-size: var(--poker-target);
-    padding-block: 0.25rem;
-    font-size: clamp(1.5rem, 3.6cqi, 2.25rem);
-    font-weight: 650;
-    line-height: 1.15;
-    letter-spacing: -0.03em;
-    color: var(--retrocks-text);
-    text-wrap: balance;
-    overflow-wrap: break-word;
-    max-inline-size: 30ch;
+    @apply max-w-[34ch] wrap-anywhere text-pretty;
   }
 
   .poker-active-title[data-editable='true'] {
-    cursor: text;
-    touch-action: manipulation;
-    border-radius: var(--radius-sm);
+    @apply cursor-text touch-manipulation rounded-sm;
   }
 
   .poker-active-title-editor {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    inline-size: min(100%, 34rem);
+    @apply w-full;
   }
 
   .poker-active-title-input {
-    min-inline-size: 0;
-    flex: 1;
-    min-block-size: var(--poker-target);
-    padding: calc(0.25rem - 1px) 0.75rem;
-    border: 1px solid color-mix(in oklab, var(--retrocks-border) 88%, transparent);
-    border-radius: var(--radius-md);
-    background: var(--retrocks-surface);
-    color: var(--retrocks-text);
-    font: inherit;
-    font-size: clamp(1.5rem, 3.6cqi, 2.25rem);
-    font-weight: 650;
-    line-height: 1.15;
-    letter-spacing: -0.03em;
-    text-align: center;
+    @apply min-h-11 flex-1 rounded-sm border border-control bg-surface px-2 text-start;
   }
 
   .poker-phase-pill {
@@ -925,12 +785,13 @@
   }
 
   .poker-accepted-pill {
+    @apply max-w-full wrap-anywhere;
     display: inline-flex;
     align-items: center;
     gap: 0.4375rem;
     padding: 0.3125rem 0.75rem;
     border: 1px solid var(--poker-accent-border);
-    border-radius: var(--radius-full);
+    border-radius: var(--radius-sm);
     background: var(--poker-accent-tint);
     color: var(--retrocks-text);
     font-size: 0.8125rem;
@@ -938,34 +799,30 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .poker-table {
+    @apply min-w-0 space-y-1 border-y border-border px-3 py-3 sm:px-5 sm:py-4;
+    background: color-mix(in oklab, var(--retrocks-surface-subtle) 36%, var(--retrocks-canvas));
+  }
+
+  .poker-table-heading {
+    @apply flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1;
+  }
+
   .poker-seats {
-    display: flex;
-    flex-wrap: wrap;
-    flex-wrap: balance;
-    justify-content: center;
-    gap: 1.125rem 1.375rem;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    inline-size: 100%;
+    @apply m-0 flex w-full list-none flex-wrap gap-4 px-0 pt-3 pb-1 sm:gap-x-6;
   }
 
   .poker-seat {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.375rem;
-    min-inline-size: 4.25rem;
-    max-inline-size: 8.5rem;
-  }
-
-  .poker-seat[data-online='false'] {
-    opacity: 0.62;
+    @apply flex min-w-0 flex-col items-center gap-1.5 text-center;
+    inline-size: min(7.25rem, 100%);
   }
 
   .poker-seat-name {
-    color: var(--retrocks-text);
-    font-weight: 500;
+    @apply font-medium text-text;
+  }
+
+  .poker-seat[data-online='false'] .poker-seat-name {
+    @apply text-text-muted;
   }
 
   .poker-seat[data-self='true'] .poker-seat-name {
@@ -974,33 +831,27 @@
   }
 
   .poker-seat-card {
-    display: grid;
-    place-items: center;
-    inline-size: 2.625rem;
-    block-size: 3.625rem;
-    padding: 0.25rem;
-    border-radius: var(--radius-md);
-    corner-shape: squircle;
-    font-size: 1rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
+    @apply relative grid min-w-0 place-items-center rounded-sm p-1 text-center font-semibold wrap-anywhere tabular-nums;
+    inline-size: 2.75rem;
+    min-block-size: 3.625rem;
+    font-family: var(--board-display);
+    font-size: 1.3rem;
     line-height: 1.1;
-    overflow-wrap: anywhere;
-    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease-out, border-color 180ms ease-out;
   }
 
   .poker-workspace[data-deck-type='custom'] .poker-seat-card[data-seat-state='revealed'] {
+    @apply max-w-full px-2 font-sans text-sm;
     inline-size: auto;
     min-inline-size: 2.75rem;
-    max-inline-size: 7.5rem;
-    padding-inline: 0.5rem;
-    font-size: 0.8125rem;
   }
 
   .poker-seat-card[data-seat-state='waiting'] {
-    border: 1.5px dashed color-mix(in oklab, var(--retrocks-border) 90%, transparent);
-    background: transparent;
-    color: var(--retrocks-text-muted);
+    @apply border border-dashed border-control bg-transparent text-text-muted;
+  }
+
+  .poker-seat-card[data-seat-state='waiting']::before {
+    content: '';
+    @apply size-2 rotate-45 border border-current;
   }
 
   .poker-seat-card[data-seat-state='waiting'][data-self='true'] {
@@ -1013,7 +864,7 @@
     border: 1px solid var(--poker-accent-border);
     background: var(--poker-accent-tint);
     color: var(--retrocks-accent);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 4px 12px -4px rgb(0 0 0 / 0.18);
+    background-image: repeating-linear-gradient(135deg, transparent 0 5px, var(--poker-accent-tint) 5px 6px);
   }
 
   .poker-seat-card[data-seat-state='voted'][data-self='true'] {
@@ -1026,7 +877,6 @@
     border: 1px solid color-mix(in oklab, var(--retrocks-border) 95%, transparent);
     background: var(--retrocks-surface);
     color: var(--retrocks-text);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 6px 16px -6px rgb(0 0 0 / 0.22);
   }
 
   .poker-seat-card[data-consensus='true'] {
@@ -1062,37 +912,31 @@
   }
 
   .poker-spread {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 0.375rem 0.625rem;
-    padding: 0.3125rem 0.75rem;
-    border: 1px solid var(--poker-hairline);
-    border-radius: var(--radius-full);
-    background: var(--retrocks-surface);
-    font-size: 0.8125rem;
-    color: var(--retrocks-text-muted);
-    font-variant-numeric: tabular-nums;
+    @apply flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-muted tabular-nums;
+  }
+
+  .poker-spread-choice {
+    @apply rounded-sm border border-border bg-canvas px-1.5 py-0.5 wrap-anywhere;
   }
 
   .poker-hand-section {
-    inline-size: 100%;
-    padding-block-start: 1.5rem;
-    border-block-start: 1px solid var(--poker-hairline);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.875rem;
+    @apply mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4;
+  }
+
+  .poker-hand-section[data-phase='open'] {
+    @apply border-t-0 pt-0;
+  }
+
+  .poker-hand-heading {
+    @apply grow;
+  }
+
+  .poker-hand-status {
+    @apply w-full wrap-anywhere;
   }
 
   .poker-deck {
-    display: flex;
-    flex-wrap: wrap;
-    flex-wrap: balance;
-    justify-content: center;
-    gap: 0.5rem;
-    inline-size: 100%;
+    @apply flex w-full flex-wrap gap-2;
   }
 
   .poker-workspace[data-deck-type='custom'] .poker-deck {
@@ -1102,53 +946,52 @@
   }
 
   .poker-vote-tile {
-    display: inline-grid;
-    place-items: center;
-    min-inline-size: 3rem;
-    min-block-size: 4.125rem;
-    padding: 0.5rem 0.625rem;
-    border: 1px solid color-mix(in oklab, var(--retrocks-border) 95%, transparent);
-    border-radius: var(--radius-md);
-    corner-shape: squircle;
-    background: var(--retrocks-surface);
-    color: var(--retrocks-text);
-    font-size: 1.0625rem;
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
+    @apply relative inline-grid place-items-center rounded-sm border border-control bg-surface px-2 py-1.5 text-text wrap-anywhere tabular-nums;
+    min-inline-size: 2.75rem;
+    min-block-size: var(--poker-target);
+    font-family: var(--board-display);
+    font-size: 1.25rem;
     line-height: 1.1;
-    overflow-wrap: anywhere;
     cursor: pointer;
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 2px 6px -2px rgb(0 0 0 / 0.14);
-    transition:
-      transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
-      background-color 140ms ease-out,
-      border-color 140ms ease-out,
-      color 140ms ease-out,
-      box-shadow 180ms ease-out;
+  }
+
+  .poker-ballot-deck .poker-vote-tile {
+    @apply px-2 pb-2 pt-3;
+    inline-size: clamp(2.75rem, 8.5cqi, 3.6rem);
+    aspect-ratio: 5 / 7;
+  }
+
+  .poker-ballot-deck .poker-vote-tile::before,
+  .poker-ballot-deck .poker-vote-tile::after {
+    content: '';
+    @apply pointer-events-none absolute size-1 rotate-45 bg-current opacity-55;
+  }
+
+  .poker-ballot-deck .poker-vote-tile::before {
+    inset-block-start: 0.5rem;
+    inset-inline-start: 0.4375rem;
+  }
+
+  .poker-ballot-deck .poker-vote-tile::after {
+    inset-block-end: 0.5rem;
+    inset-inline-end: 0.4375rem;
   }
 
   .poker-vote-tile-compact {
-    min-inline-size: 2.625rem;
-    min-block-size: var(--poker-target);
-    padding: 0.375rem 0.625rem;
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
+    @apply px-2.5 text-base;
   }
 
   .poker-workspace[data-deck-type='custom'] .poker-vote-tile {
-    min-block-size: 3rem;
-    font-size: 0.875rem;
-    line-height: 1.25;
-    text-align: center;
+    @apply w-full min-w-0 px-2.5 text-center font-sans text-sm leading-snug;
+    aspect-ratio: auto;
+  }
+
+  .poker-workspace[data-deck-type='custom'] .poker-ballot-deck .poker-vote-tile {
+    @apply min-h-13 px-4 py-2;
   }
 
   .poker-vote-tile:hover:not([data-checked], [data-disabled], [data-readonly]) {
-    transform: translateY(-4px);
-    border-color: var(--retrocks-accent);
-  }
-
-  .poker-vote-tile-compact:hover:not([data-checked], [data-disabled], [data-readonly]) {
-    transform: translateY(-2px);
+    @apply border-accent bg-accent/10;
   }
 
   .poker-vote-tile[data-voted-hint='true']:not([data-checked]) {
@@ -1156,29 +999,7 @@
   }
 
   .poker-vote-tile[data-checked] {
-    transform: translateY(-7px);
-    border-color: var(--retrocks-accent);
-    background: var(--retrocks-accent);
-    color: var(--retrocks-accent-contrast);
-    box-shadow: 0 10px 22px -8px rgb(0 0 0 / 0.32);
-  }
-
-  .poker-vote-tile-compact[data-checked] {
-    transform: translateY(-2px);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .poker-vote-tile:hover:not([data-checked], [data-disabled], [data-readonly]),
-    .poker-vote-tile[data-checked],
-    .poker-vote-tile-compact[data-checked] {
-      transform: none;
-    }
-
-    ::view-transition-group(*),
-    ::view-transition-old(*),
-    ::view-transition-new(*) {
-      animation: none;
-    }
+    @apply border-accent bg-accent text-accent-contrast;
   }
 
   /* Forced Colors Mode (WCAG high contrast resilience) */

@@ -58,7 +58,7 @@ export default function PokerStoryTitleEditor(props: {
     <Show
       when={titleEdit.isEditing()}
       fallback={
-        <div class={['flex min-w-0 items-center gap-1', props.variant === 'queue' && 'flex-1']}>
+        <div class={['flex min-w-0 items-center gap-1', props.variant === 'queue' ? 'flex-1' : 'gap-2']}>
           <p
             class={props.variant === 'stage' ? 'poker-active-title' : 'poker-story-title min-w-0 flex-1'}
             data-editable={canEdit() ? 'true' : undefined}
@@ -68,7 +68,7 @@ export default function PokerStoryTitleEditor(props: {
             {props.story.title}
           </p>
           <Show when={canEdit()}>
-            <button
+            <Button
               ref={editButton}
               type="button"
               class={[
@@ -80,7 +80,7 @@ export default function PokerStoryTitleEditor(props: {
               onClick={titleEdit.start}
             >
               <LucideIcon icon={Pencil} class="size-3.5" />
-            </button>
+            </Button>
           </Show>
         </div>
       }
@@ -89,7 +89,7 @@ export default function PokerStoryTitleEditor(props: {
         ref={titleEdit.containerRef}
         class={props.variant === 'stage' ? 'poker-active-title-editor' : 'poker-story-inline-editor min-w-0 flex-1'}
       >
-        <div class={props.variant === 'stage' ? 'flex w-full items-center justify-center gap-1.5' : 'flex min-w-0 items-center gap-1'}>
+        <div class={props.variant === 'stage' ? 'flex w-full items-center gap-1.5' : 'flex min-w-0 items-center gap-1'}>
           <input
             ref={titleEdit.inputRef}
             type="text"

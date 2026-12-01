@@ -380,7 +380,9 @@ test('a Facilitator can cast, clear, and reveal votes through named agent contro
   ] });
   expect(reveal.ok, reveal.error?.message).toBe(true);
   const ballots = await within(active).findByRole('list', { name: 'Revealed votes' });
-  expect(within(ballots).getByRole('listitem')).toHaveTextContent('Alex (you)8');
+  const ballot = within(ballots).getByRole('listitem');
+  expect(within(ballot).getByText('Alex (you)')).toBeVisible();
+  expect(within(ballot).getByText('8', { exact: true })).toBeVisible();
 });
 
 test('Close Room always confirms when no unresolved Voting Round is active and requires agent approval', async () => {

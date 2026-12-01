@@ -1,5 +1,5 @@
 import { Button } from '@ui-sdk/solid/button';
-import { CheckCircle2, Circle, CircleSlash, RotateCcw } from 'lucide';
+import { CheckCircle2, Circle, CircleSlash, Layers, RotateCcw } from 'lucide';
 import { For, Show, createMemo, onSettled } from 'solid-js';
 
 import type { PokerClosedRoomView } from '../../lib/poker-types';
@@ -25,44 +25,48 @@ export default function PokerRoomSummary(props: {
   });
 
   return (
-    <main class="poker-summary">
-      <header class="flex flex-wrap items-start justify-between gap-4 border-b border-border/60 pb-5">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2.5">
-            <h1 ref={heading} tabindex={-1} class="poker-entry-title board-focus-ring rounded-sm">
+    <main class="poker-summary poker-room-frame">
+      <header class="poker-room-bar board-masthead">
+        <div class="board-container pt-4 pb-4 sm:pt-5 sm:pb-5">
+          <p class="flex items-center gap-2 text-sm font-medium text-text-muted">
+            <LucideIcon icon={Layers} class="size-4 text-accent" />
+            Pointing Poker
+          </p>
+          <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 sm:mt-3">
+            <h1 ref={heading} tabindex={-1} class="board-display-title board-focus-ring min-w-0 wrap-anywhere rounded-sm">
               {props.room.name}
             </h1>
-            <span class="rounded-full bg-surface-subtle px-2.5 py-0.5 text-xs font-medium text-text-muted">
+            <span class="rounded-sm border border-border px-2 py-1 text-xs font-medium text-text-muted">
               Closed
             </span>
           </div>
-          <p class="mt-2 text-sm leading-relaxed text-text-muted">
+          <p class="mt-3 text-sm leading-relaxed text-text-muted">
             This Pointing Poker Room is closed. It expires 90 days after closing.
           </p>
+          <Show when={props.room.canDelete}>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                class="poker-secondary spring-press board-focus-ring"
+                disabled={props.reopening}
+                focusableWhenDisabled
+                onClick={() => void props.onReopen()}
+              >
+                <LucideIcon icon={RotateCcw} class="size-3.5 shrink-0" strokeWidth={2} />
+                {props.reopening ? 'Reopening Room…' : 'Reopen Room'}
+              </Button>
+              <PokerRoomDeletion roomId={props.room.id} onUnavailable={props.onUnavailable} />
+            </div>
+          </Show>
         </div>
-        <Show when={props.room.canDelete}>
-          <div class="flex shrink-0 flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              class="poker-secondary spring-press board-focus-ring"
-              disabled={props.reopening}
-              focusableWhenDisabled
-              onClick={() => void props.onReopen()}
-            >
-              <LucideIcon icon={RotateCcw} class="size-3.5 shrink-0" strokeWidth={2} />
-              {props.reopening ? 'Reopening Room…' : 'Reopen Room'}
-            </Button>
-            <PokerRoomDeletion roomId={props.room.id} onUnavailable={props.onUnavailable} />
-          </div>
-        </Show>
       </header>
-      <p role="alert" class={props.reopenError ? 'poker-error-text mt-3 text-sm font-medium' : 'sr-only'}>
+      <p role="alert" class={props.reopenError ? 'poker-error-text board-container mt-3 text-sm font-medium' : 'sr-only'}>
         {props.reopenError ?? ''}
       </p>
 
-      <section class="mt-6" aria-labelledby="poker-summary-stories">
-        <div class="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 id="poker-summary-stories" class="text-[13px] font-semibold text-text-muted">Stories</h2>
+      <section class="board-container poker-summary-content" aria-labelledby="poker-summary-stories">
+        <div class="poker-section-cap poker-stage-cap">
+          <h2 id="poker-summary-stories" class="board-column-display">Stories</h2>
           <Show when={props.room.stories.length > 0}>
             <p class="flex flex-wrap items-center gap-3 text-xs text-text-muted tabular-nums">
               <span><strong class="font-semibold text-text">{props.room.stories.length}</strong> total</span>
@@ -78,7 +82,7 @@ export default function PokerRoomSummary(props: {
           when={props.room.stories.length > 0}
           fallback={<p class="mt-4 text-sm text-text-muted">No Stories were added.</p>}
         >
-          <ol aria-labelledby="poker-summary-stories" class="poker-summary-list mt-3">
+          <ol aria-labelledby="poker-summary-stories" class="poker-summary-list">
             <For each={props.room.stories}>
               {(story) => (
                 <li class="poker-summary-row">
@@ -100,14 +104,14 @@ export default function PokerRoomSummary(props: {
                     </span>
                     <p
                       class={[
-                        'min-w-0 text-sm font-medium [overflow-wrap:break-word] [text-wrap:pretty]',
+                        'min-w-0 text-sm font-medium wrap-anywhere text-pretty',
                         story.status === 'skipped' ? 'text-text-muted line-through' : 'text-text',
                       ]}
                     >
                       {story.title}
                     </p>
                   </div>
-                  <p class="shrink-0 text-xs text-text-muted tabular-nums [overflow-wrap:anywhere]">
+                  <p class="min-w-0 max-w-[40%] text-xs text-text-muted tabular-nums wrap-anywhere">
                     {story.acceptedEstimate !== undefined
                       ? (
                         <>
