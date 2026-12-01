@@ -8,7 +8,6 @@ import {
   CircleDot,
   Layers,
   Lock,
-  Pause,
   Play,
   Plus,
   Share2,
@@ -16,14 +15,15 @@ import {
   Trash2,
   Users,
 } from 'lucide';
-import { For, Show, createSignal, flush, onSettled } from 'solid-js';
+import { For, Show, createSignal, onSettled } from 'solid-js';
 
 import { POKER_DEFAULT_ROOM_NAME } from '../../lib/poker-types';
 import LucideIcon from '../LucideIcon';
+import ExamplePreview from './ExamplePreview';
+import { createPreviewWalkthrough } from './createPreviewWalkthrough';
 import {
   PreviewGhostCursor,
   measureTargetCenter,
-  prefersReducedMotion,
   type CursorPoint,
 } from './PreviewGhostCursor';
 import './poker-snapshot.css';
@@ -44,13 +44,13 @@ interface PokerCursorFrame {
 }
 
 const POKER_FRAMES: readonly PokerCursorFrame[] = [
-  { stage: 0, target: 'tileS', clicking: false, visible: true, label: 'Selecting S from hand…' },
+  { stage: 0, target: 'tileS', clicking: false, visible: true, label: 'Votes are private until revealed' },
   { stage: 0, target: 'tileS', clicking: true, visible: true, label: 'Picked S privately' },
   { stage: 0, target: 'confirm', clicking: false, visible: true, label: 'Revealing team ballots…' },
   { stage: 1, target: 'confirm', clicking: true, visible: true, label: 'Revealed consensus: S ×2 / M ×1' },
   { stage: 1, target: 'confirm', clicking: false, visible: true, label: 'Locking accepted estimate…' },
   { stage: 2, target: 'confirm', clicking: true, visible: true, label: 'Locked S and queued next Story' },
-  { stage: 2, target: 'confirm', clicking: false, visible: false, label: 'Ready for next round' },
+  { stage: 2, target: 'confirm', clicking: false, visible: false, label: 'Walkthrough complete' },
 ];
 
 export interface PokerSnapshotProps {
@@ -58,7 +58,7 @@ export interface PokerSnapshotProps {
   displayName?: string;
   footer?: JSX.Element;
   decorative?: boolean;
-  animated?: boolean;
+  example?: boolean;
 }
 
 export default function PokerSnapshot(props: PokerSnapshotProps) {
@@ -66,17 +66,22 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
   let tileSEl: HTMLSpanElement | undefined;
   let confirmBtnEl: HTMLSpanElement | undefined;
 
-  const [frameIndex, setFrameIndex] = createSignal(3);
-  const [paused, setPaused] = createSignal(false);
-  const [hovered, setHovered] = createSignal(false);
   const [cursorPoint, setCursorPoint] = createSignal<CursorPoint | null>(null);
 
-  const isAnimated = () => props.animated === true;
-  const frame = () => POKER_FRAMES[frameIndex()];
-  const stage = (): PokerStage => (isAnimated() ? frame().stage : 1);
+  const walkthrough = createPreviewWalkthrough({
+    stillIndex: 3,
+    lastIndex: POKER_FRAMES.length - 1,
+    stepIndices: [0, 1, 3, 5],
+    onFrame: syncCursorPoint,
+  });
+  const frame = () => POKER_FRAMES[walkthrough.index()];
+  const stage = (): PokerStage => (props.example ? frame().stage : 1);
   const isPicking = () => stage() === 0;
   const isRevealed = () => stage() >= 1;
   const isConfirmed = () => stage() === 2;
+  const confirmClass = () => props.example
+    ? 'text-[11px] font-medium text-text-muted'
+    : 'poker-snap-confirm';
 
   const roomTitle = () => props.roomName?.trim() || POKER_DEFAULT_ROOM_NAME;
   const selfName = () => props.displayName?.trim() || 'Sam';
@@ -91,41 +96,16 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
   const resolveTarget = (target: PokerTarget): HTMLElement | undefined =>
     target === 'tileS' ? tileSEl : confirmBtnEl;
 
-  const syncCursorPoint = (index: number) => {
+  function syncCursorPoint(index: number) {
     const nextPoint = measureTargetCenter(shellEl, resolveTarget(POKER_FRAMES[index].target));
     if (nextPoint) setCursorPoint(nextPoint);
-  };
+  }
 
   onSettled(() => {
-    if (!isAnimated()) return;
-
-    if (prefersReducedMotion()) {
-      setFrameIndex(3);
-      setPaused(true);
-      return;
-    }
-
-    setFrameIndex(0);
-    syncCursorPoint(0);
-
-    const observer =
-      typeof ResizeObserver === 'function'
-        ? new ResizeObserver(() => syncCursorPoint(frameIndex()))
-        : null;
-    if (observer && shellEl) observer.observe(shellEl);
-
-    const id = window.setInterval(() => {
-      if (paused() || hovered()) return;
-      const nextIndex = (frameIndex() + 1) % POKER_FRAMES.length;
-      setFrameIndex(nextIndex);
-      flush();
-      syncCursorPoint(nextIndex);
-    }, 1500);
-
-    return () => {
-      window.clearInterval(id);
-      observer?.disconnect();
-    };
+    if (!props.example || !shellEl || typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(() => syncCursorPoint(walkthrough.index()));
+    observer.observe(shellEl);
+    return () => observer.disconnect();
   });
 
   const frameContent = (
@@ -146,10 +126,12 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
 
           <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
             <div class="flex min-w-0 flex-wrap items-center gap-2">
-              <span class="poker-snap-control">
+              <span class={props.example ? 'inline-flex items-center gap-1 text-[11px] text-text-muted' : 'poker-snap-control'}>
                 <LucideIcon icon={Layers} class="size-3 shrink-0 text-text-muted" strokeWidth={1.9} />
                 <span>T-shirt</span>
-                <LucideIcon icon={ChevronDown} class="size-2.5 shrink-0 text-text-muted" strokeWidth={2} />
+                <Show when={!props.example}>
+                  <LucideIcon icon={ChevronDown} class="size-2.5 shrink-0 text-text-muted" strokeWidth={2} />
+                </Show>
               </span>
               <span class="inline-flex items-center gap-1 text-[11px] font-medium text-text tabular-nums">
                 <LucideIcon icon={Users} class="size-3 shrink-0 text-accent" strokeWidth={2} />
@@ -157,15 +139,17 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
               </span>
             </div>
 
-            <div class="flex shrink-0 items-center gap-1.5 text-text-muted">
-              <span class="poker-snap-control bg-surface">
-                <LucideIcon icon={Share2} class="size-3 shrink-0" strokeWidth={1.9} />
-                <span>Share</span>
-              </span>
-              <span class="h-3.5 w-px bg-border/70" />
-              <LucideIcon icon={SquareCheck} class="size-3.5 shrink-0" strokeWidth={1.85} />
-              <LucideIcon icon={Trash2} class="size-3.5 shrink-0" strokeWidth={1.85} />
-            </div>
+            <Show when={!props.example}>
+              <div class="flex shrink-0 items-center gap-1.5 text-text-muted">
+                <span class="poker-snap-control bg-surface">
+                  <LucideIcon icon={Share2} class="size-3 shrink-0" strokeWidth={1.9} />
+                  <span>Share</span>
+                </span>
+                <span class="h-3.5 w-px bg-border/70" />
+                <LucideIcon icon={SquareCheck} class="size-3.5 shrink-0" strokeWidth={1.85} />
+                <LucideIcon icon={Trash2} class="size-3.5 shrink-0" strokeWidth={1.85} />
+              </div>
+            </Show>
           </div>
         </div>
 
@@ -186,23 +170,27 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
               <span class="poker-snap-desktop-only shrink-0 text-[10px] font-medium text-text-muted tabular-nums">
                 {isConfirmed() ? '2 / 3' : '1 / 3'}
               </span>
-              <LucideIcon icon={ChevronDown} class="poker-snap-mobile-only size-3 shrink-0 text-text-muted" strokeWidth={2} />
+              <Show when={!props.example}>
+                <LucideIcon icon={ChevronDown} class="poker-snap-mobile-only size-3 shrink-0 text-text-muted" strokeWidth={2} />
+              </Show>
             </div>
 
             <div class="poker-snap-queue-body">
-              <div class="grid gap-1.5 py-2">
-                <div class="poker-snap-input">Add a Story…</div>
-                <div class="flex gap-1.5">
-                  <span class="poker-snap-quick-btn poker-snap-quick-btn-primary">
-                    <LucideIcon icon={Plus} class="size-2.5 shrink-0" strokeWidth={2.2} />
-                    <span>Queue</span>
-                  </span>
-                  <span class="poker-snap-quick-btn">
-                    <LucideIcon icon={Play} class="size-2.5 shrink-0" strokeWidth={2.1} />
-                    <span>Publish</span>
-                  </span>
+              <Show when={!props.example}>
+                <div class="grid gap-1.5 py-2">
+                  <div class="poker-snap-input">Add a Story…</div>
+                  <div class="flex gap-1.5">
+                    <span class="poker-snap-quick-btn poker-snap-quick-btn-primary">
+                      <LucideIcon icon={Plus} class="size-2.5 shrink-0" strokeWidth={2.2} />
+                      <span>Queue</span>
+                    </span>
+                    <span class="poker-snap-quick-btn">
+                      <LucideIcon icon={Play} class="size-2.5 shrink-0" strokeWidth={2.1} />
+                      <span>Publish</span>
+                    </span>
+                  </div>
                 </div>
-              </div>
+              </Show>
 
               <div class="border-t border-border">
                 <div class="poker-snap-row">
@@ -278,12 +266,14 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
                     <span class="poker-snap-row-pill">
                       {isConfirmed() ? 'Estimated' : 'Selected'}
                     </span>
-                    <LucideIcon icon={Lock} class="size-2.5 shrink-0" strokeWidth={2} />
-                    <LucideIcon icon={Trash2} class="size-2.5 shrink-0" strokeWidth={2} />
-                    <span class="ms-auto inline-flex items-center gap-1">
-                      <LucideIcon icon={ChevronUp} class="size-3 shrink-0" strokeWidth={2} />
-                      <LucideIcon icon={ChevronDown} class="size-3 shrink-0 opacity-45" strokeWidth={2} />
-                    </span>
+                    <Show when={!props.example}>
+                      <LucideIcon icon={Lock} class="size-2.5 shrink-0" strokeWidth={2} />
+                      <LucideIcon icon={Trash2} class="size-2.5 shrink-0" strokeWidth={2} />
+                      <span class="ms-auto inline-flex items-center gap-1">
+                        <LucideIcon icon={ChevronUp} class="size-3 shrink-0" strokeWidth={2} />
+                        <LucideIcon icon={ChevronDown} class="size-3 shrink-0 opacity-45" strokeWidth={2} />
+                      </span>
+                    </Show>
                   </div>
                 </div>
               </div>
@@ -348,11 +338,7 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
                         <span
                           class={[
                             'poker-snap-seat-card home-preview-card-transition',
-                            isPicking()
-                              ? ''
-                              : isAnimated()
-                                ? 'home-preview-seat-revealed'
-                                : '',
+                            { 'home-preview-seat-revealed': props.example && isRevealed() && walkthrough.state() !== 'idle' },
                           ]}
                           data-seat-state={isPicking() ? 'voted' : 'revealed'}
                           data-self={ballot.self ? 'true' : undefined}
@@ -372,7 +358,7 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
                           <span class="size-1.5 shrink-0 rounded-full bg-accent" />
                           <span class="truncate">
                             {ballot.name}
-                            {ballot.self ? ' (you)' : ''}
+                            {ballot.self && !props.example ? ' (you)' : ''}
                           </span>
                         </span>
                       </div>
@@ -393,7 +379,7 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
                   <Show when={isPicking()}>
                     <span
                       ref={confirmBtnEl}
-                      class="poker-snap-confirm home-preview-card-transition"
+                      class={confirmClass()}
                     >
                       Reveal votes
                     </span>
@@ -409,7 +395,7 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
                         }}
                         class={[
                           'poker-snap-tile home-preview-tile-transition',
-                          isAnimated() && value === 'S' && (isPicking() || isConfirmed())
+                          props.example && value === 'S' && (isPicking() || isConfirmed())
                             ? 'poker-snap-tile-picked'
                             : '',
                         ]}
@@ -426,15 +412,14 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
                   <div class="flex flex-wrap items-center gap-2 pt-0.5">
                     <span
                       ref={confirmBtnEl}
-                      class={[
-                        'poker-snap-confirm home-preview-card-transition',
-                        isConfirmed() ? 'home-preview-confirm-active' : '',
-                      ]}
+                      class={confirmClass()}
                     >
                       {isConfirmed() ? 'Confirmed: S' : 'Confirm estimate'}
                     </span>
-                    <span class="text-[10px] font-medium text-text-muted">Start fresh round</span>
-                    <span class="text-[10px] font-medium text-text-muted">Skip Story</span>
+                    <Show when={!props.example}>
+                      <span class="text-[10px] font-medium text-text-muted">Start fresh round</span>
+                      <span class="text-[10px] font-medium text-text-muted">Skip Story</span>
+                    </Show>
                   </div>
                 </Show>
               </div>
@@ -445,10 +430,10 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
         {props.footer}
       </div>
 
-      <Show when={isAnimated()}>
+      <Show when={props.example}>
         <PreviewGhostCursor
           point={cursorPoint()}
-          visible={frame().visible && !paused()}
+          visible={frame().visible && walkthrough.state() === 'playing'}
           clicking={frame().clicking}
         />
       </Show>
@@ -456,29 +441,10 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
   );
 
   return (
-    <Show when={isAnimated()} fallback={frameContent}>
-      <div
-        class="grid gap-2"
-        onPointerEnter={() => setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
-      >
+    <Show when={props.example} fallback={frameContent}>
+      <ExamplePreview title="Example poker room" walkthrough={walkthrough} caption={frame().label}>
         {frameContent}
-        <div class="flex items-center justify-between gap-2 px-1 text-[12px] text-text-muted">
-          <span>{frame().label}</span>
-          <button
-            type="button"
-            onClick={() => {
-              const nextPaused = !paused();
-              setPaused(nextPaused);
-              if (!nextPaused) syncCursorPoint(frameIndex());
-            }}
-            class="board-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-text-muted transition-colors hover:bg-surface-subtle hover:text-text"
-          >
-            <LucideIcon icon={paused() ? Play : Pause} class="size-3 shrink-0" strokeWidth={2} />
-            <span>{paused() ? 'Play preview' : 'Pause preview'}</span>
-          </button>
-        </div>
-      </div>
+      </ExamplePreview>
     </Show>
   );
 }

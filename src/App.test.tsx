@@ -93,8 +93,17 @@ const room: PokerLiveRoomView = {
   round: null,
 };
 
+function expectRoomMasthead() {
+  const header = screen.getByRole('banner');
+  expect(header).toHaveClass('board-masthead');
+  expect(within(header).getByRole('link', { name: 'Retrocks home' })).toHaveAttribute('href', '/');
+  expect(within(header).getByRole('button', { name: 'Switch to dark theme' })).toBeInTheDocument();
+  expect(screen.queryByRole('navigation', { name: 'Retrocks tools' })).not.toBeInTheDocument();
+  return header;
+}
+
 it.each(['p', 'P'])(
-  'marks Pointing Poker as current while a Participant opens a Room link under /%s',
+  'shows the workspace masthead while a Participant opens a Room link under /%s',
   async (segment) => {
     stubRouteResponse(room);
     window.history.replaceState(null, '', `/${segment}/${room.id}`);
@@ -103,11 +112,7 @@ it.each(['p', 'P'])(
     expect(await screen.findByRole('heading', { name: 'Join Poker Room', level: 1 }))
       .toBeInTheDocument();
     expect(readRecentPokerRooms()).toEqual([]);
-    const header = within(screen.getByRole('banner'));
-    const tools = within(header.getByRole('navigation', { name: 'Retrocks tools' }));
-    expect(tools.getByRole('link', { name: 'Pointing Poker' })).toHaveAttribute('aria-current', 'page');
-    expect(tools.getByRole('link', { name: 'Retrospectives' })).not.toHaveAttribute('aria-current', 'page');
-    expect(header.getByRole('link', { name: 'Retrocks' })).not.toHaveAttribute('aria-current', 'page');
+    expectRoomMasthead();
   },
 );
 
@@ -128,11 +133,11 @@ it('reopens a created Room from Home and Pointing Poker setup', async () => {
     target: { value: 'Sam' },
   });
   fireEvent.submit(setup);
-  await screen.findByRole('heading', { name: 'Poker Room', level: 1 });
+  const heading = await screen.findByRole('heading', { name: 'Poker Room', level: 1 });
   await waitFor(() => expect(window.location.pathname).toBe(`/p/${room.id}`));
-  expect(poker).toHaveAttribute('aria-current', 'page');
+  expect(expectRoomMasthead()).toContainElement(heading);
 
-  const home = screen.getByRole('link', { name: 'Retrocks' });
+  const goHome = () => fireEvent.click(screen.getByRole('link', { name: 'Retrocks home' }));
   const label = 'Poker Room';
   const openSavedRoom = async () => {
     const list = await screen.findByRole('region', { name: 'Recent Rooms' });
@@ -142,13 +147,16 @@ it('reopens a created Room from Home and Pointing Poker setup', async () => {
     await waitFor(() => expect(window.location.pathname).toBe(`/p/${room.id}`));
   };
 
-  fireEvent.click(home);
+  goHome();
   fireEvent.click(await screen.findByRole('tab', { name: 'Poker' }));
   flush();
   await openSavedRoom();
-  fireEvent.click(poker);
+  goHome();
+  const homeTools = await screen.findByRole('navigation', { name: 'Retrocks tools' });
+  fireEvent.click(within(homeTools).getByRole('link', { name: 'Pointing Poker' }));
+  await screen.findByRole('heading', { name: 'Create a Room', level: 1 });
   await openSavedRoom();
-  fireEvent.click(home);
+  goHome();
   fireEvent.click(await screen.findByRole('tab', { name: 'Poker' }));
   flush();
 
@@ -219,7 +227,7 @@ it('persists optimistic, rolled-back, and live Room names and releases the strea
   push({ ...joined, version: 2, name: 'Team Sizing' });
   expect(savedName()).toBe('Team Sizing');
 
-  fireEvent.click(screen.getByRole('link', { name: 'Retrocks' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Retrocks home' }));
   await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
   push({ ...joined, version: 3, name: 'Late Update' });
   expect(savedName()).toBe('Team Sizing');
@@ -236,6 +244,7 @@ it.each([
   render(() => <App />);
 
   await screen.findByRole('heading', { name: heading, level: 1 });
+  expectRoomMasthead();
   await waitFor(() => expect(readRecentPokerRooms().some((entry) => entry.id === id)).toBe(saved));
 });
 

@@ -3,6 +3,7 @@ import { useParams, useSubmissions, type RouteDefinition } from '@solidjs/router
 import { Match, Show, Switch, createMemo, createSignal, untrack } from 'solid-js';
 
 import PageMessage from '../../components/PageMessage';
+import WorkspaceMastheadRow from '../../components/WorkspaceMastheadRow';
 import PokerRoomSummary from '../../components/poker/PokerRoomSummary';
 import PokerWorkspace from '../../components/poker/PokerWorkspace';
 import RoomNameForm from '../../components/poker/RoomNameForm';
@@ -18,15 +19,26 @@ export const route = {
   },
 } satisfies RouteDefinition;
 
+function PokerRoomEntryHeader() {
+  return (
+    <header class="board-masthead poker-room-frame pb-2 sm:pb-3">
+      <WorkspaceMastheadRow />
+    </header>
+  );
+}
+
 function RoomUnavailable(props: { focusHeading?: boolean }) {
   return (
-    <PageMessage
-      title="Room unavailable"
-      message="This link does not lead to an available Pointing Poker Room."
-      focusHeading={props.focusHeading}
-    >
-      <a class="page-message-action" href={pokerSetupPath}>Create a Room</a>
-    </PageMessage>
+    <>
+      <PokerRoomEntryHeader />
+      <PageMessage
+        title="Room unavailable"
+        message="This link does not lead to an available Pointing Poker Room."
+        focusHeading={props.focusHeading}
+      >
+        <a class="page-message-action" href={pokerSetupPath}>Create a Room</a>
+      </PageMessage>
+    </>
   );
 }
 
@@ -71,22 +83,25 @@ function PokerRoomSessionPage(props: { roomId: string; initialRoom: PokerRoomVie
             <Show
               when={room().viewer}
               fallback={
-                <RoomNameForm
-                  heading={`Join ${room().name}`}
-                  description={
-                    session.hasPendingFacilitatorClaim()
-                      ? 'Join the Room to finish claiming Facilitator access.'
-                      : undefined
-                  }
-                  submitLabel="Join Room"
-                  action={submit}
-                  pending={session.claimPending()}
-                  focusHeading={session.hasTransitionedPhase()}
-                  error={
-                    latestJoin()?.result?.message
-                    ?? (latestJoin()?.error ? 'Could not join the Room. Try again.' : session.claimError())
-                  }
-                />
+                <>
+                  <PokerRoomEntryHeader />
+                  <RoomNameForm
+                    heading={`Join ${room().name}`}
+                    description={
+                      session.hasPendingFacilitatorClaim()
+                        ? 'Join the Room to finish claiming Facilitator access.'
+                        : undefined
+                    }
+                    submitLabel="Join Room"
+                    action={submit}
+                    pending={session.claimPending()}
+                    focusHeading={session.hasTransitionedPhase()}
+                    error={
+                      latestJoin()?.result?.message
+                      ?? (latestJoin()?.error ? 'Could not join the Room. Try again.' : session.claimError())
+                    }
+                  />
+                </>
               }
             >
               <PokerWorkspace

@@ -1,14 +1,15 @@
-import { Check, Eye, EyeOff, Flag, Pause, Play, Vote } from 'lucide';
-import { createSignal, flush, onSettled } from 'solid-js';
+import { Check, Eye, EyeOff, Flag, Vote } from 'lucide';
+import { createSignal, onSettled } from 'solid-js';
 
 import LucideIcon from '../LucideIcon';
+import { RetroPreviewColumn, RetroPreviewFrame, RetroPreviewNote } from '../RetroBoardPreview';
+import ExamplePreview from './ExamplePreview';
+import { createPreviewWalkthrough } from './createPreviewWalkthrough';
 import {
   PreviewGhostCursor,
   measureTargetCenter,
-  prefersReducedMotion,
   type CursorPoint,
 } from './PreviewGhostCursor';
-import { RetroPreviewColumn, RetroPreviewFrame, RetroPreviewNote } from '../RetroBoardPreview';
 
 type RetroStage = 0 | 1 | 2;
 type RetroTarget = 'private' | 'vote' | 'action';
@@ -22,13 +23,13 @@ interface RetroCursorFrame {
 }
 
 const RETRO_FRAMES: readonly RetroCursorFrame[] = [
-  { stage: 0, target: 'private', clicking: false, visible: true, label: 'Moving to Reveal All…' },
+  { stage: 0, target: 'private', clicking: false, visible: true, label: 'Cards start out private' },
   { stage: 1, target: 'private', clicking: true, visible: true, label: 'Revealed hidden cards' },
   { stage: 1, target: 'vote', clicking: false, visible: true, label: 'Moving to top card…' },
   { stage: 1, target: 'vote', clicking: true, visible: true, label: 'Upvoted "Review queue backed up"' },
   { stage: 1, target: 'action', clicking: false, visible: true, label: 'Checking off Action Item…' },
   { stage: 2, target: 'action', clicking: true, visible: true, label: 'Marked "Automate preview envs" Done' },
-  { stage: 2, target: 'action', clicking: false, visible: false, label: 'Ready for next ritual' },
+  { stage: 2, target: 'action', clicking: false, visible: false, label: 'Walkthrough complete' },
 ];
 
 export default function RetroSnapshot() {
@@ -37,15 +38,7 @@ export default function RetroSnapshot() {
   let voteEl: HTMLSpanElement | undefined;
   let actionStatusEl: HTMLSpanElement | undefined;
 
-  const [frameIndex, setFrameIndex] = createSignal(0);
-  const [paused, setPaused] = createSignal(false);
-  const [hovered, setHovered] = createSignal(false);
   const [cursorPoint, setCursorPoint] = createSignal<CursorPoint | null>(null);
-
-  const frame = () => RETRO_FRAMES[frameIndex()];
-  const isPrivate = () => frame().stage === 0;
-  const isVoted = () => frameIndex() >= 3;
-  const isDone = () => frame().stage === 2;
 
   const resolveTarget = (target: RetroTarget): HTMLElement | undefined => {
     if (target === 'private') return revealEl;
@@ -57,49 +50,33 @@ export default function RetroSnapshot() {
     const nextPoint = measureTargetCenter(shellEl, resolveTarget(RETRO_FRAMES[index].target));
     if (nextPoint) setCursorPoint(nextPoint);
   };
+  const walkthrough = createPreviewWalkthrough({
+    stillIndex: 2,
+    lastIndex: RETRO_FRAMES.length - 1,
+    stepIndices: [0, 1, 3, 5],
+    onFrame: syncCursorPoint,
+  });
+  const frame = () => RETRO_FRAMES[walkthrough.index()];
+  const isPrivate = () => frame().stage === 0;
+  const isVoted = () => walkthrough.index() >= 3;
+  const isDone = () => frame().stage === 2;
 
   onSettled(() => {
-    if (prefersReducedMotion()) {
-      setFrameIndex(3);
-      setPaused(true);
-    }
-
-    syncCursorPoint(frameIndex());
-
-    const observer =
-      typeof ResizeObserver === 'function'
-        ? new ResizeObserver(() => syncCursorPoint(frameIndex()))
-        : null;
-    if (observer && shellEl) observer.observe(shellEl);
-
-    const id = window.setInterval(() => {
-      if (paused() || hovered()) return;
-      const nextIndex = (frameIndex() + 1) % RETRO_FRAMES.length;
-      setFrameIndex(nextIndex);
-      flush();
-      syncCursorPoint(nextIndex);
-    }, 1500);
-
-    return () => {
-      window.clearInterval(id);
-      observer?.disconnect();
-    };
+    if (!shellEl || typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(() => syncCursorPoint(walkthrough.index()));
+    observer.observe(shellEl);
+    return () => observer.disconnect();
   });
 
   return (
-    <div class="grid gap-2">
-      <div
-        ref={shellEl}
-        class="home-preview-shell"
-        onPointerEnter={() => setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
-      >
+    <ExamplePreview title="Example retro board" walkthrough={walkthrough} caption={frame().label}>
+      <div ref={shellEl} class="home-preview-shell">
         <div aria-hidden="true" class="select-none">
           <RetroPreviewFrame
             title="Sprint 42 Retro"
-            isPrivate={frameIndex() <= 1}
+            example
+            isPrivate={walkthrough.index() <= 1}
             revealRef={(element) => { revealEl = element; }}
-            actionCount={isDone() ? 0 : 1}
             status={
               <>
                 <span class="inline-flex items-center gap-1">
@@ -114,24 +91,26 @@ export default function RetroSnapshot() {
             }
           >
             <div class="grid grid-cols-2 gap-x-3 gap-y-4 p-3 @sm/retro-preview:p-5 @min-[26rem]/retro-preview:grid-cols-3 @lg/retro-preview:gap-x-5">
-              <RetroPreviewColumn title="Went Well" accent="sage" count={2}>
-                <RetroPreviewNote text="Zero-downtime deploy worked" votes={4} />
-                <RetroPreviewNote text="Pairing unblocked auth bug" votes={2} hidden={isPrivate()} />
+              <RetroPreviewColumn example title="Went Well" accent="sage" count={2}>
+                <RetroPreviewNote example text="Zero-downtime deploy worked" votes={4} />
+                <RetroPreviewNote example text="Pairing unblocked auth bug" votes={2} hidden={isPrivate()} />
               </RetroPreviewColumn>
 
-              <RetroPreviewColumn title="To Improve" accent="rose" count={2}>
+              <RetroPreviewColumn example title="To Improve" accent="rose" count={2}>
                 <RetroPreviewNote
+                  example
                   text="Review queue backed up"
                   votes={isVoted() ? 4 : 3}
                   voted={isVoted()}
                   voteRef={(element) => { voteEl = element; }}
                 />
-                <RetroPreviewNote text="Flaky staging seed data" votes={2} />
+                <RetroPreviewNote example text="Flaky staging seed data" votes={2} />
               </RetroPreviewColumn>
 
-              <RetroPreviewColumn title="Action Items" accent="sky" count={2} isActionColumn class="col-span-full @min-[26rem]/retro-preview:col-span-1">
+              <RetroPreviewColumn example title="Action Items" accent="sky" count={2} isActionColumn class="col-span-full @min-[26rem]/retro-preview:col-span-1">
                 <div class="grid grid-cols-1 gap-x-3 @xs/retro-preview:grid-cols-2 @min-[26rem]/retro-preview:grid-cols-1">
                   <RetroPreviewNote
+                    example
                     text="Automate preview envs"
                     votes={2}
                     status={
@@ -148,6 +127,7 @@ export default function RetroSnapshot() {
                     }
                   />
                   <RetroPreviewNote
+                    example
                     text="Trim CI test runtime"
                     votes={1}
                     status={
@@ -164,26 +144,11 @@ export default function RetroSnapshot() {
 
         <PreviewGhostCursor
           point={cursorPoint()}
-          visible={frame().visible && !paused()}
+          visible={frame().visible && walkthrough.state() === 'playing'}
           clicking={frame().clicking}
         />
       </div>
 
-      <div class="flex items-center justify-between gap-2 px-1 text-[12px] text-text-muted">
-        <span>{frame().label}</span>
-        <button
-          type="button"
-          onClick={() => {
-            const nextPaused = !paused();
-            setPaused(nextPaused);
-            if (!nextPaused) syncCursorPoint(frameIndex());
-          }}
-          class="board-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-text-muted transition-colors hover:bg-surface-subtle hover:text-text"
-        >
-          <LucideIcon icon={paused() ? Play : Pause} class="size-3 shrink-0" strokeWidth={2} />
-          <span>{paused() ? 'Play preview' : 'Pause preview'}</span>
-        </button>
-      </div>
-    </div>
+    </ExamplePreview>
   );
 }

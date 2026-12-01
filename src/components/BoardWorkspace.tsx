@@ -110,6 +110,7 @@ import PageMessage from './PageMessage';
 import PrintBoard from './PrintBoard';
 import ShareBoard from './ShareBoard';
 import ThemeToggle from './ThemeToggle';
+import WorkspaceMastheadRow from './WorkspaceMastheadRow';
 
 export interface BoardWorkspaceProps {
   board: BoardViewDTO | null;
@@ -158,26 +159,6 @@ function BoardAlertBanner(props: { message: string; onDismiss: () => void; class
         </button>
       </div>
     </div>
-  );
-}
-
-function BoardHomeLink(props: { href: string; class?: string }) {
-  return (
-    <a
-      href={props.href}
-      aria-label="Retrocks home"
-      class={[
-        'spring-press inline-flex min-h-11 w-fit items-center gap-2 rounded-sm pe-2 text-[15px] font-semibold tracking-tight text-text sm:min-h-9',
-        'hover:bg-surface-subtle/80 active:bg-surface-subtle',
-        'board-focus-ring',
-        props.class,
-      ]}
-    >
-      <span aria-hidden="true" class="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast">
-        <LucideIcon icon={Columns3} class="size-3.5" strokeWidth={2.1} />
-      </span>
-      <span>Retrocks</span>
-    </a>
   );
 }
 
@@ -861,12 +842,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
           </Show>
           <BoardModeAnnouncements board={board()} />
           <header ref={attachMastheadObserver} role="banner" class="board-masthead">
-            <div class="board-container grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 pt-2 sm:pt-3">
-              <BoardHomeLink href={props.homeHref ?? '/'} class="justify-self-start" />
-              <div data-print-hide="true" class="board-masthead-theme flex items-center justify-self-end gap-1">
-                <ThemeToggle variant="masthead" />
-              </div>
-
+            <WorkspaceMastheadRow homeHref={props.homeHref}>
               <div
                 data-renaming={isRenamingBoard() ? '' : undefined}
                 class="board-masthead-title board-display-title relative col-span-2 mt-1.5 mb-1.5 grid grid-cols-[minmax(0,1fr)] font-normal [--board-rename-size:max(2.75rem,calc(1lh_+_2px))] sm:mt-4 sm:mb-3"
@@ -936,7 +912,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                   {board().subtitle}
                 </p>
               </Show>
-            </div>
+            </WorkspaceMastheadRow>
 
             <div class="board-masthead-toolbar board-container flex flex-wrap items-center justify-between gap-x-5 gap-y-2 pt-1 pb-2.5 sm:pt-1.5 sm:pb-3.5">
               <div role="group" aria-label="Board controls" class="board-masthead-controls flex min-w-0 items-center">

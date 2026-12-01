@@ -137,10 +137,6 @@
     translate: 0 -3px;
   }
 
-  .home-preview-confirm-active {
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--retrocks-accent) 24%, transparent);
-  }
-
   .home-preview-cursor-layer {
     position: absolute;
     inset: 0;

@@ -17,6 +17,7 @@ export function RetroPreviewFrame(props: ParentProps<{
   subtitle?: string;
   isPrivate: boolean;
   actionCount?: number;
+  example?: boolean;
   revealRef?: (element: HTMLSpanElement) => void;
   status: JSX.Element;
 }>) {
@@ -30,47 +31,57 @@ export function RetroPreviewFrame(props: ParentProps<{
           <p class="mt-0.5 text-text-muted [overflow-wrap:anywhere]">{props.subtitle}</p>
         </Show>
         <div class="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div aria-hidden="true" class="flex flex-wrap items-center gap-1.5">
-            <span class={secondaryControlClass}><LucideIcon icon={Clock} class="size-3" /> Timer</span>
+          <Show when={!props.example} fallback={
             <Show when={props.isPrivate}>
-              <span
-                ref={props.revealRef}
-                class="inline-flex items-center gap-1 rounded-sm border border-accent bg-accent px-1.5 py-1 font-semibold text-accent-contrast @sm/retro-preview:px-2"
-              >
-                <LucideIcon icon={Eye} class="size-3" /> Reveal All
+              <span ref={props.revealRef} class="inline-flex items-center gap-1 text-text-muted">
+                <LucideIcon icon={Eye} class="size-3" /> Reveal all
               </span>
             </Show>
-            <span class={secondaryControlClass}><LucideIcon icon={Flag} class="size-3" /> {props.actionCount ?? 0}</span>
-            <span class={[
-              controlClass,
-              props.isPrivate ? 'border-border bg-surface' : 'border-accent bg-accent text-accent-contrast',
-            ]}><LucideIcon icon={Share2} class="size-3" /> Share</span>
-            <span class={[...secondaryControlClass, 'max-@sm/retro-preview:hidden']}><LucideIcon icon={Ellipsis} class="size-3" /></span>
-          </div>
+          }>
+            <div aria-hidden="true" class="flex flex-wrap items-center gap-1.5">
+              <span class={secondaryControlClass}><LucideIcon icon={Clock} class="size-3" /> Timer</span>
+              <Show when={props.isPrivate}>
+                <span
+                  ref={props.revealRef}
+                  class="inline-flex items-center gap-1 rounded-sm border border-accent bg-accent px-1.5 py-1 font-semibold text-accent-contrast @sm/retro-preview:px-2"
+                >
+                  <LucideIcon icon={Eye} class="size-3" /> Reveal All
+                </span>
+              </Show>
+              <span class={secondaryControlClass}><LucideIcon icon={Flag} class="size-3" /> {props.actionCount ?? 0}</span>
+              <span class={[
+                controlClass,
+                props.isPrivate ? 'border-border bg-surface' : 'border-accent bg-accent text-accent-contrast',
+              ]}><LucideIcon icon={Share2} class="size-3" /> Share</span>
+              <span class={[...secondaryControlClass, 'max-@sm/retro-preview:hidden']}><LucideIcon icon={Ellipsis} class="size-3" /></span>
+            </div>
+          </Show>
           <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] tabular-nums">
             {props.status}
           </div>
         </div>
       </div>
 
-      <div aria-hidden="true" class="flex flex-wrap items-center gap-x-3 border-y border-border/70 bg-surface px-3 text-[11px] text-text-muted @sm/retro-preview:px-5">
-        <span class="inline-flex items-center gap-1.5 py-1.5">
-          <LucideIcon icon={Search} class="size-3 shrink-0" /> Search cards…
-        </span>
-        <span class="hidden h-3 w-px bg-border @sm/retro-preview:block" />
-        <div class="flex items-center gap-2 @sm/retro-preview:gap-3">
-          <span class="border-b-2 border-accent px-1 py-1.5 font-semibold text-text">All</span>
-          <span>Mine</span>
-          <span>Voted</span>
-          <span class="hidden @sm/retro-preview:inline">Action Items</span>
+      <Show when={!props.example}>
+        <div aria-hidden="true" class="flex flex-wrap items-center gap-x-3 border-y border-border/70 bg-surface px-3 text-[11px] text-text-muted @sm/retro-preview:px-5">
+          <span class="inline-flex items-center gap-1.5 py-1.5">
+            <LucideIcon icon={Search} class="size-3 shrink-0" /> Search cards…
+          </span>
+          <span class="hidden h-3 w-px bg-border @sm/retro-preview:block" />
+          <div class="flex items-center gap-2 @sm/retro-preview:gap-3">
+            <span class="border-b-2 border-accent px-1 py-1.5 font-semibold text-text">All</span>
+            <span>Mine</span>
+            <span>Voted</span>
+            <span class="hidden @sm/retro-preview:inline">Action Items</span>
+          </div>
+          <span class="hidden items-center gap-1 py-1.5 @lg/retro-preview:inline-flex">
+            <LucideIcon icon={ArrowDownUp} class="size-3" /> Newest <LucideIcon icon={ChevronDown} class="size-3" />
+          </span>
+          <span class="ms-auto hidden items-center gap-1 py-1.5 font-medium text-text @xl/retro-preview:inline-flex">
+            <LucideIcon icon={Plus} class="size-3" /> Add column
+          </span>
         </div>
-        <span class="hidden items-center gap-1 py-1.5 @lg/retro-preview:inline-flex">
-          <LucideIcon icon={ArrowDownUp} class="size-3" /> Newest <LucideIcon icon={ChevronDown} class="size-3" />
-        </span>
-        <span class="ms-auto hidden items-center gap-1 py-1.5 font-medium text-text @xl/retro-preview:inline-flex">
-          <LucideIcon icon={Plus} class="size-3" /> Add column
-        </span>
-      </div>
+      </Show>
       {props.children}
     </div>
   );
@@ -80,6 +91,7 @@ export function RetroPreviewColumn(props: ParentProps<{
   title: string;
   accent: ColumnAccent;
   isActionColumn?: boolean;
+  example?: boolean;
   count: number;
   class?: string;
 }>) {
@@ -95,10 +107,14 @@ export function RetroPreviewColumn(props: ParentProps<{
         </h3>
         <div aria-hidden="true" class="flex shrink-0 items-center gap-1.5">
           <span class="grid min-w-4 place-items-center rounded-sm border border-control/70 px-0.5 text-[10px] text-text-muted tabular-nums">{props.count}</span>
-          <LucideIcon icon={Ellipsis} class="size-3 text-accent" />
+          <Show when={!props.example}>
+            <LucideIcon icon={Ellipsis} class="size-3 text-accent" />
+          </Show>
         </div>
       </div>
-      <div aria-hidden="true" class="border-b border-control/80 px-1 pb-1.5 text-[11px] text-text-muted">+ Add Card</div>
+      <Show when={!props.example}>
+        <div aria-hidden="true" class="border-b border-control/80 px-1 pb-1.5 text-[11px] text-text-muted">+ Add Card</div>
+      </Show>
       {props.children}
     </div>
   );
@@ -108,6 +124,7 @@ export function RetroPreviewNote(props: {
   text: string;
   votes: number;
   voted?: boolean;
+  example?: boolean;
   hidden?: boolean;
   voteRef?: (element: HTMLSpanElement) => void;
   status?: JSX.Element;
@@ -118,23 +135,37 @@ export function RetroPreviewNote(props: {
         <p class="min-h-9 [overflow-wrap:anywhere]">{props.text}</p>
         <div class="mt-1 flex min-h-5 items-center justify-between gap-1 text-[10px]">
           {props.status ?? (
-            <span class="shrink-0 rounded-sm bg-surface-subtle px-1 py-0.5 text-text-muted">You</span>
-          )}
-          <div class="flex shrink-0 items-center gap-1 text-accent @sm/retro-preview:gap-1.5">
-            <LucideIcon icon={SmilePlus} class="hidden size-3 @lg/retro-preview:block" />
-            <span
-              class={[
-                'inline-flex items-stretch divide-x divide-control/60 rounded-sm border border-control text-center tabular-nums',
-                { 'home-preview-vote-pop bg-accent/10': props.voted },
-              ]}
-            >
-              <span class="grid size-4 place-items-center"><LucideIcon icon={Minus} class="size-2.5" /></span>
-              <span class="min-w-4 px-0.5 leading-4 font-semibold text-text">{props.votes}</span>
-              <span ref={props.voteRef} class="grid size-4 place-items-center"><LucideIcon icon={Plus} class="size-2.5" /></span>
+            <span class="shrink-0 rounded-sm bg-surface-subtle px-1 py-0.5 text-text-muted">
+              {props.example ? 'Sam' : 'You'}
             </span>
-            <LucideIcon icon={PanelRightOpen} class="hidden size-3 @lg/retro-preview:block" />
-            <LucideIcon icon={Ellipsis} class="size-3" />
-          </div>
+          )}
+          <Show when={!props.example} fallback={
+            <span
+              ref={props.voteRef}
+              class={['inline-flex items-center gap-1 font-medium tabular-nums text-text-muted', {
+                'home-preview-vote-pop text-accent': props.voted,
+              }]}
+            >
+              <LucideIcon icon={Plus} class="size-2.5" />
+              {props.votes} votes
+            </span>
+          }>
+            <div class="flex shrink-0 items-center gap-1 text-accent @sm/retro-preview:gap-1.5">
+              <LucideIcon icon={SmilePlus} class="hidden size-3 @lg/retro-preview:block" />
+              <span
+                class={[
+                  'inline-flex items-stretch divide-x divide-control/60 rounded-sm border border-control text-center tabular-nums',
+                  { 'home-preview-vote-pop bg-accent/10': props.voted },
+                ]}
+              >
+                <span class="grid size-4 place-items-center"><LucideIcon icon={Minus} class="size-2.5" /></span>
+                <span class="min-w-4 px-0.5 leading-4 font-semibold text-text">{props.votes}</span>
+                <span ref={props.voteRef} class="grid size-4 place-items-center"><LucideIcon icon={Plus} class="size-2.5" /></span>
+              </span>
+              <LucideIcon icon={PanelRightOpen} class="hidden size-3 @lg/retro-preview:block" />
+              <LucideIcon icon={Ellipsis} class="size-3" />
+            </div>
+          </Show>
         </div>
       </div>
     </Show>

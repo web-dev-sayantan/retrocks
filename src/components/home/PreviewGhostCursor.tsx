@@ -36,7 +36,7 @@ export function PreviewGhostCursor(props: {
   return (
     <Show when={props.point}>
       {(point) => (
-        <div aria-hidden="true" class="home-preview-cursor-layer">
+        <div aria-hidden="true" class="home-preview-cursor-layer motion-reduce:hidden">
           <div
             class="home-preview-cursor"
             data-visible={props.visible ? 'true' : undefined}

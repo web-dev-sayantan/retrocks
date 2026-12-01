@@ -47,6 +47,10 @@ it('switches between Sprint Retrospectives and Pointing Poker tabs and opens the
     const retroPanel = screen.getByRole('tabpanel', { name: 'Retro' });
     const createBoard = within(retroPanel).getByRole('link', { name: 'Create a Board' });
     expect(createBoard).toHaveAttribute('href', '/retro');
+    const boardExample = within(retroPanel).getByRole('region', { name: 'Example retro board' });
+    expect(createBoard.compareDocumentPosition(boardExample) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
+    expect(within(boardExample).getByText('Read-only')).toBeVisible();
 
     fireEvent.click(createBoard);
     expect(await screen.findByRole('button', { name: 'Create board' })).toBeEnabled();
@@ -61,6 +65,10 @@ it('switches between Sprint Retrospectives and Pointing Poker tabs and opens the
     const pokerPanel = screen.getByRole('tabpanel', { name: 'Poker' });
     const createRoom = within(pokerPanel).getByRole('link', { name: 'Create a Room' });
     expect(createRoom).toHaveAttribute('href', '/pointing-poker');
+    const roomExample = within(pokerPanel).getByRole('region', { name: 'Example poker room' });
+    expect(createRoom.compareDocumentPosition(roomExample) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
+    expect(within(roomExample).getByText('Read-only')).toBeVisible();
 
     fireEvent.click(createRoom);
     expect(await screen.findByRole('button', { name: 'Create Room' })).toBeInTheDocument();
@@ -93,6 +101,71 @@ it('renders static snapshots outside the accessibility tree and tab order', asyn
   }
 
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['Retro', 'Example retro board', 'Cards start out private', 'Revealed hidden cards'],
+  ['Poker', 'Example poker room', 'Votes are private until revealed', 'Picked S privately'],
+])('starts the %s walkthrough only on request and supports pause and replay', async (tab, title, first, second) => {
+  const setInterval = vi.spyOn(window, 'setInterval');
+  const clearInterval = vi.spyOn(window, 'clearInterval');
+  render(() => <App />);
+  fireEvent.click(await screen.findByRole('tab', { name: tab }));
+  flush();
+  const example = within(screen.getByRole('region', { name: title }));
+
+  expect(setInterval).not.toHaveBeenCalledWith(expect.any(Function), 1500);
+  expect(example.queryByText(first)).not.toBeInTheDocument();
+  setInterval.mockClear();
+  clearInterval.mockClear();
+
+  function advanceFrame() {
+    const callback = setInterval.mock.lastCall?.[0];
+    if (typeof callback !== 'function') throw new Error('Expected a walkthrough timer');
+    callback();
+  }
+
+  fireEvent.click(example.getByRole('button', { name: 'Play walkthrough' }));
+  expect(example.getByText(first)).toBeVisible();
+  advanceFrame();
+  expect(example.getByText(second)).toBeVisible();
+
+  fireEvent.click(example.getByRole('button', { name: 'Pause walkthrough' }));
+  flush();
+  expect(clearInterval).toHaveBeenCalledWith(setInterval.mock.results[0]?.value);
+  expect(example.getByText(second)).toBeVisible();
+
+  fireEvent.click(example.getByRole('button', { name: 'Resume walkthrough' }));
+  for (let step = 0; step < 5; step += 1) advanceFrame();
+  expect(example.getByText('Walkthrough complete')).toBeVisible();
+  expect(clearInterval).toHaveBeenCalledWith(setInterval.mock.results[1]?.value);
+
+  fireEvent.click(example.getByRole('button', { name: 'Replay walkthrough' }));
+  expect(example.getByText(first)).toBeVisible();
+  cleanup();
+  expect(clearInterval).toHaveBeenCalledWith(setInterval.mock.results[2]?.value);
+});
+
+it('lets people advance the walkthrough manually with reduced motion', async () => {
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+    matches: query === '(prefers-reduced-motion: reduce)',
+    addEventListener() {},
+    removeEventListener() {},
+  })));
+  render(() => <App />);
+  const example = within(await screen.findByRole('region', { name: 'Example retro board' }));
+  fireEvent.click(await example.findByRole('button', { name: 'Start walkthrough' }));
+  expect(example.getByText('Cards start out private')).toBeVisible();
+
+  for (const caption of [
+    'Revealed hidden cards',
+    'Upvoted "Review queue backed up"',
+    'Marked "Automate preview envs" Done',
+  ]) {
+    fireEvent.click(example.getByRole('button', { name: 'Next step' }));
+    expect(example.getByText(caption)).toBeVisible();
+  }
+  expect(example.getByRole('button', { name: 'Replay walkthrough' })).toBeEnabled();
 });
 
 it('shows Recent Boards and Recent Rooms only inside their matching tab view', async () => {

@@ -1,5 +1,5 @@
 import { Button } from '@ui-sdk/solid/button';
-import { Check, Layers, SquareCheck, Users, X } from 'lucide';
+import { Check, SquareCheck, Users, X } from 'lucide';
 import { For, Show, createMemo, createUniqueId, onSettled } from 'solid-js';
 
 import { createInlineEditSession, type InlineEditOutcome } from '../../lib/inline-edit';
@@ -11,6 +11,7 @@ import {
   type PokerRoomChange,
 } from '../../lib/poker-types';
 import LucideIcon from '../LucideIcon';
+import WorkspaceMastheadRow from '../WorkspaceMastheadRow';
 import PokerDeckSettings from './PokerDeckSettings';
 import PokerRoomDeletion from './PokerRoomDeletion';
 import PokerRoomSharing from './PokerRoomSharing';
@@ -117,13 +118,9 @@ export default function PokerWorkspace(props: {
 
   return (
     <main class="poker-workspace poker-room-frame" data-deck-type={props.room.deckType}>
-      <header class="board-masthead poker-room-bar">
-        <div class="board-container pt-4 sm:pt-5">
-          <p class="flex items-center gap-2 text-sm font-medium text-text-muted">
-            <LucideIcon icon={Layers} class="size-4 text-accent" />
-            Pointing Poker
-          </p>
-          <div class="poker-room-title-wrap mt-2 sm:mt-3" data-renaming={roomNameEdit.isEditing() ? '' : undefined}>
+      <header role="banner" class="board-masthead poker-room-bar">
+        <WorkspaceMastheadRow>
+          <div class="poker-room-title-wrap col-span-2 mt-1.5 sm:mt-4" data-renaming={roomNameEdit.isEditing() ? '' : undefined}>
             <div {...roomNameEdit.triggerProps} class="poker-room-title-label flex min-w-0 items-center gap-2 sm:gap-3">
               {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Keep the title semantic and expose inline editing on the title itself. */}
               <h1
@@ -183,7 +180,7 @@ export default function PokerWorkspace(props: {
               </div>
             </Show>
           </div>
-        </div>
+        </WorkspaceMastheadRow>
 
         <div class="board-container flex flex-wrap items-center justify-between gap-x-5 gap-y-2 pt-3 pb-3 sm:pt-4 sm:pb-4">
           <div class="flex flex-wrap items-center gap-2 sm:gap-3">

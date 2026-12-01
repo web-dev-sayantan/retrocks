@@ -54,12 +54,12 @@ export default function Home() {
         <div class="home-tab-panels mt-7 sm:mt-9">
           <TabsPanel value="retro" class="home-tab-panel">
             <div class="home-stage-inner grid gap-6 sm:gap-7">
-              <RetroSnapshot />
               <div class="flex justify-center">
                 <a href={retroSetupPath} class={setupLinkClass}>
                   Create a Board
                 </a>
               </div>
+              <RetroSnapshot />
               <div class="mt-4 empty:hidden sm:mt-6">
                 <RecentBoardsList />
               </div>
@@ -68,12 +68,12 @@ export default function Home() {
 
           <TabsPanel value="poker" class="home-tab-panel">
             <div class="home-stage-inner grid gap-6 sm:gap-7">
-              <PokerSnapshot animated />
               <div class="flex justify-center">
                 <a href={pokerSetupPath} class={setupLinkClass}>
                   Create a Room
                 </a>
               </div>
+              <PokerSnapshot example />
               <div class="mt-4 empty:hidden sm:mt-6">
                 <RecentPokerRoomsList />
               </div>

@@ -26,6 +26,14 @@ test('Poker keeps the queue and ballot usable on a narrow screen', { timeout: 40
   await button('Create Room').click();
   await page.waitForURL('**/p/*');
 
+  const header = page.getByRole('banner');
+  const roomTitle = header.getByRole('heading', { level: 1, name: roomName });
+  await roomTitle.waitFor();
+  assert.equal(await header.getByRole('link', { name: 'Retrocks home' }).getAttribute('href'), '/');
+  assert.equal(await page.locator('.home-island').count(), 0);
+  await header.getByRole('button', { name: 'Switch to dark theme' }).click();
+  await header.getByRole('button', { name: 'Switch to light theme' }).click();
+
   const queue = page.getByRole('button', { name: /^Story queue/ });
   const stage = page.getByRole('region', { name: 'Active Story' });
   const title = page.getByRole('textbox', { name: 'Story title', exact: true });
@@ -74,10 +82,10 @@ test('Poker keeps the queue and ballot usable on a narrow screen', { timeout: 40
     requestAnimationFrame(() => requestAnimationFrame(resolve));
   }));
   const beforeEdit = await stageTop();
-  await title.dblclick();
+  await roomTitle.dblclick();
   const editor = page.getByRole('textbox', { name: 'Room name', exact: true });
   await editor.waitFor();
   assert.equal(await stageTop(), beforeEdit);
   await editor.press('Escape');
-  assert.equal(await title.evaluate((element) => element === document.activeElement), true);
+  assert.equal(await roomTitle.evaluate((element) => element === document.activeElement), true);
 });

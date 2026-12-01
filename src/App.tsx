@@ -18,7 +18,6 @@ import { Router, paths } from './router';
 
 function AppShell(props: ParentProps) {
   const location = useLocation();
-  // Keep aria-current authored so exact-link claims cannot clear it when entering a Room.
   const homeMatch = useMatch(() => paths());
   const retroMatch = useMatch(() => retroSetupPath);
   const pokerSetupMatch = useMatch(() => pokerSetupPath);
@@ -29,7 +28,7 @@ function AppShell(props: ParentProps) {
     <>
       <Title>{env.VITE_APP_NAME}</Title>
       <BoardRobotsMeta pathname={location.pathname} />
-      <Show when={!boardMatch()}>
+      <Show when={!boardMatch() && !pokerRoomMatch()}>
         <header class="pointer-events-none sticky top-0 z-30 px-3 pt-3 pb-1 min-[375px]:px-4 sm:px-6 sm:pt-4 print:hidden">
           <div class="mx-auto flex max-w-6xl justify-center">
             <div class="home-island pointer-events-auto inline-flex w-full max-w-md items-center justify-between gap-1 rounded-full px-1.5 py-1.5 min-[375px]:gap-1.5 min-[375px]:px-2 sm:w-auto sm:max-w-none sm:gap-2.5">
@@ -61,7 +60,7 @@ function AppShell(props: ParentProps) {
                 <a
                   href={pokerSetupPath}
                   aria-label="Pointing Poker"
-                  aria-current={pokerSetupMatch() || pokerRoomMatch() ? 'page' : 'false'}
+                  aria-current={pokerSetupMatch() ? 'page' : 'false'}
                   class="home-nav-link spring-press board-focus-ring board-touch-target px-2 text-[13px] font-medium min-[375px]:px-2.5 sm:px-3"
                 >
                   <span>Poker</span>

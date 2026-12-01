@@ -1,9 +1,10 @@
 import { Button } from '@ui-sdk/solid/button';
-import { CheckCircle2, Circle, CircleSlash, Layers, RotateCcw } from 'lucide';
+import { CheckCircle2, Circle, CircleSlash, RotateCcw } from 'lucide';
 import { For, Show, createMemo, onSettled } from 'solid-js';
 
 import type { PokerClosedRoomView } from '../../lib/poker-types';
 import LucideIcon from '../LucideIcon';
+import WorkspaceMastheadRow from '../WorkspaceMastheadRow';
 import PokerRoomDeletion from './PokerRoomDeletion';
 import './poker.css';
 
@@ -26,13 +27,9 @@ export default function PokerRoomSummary(props: {
 
   return (
     <main class="poker-summary poker-room-frame">
-      <header class="poker-room-bar board-masthead">
-        <div class="board-container pt-4 pb-4 sm:pt-5 sm:pb-5">
-          <p class="flex items-center gap-2 text-sm font-medium text-text-muted">
-            <LucideIcon icon={Layers} class="size-4 text-accent" />
-            Pointing Poker
-          </p>
-          <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 sm:mt-3">
+      <header role="banner" class="poker-room-bar board-masthead">
+        <WorkspaceMastheadRow>
+          <div class="col-span-2 mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 sm:mt-4">
             <h1 ref={heading} tabindex={-1} class="board-display-title board-focus-ring min-w-0 wrap-anywhere rounded-sm">
               {props.room.name}
             </h1>
@@ -40,7 +37,9 @@ export default function PokerRoomSummary(props: {
               Closed
             </span>
           </div>
-          <p class="mt-3 text-sm leading-relaxed text-text-muted">
+        </WorkspaceMastheadRow>
+        <div class="board-container pt-3 pb-4 sm:pb-5">
+          <p class="text-sm leading-relaxed text-text-muted">
             This Pointing Poker Room is closed. It expires 90 days after closing.
           </p>
           <Show when={props.room.canDelete}>
