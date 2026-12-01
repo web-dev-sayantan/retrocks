@@ -19,6 +19,20 @@ async function assertAlignedRenameControls(input, save, cancel) {
   assert.deepEqual(cancelButton, field, 'Cancel aligns with the input');
 }
 
+async function settledViewportPosition(locator) {
+  return locator.evaluate(async (element) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const { y, height } = element.getBoundingClientRect();
+    return { y, height, scrollY: window.scrollY };
+  });
+}
+
+async function clickInViewport(page, locator) {
+  const box = await locator.boundingBox();
+  assert.ok(box);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
 test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and renders redacted skeletons', { timeout: 40_000 }, async (t) => {
   const browser = await chromium.launch({ channel: 'chrome' });
   t.after(() => browser.close());
@@ -149,25 +163,37 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
   // Column & Card Group inline title edits stay zero-layout-shift
   const columnName = page.getByRole('button', { name: 'Went Well', exact: true });
   const columnEditor = page.getByRole('textbox', { name: 'Column title', exact: true });
+  const columnOptions = page.getByRole('button', { name: 'Column options for Went Well', exact: true });
+  const cancelColumnRename = page.getByRole('button', { name: 'Cancel column rename', exact: true });
   for (const width of [390, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    const beforeCol = await geometry(shortCard);
-    if (width < 640) {
-      await page.getByRole('button', { name: 'Column options for Went Well', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Rename column', exact: true }).click();
-    } else {
-      await columnName.click();
+    const mobile = width < 640;
+    await page.setViewportSize({ width, height: mobile ? 620 : 900 });
+    const opener = mobile ? columnOptions : columnName;
+    if (mobile) await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await opener.scrollIntoViewIfNeeded();
+    for (const cancelWithButton of [false, true]) {
+      const beforeCol = await settledViewportPosition(shortCard);
+      if (mobile) {
+        await clickInViewport(page, opener);
+        await page.getByRole('menuitem', { name: 'Rename column', exact: true }).click();
+      } else {
+        await opener.click();
+      }
+      await columnEditor.and(page.locator(':focus')).waitFor();
+      await assertAlignedRenameControls(
+        columnEditor,
+        page.getByRole('button', { name: 'Save column title', exact: true }),
+        cancelColumnRename,
+      );
+      assert.deepEqual(await settledViewportPosition(shortCard), beforeCol, 'Opening Column rename preserves Card and viewport position');
+      await columnEditor.fill('Discarded rename');
+      if (cancelWithButton && mobile) await clickInViewport(page, cancelColumnRename);
+      else if (cancelWithButton) await cancelColumnRename.click();
+      else await columnEditor.press('Escape');
+      await columnEditor.waitFor({ state: 'hidden' });
+      await opener.and(page.locator(':focus')).waitFor();
+      assert.deepEqual(await settledViewportPosition(shortCard), beforeCol, 'Cancelling Column rename preserves Card and viewport position');
     }
-    await columnEditor.waitFor();
-    await assertAlignedRenameControls(
-      columnEditor,
-      page.getByRole('button', { name: 'Save column title', exact: true }),
-      page.getByRole('button', { name: 'Cancel column rename', exact: true }),
-    );
-    assert.deepEqual(await geometry(shortCard), beforeCol);
-    await columnEditor.press('Escape');
-    await columnEditor.waitFor({ state: 'hidden' });
-    assert.deepEqual(await geometry(shortCard), beforeCol);
   }
 
   await shortCard.getByRole('button', { name: 'Card actions' }).click();

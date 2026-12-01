@@ -590,11 +590,17 @@
 
 @media (width < 40rem) {
   html:has(.board-workspace) {
-    scroll-padding-block: 5rem calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    --board-mobile-scroll-start: 5rem;
+    scroll-padding-block: var(--board-mobile-scroll-start) calc(4.5rem + env(safe-area-inset-bottom, 0px));
   }
 
   .board-column-deck {
     margin-block-start: 0.25rem;
+    --board-column-sticky-height: calc(var(--spacing) * 11 + 1px);
+  }
+
+  .board-column-deck:has([data-sticky-facilitation='mobile']) {
+    --board-column-sticky-height: calc(var(--spacing) * 19 + 1px);
   }
 
   .board-column-tabs {
@@ -615,15 +621,17 @@
   }
 
   .board-column-heading[data-renaming] {
-    position: relative;
-    z-index: 22;
-    margin: 0;
-    height: 0;
-    flex: none;
+    @apply sticky z-10 m-0 h-0 flex-none;
+    inset-block-start: var(--board-column-sticky-height);
   }
 
   .board-column-editor {
     @apply bottom-auto h-11 bg-canvas;
+  }
+
+  .board-column-editor :is(input, button) {
+    /* These controls sit inside the page's scroll padding when the tabs stick. */
+    scroll-margin-block-start: calc(var(--board-column-sticky-height) - var(--board-mobile-scroll-start));
   }
 }
 

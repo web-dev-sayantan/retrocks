@@ -11,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide';
-import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, untrack } from 'solid-js';
 
 import {
   COLUMN_ACCENTS,
@@ -83,12 +83,16 @@ export default function ColumnPanel(props: ColumnPanelProps) {
 
   // Inline title editing: unified session owns edit, input, IME, focus-out, and fallback focus.
   let titleButtonEl: HTMLButtonElement | undefined;
+  let optionsTriggerEl: HTMLButtonElement | undefined;
   const titleEdit = createInlineEditSession({
     value: () => props.view.column.title,
     target: () => props.view.column.id,
     disabled: () => !canManageColumn(),
     save: saveColumnTitle,
-    fallbackFocus: () => titleButtonEl?.focus(),
+    fallbackFocus: () => {
+      const trigger = untrack(() => props.isMobile) ? optionsTriggerEl : titleButtonEl;
+      trigger?.focus({ preventScroll: true });
+    },
   });
 
   let composerEl: HTMLTextAreaElement | undefined;
@@ -171,6 +175,7 @@ export default function ColumnPanel(props: ColumnPanelProps) {
       >
         <Menu open={menuOpen()} onOpenChange={setMenuOpen}>
           <MenuTrigger
+            ref={optionsTriggerEl}
             aria-label={`Column options for ${props.view.column.title}`}
             class={[
               'spring-press inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-sm border border-transparent bg-transparent text-text-muted sm:min-h-8 sm:min-w-8',
@@ -310,7 +315,7 @@ export default function ColumnPanel(props: ColumnPanelProps) {
           </Portal>
         )}
       </Show>
-      <div class="board-column-header">
+      <div class="board-column-header max-sm:contents">
         <div class="board-column-cap relative">
           <div
             aria-hidden="true"
