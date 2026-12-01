@@ -22,6 +22,7 @@ test('Retro previews stack column content without overlap or clipping', async (t
         const layout = await columns.evaluateAll((elements) =>
           elements.map((column) => ({
             title: column.querySelector('h3').textContent.trim(),
+            width: column.getBoundingClientRect().width,
             overflow: column.scrollWidth - column.clientWidth,
             rows: Array.from(column.children, (child) => {
               const { top, bottom } = child.getBoundingClientRect();
@@ -30,11 +31,22 @@ test('Retro previews stack column content without overlap or clipping', async (t
           })),
         );
 
-        for (const { title, overflow, rows } of layout) {
+        for (const { title, width: columnWidth, overflow, rows } of layout) {
+          assert.ok(columnWidth > 0, `${title} has no width at ${width}px`);
           assert.ok(overflow <= 1, `${title} overflows by ${overflow}px at ${width}px`);
           for (let index = 1; index < rows.length; index += 1) {
             assert.ok(rows[index].top >= rows[index - 1].bottom, `${title} rows do not overlap at ${width}px`);
           }
+        }
+        if (route === '/retro') {
+          const [form, preview] = await page.locator('main form > :first-child, aside[aria-label="Board preview"]').evaluateAll(
+            (elements) => elements.map((element) => {
+              const { top, right, bottom, left } = element.getBoundingClientRect();
+              return { top, right, bottom, left };
+            }),
+          );
+          if (width === 1440) assert.ok(preview.left >= form.right, 'Preview occupies the second track');
+          else assert.ok(preview.top >= form.bottom, 'Preview stacks below the form');
         }
       }
     });
