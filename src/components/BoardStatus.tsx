@@ -1,7 +1,9 @@
+import { Toggle } from '@ui-sdk/solid/toggle';
 import { EyeOff, Lock, Users, Vote } from 'lucide';
-import { Show } from 'solid-js';
+import { Show, createMemo } from 'solid-js';
 
 import type { BoardController } from '../lib/board-controller';
+import { isReadySignalAvailable } from '../lib/board-policy';
 import type { BoardViewDTO } from '../lib/board-types';
 import LucideIcon from './LucideIcon';
 
@@ -82,6 +84,70 @@ export default function BoardStatus(props: { board: BoardViewDTO; controller: Bo
         </span>
         <span class="sr-only">Only you can read your Cards until they’re revealed.</span>
       </Show>
+
+      <Show when={isReadySignalAvailable(props.board)}>
+        <Toggle
+          data-print-hide="true"
+          class="board-focus-ring min-h-9 cursor-pointer rounded-sm border border-border px-2 font-medium text-text hover:bg-surface-subtle aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-accent-contrast disabled:opacity-60"
+          pressed={props.board.facilitation.myReady}
+          disabled={props.controller.isReadySignalPending()}
+          onPressedChange={(ready) => void props.controller.changeReadySignal({ type: 'ready:set', ready })}
+        >
+          I’m ready
+        </Toggle>
+        <Show when={props.board.facilitation.readyCount !== null}>
+          <span role="status" class="tabular-nums" data-print-hide="true">
+            {props.board.facilitation.readyCount} ready
+          </span>
+          <button
+            type="button"
+            class="board-focus-ring cursor-pointer rounded-sm px-2 py-1 underline underline-offset-2 disabled:opacity-60"
+            data-print-hide="true"
+            disabled={props.board.facilitation.readyCount === 0 || props.controller.isReadySignalPending()}
+            onClick={() => void props.controller.changeReadySignal({ type: 'ready:reset' })}
+          >
+            Reset readiness
+          </button>
+        </Show>
+      </Show>
     </div>
   );
+}
+
+export function BoardModeAnnouncements(props: { board: BoardViewDTO }) {
+  const boardModes = createMemo(() => {
+    const board = props.board;
+    return {
+      id: board.id,
+      isBlurred: board.isBlurred,
+      blindVoting: board.blindVoting,
+      spotlight: board.facilitation.spotlight,
+      isLocked: board.isLocked,
+    };
+  });
+  const boardModeStatus = createMemo<{
+    modes: ReturnType<typeof boardModes>;
+    announcement: string;
+  }>((previous) => {
+    const modes = boardModes();
+    const before = previous?.modes;
+    if (before?.id !== modes.id) return { modes, announcement: '' };
+
+    const changes: string[] = [];
+    if (modes.isBlurred !== before.isBlurred) {
+      changes.push(modes.isBlurred ? 'Private Mode is on.' : 'All Cards revealed.');
+    }
+    if (modes.blindVoting !== before.blindVoting) {
+      changes.push(modes.blindVoting ? 'Blind Voting is on.' : 'Blind Voting is off.');
+    }
+    if (modes.isLocked !== before.isLocked) {
+      changes.push(modes.isLocked ? 'Board locked.' : 'Board unlocked.');
+    }
+    if (modes.spotlight?.id !== before.spotlight?.id || modes.spotlight?.type !== before.spotlight?.type) {
+      changes.push(modes.spotlight ? 'Spotlight topic updated.' : 'Spotlight ended.');
+    }
+    return { modes, announcement: changes.join(' ') };
+  });
+
+  return <div aria-live="polite" aria-atomic="true" class="sr-only">{boardModeStatus().announcement}</div>;
 }

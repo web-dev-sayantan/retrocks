@@ -2,7 +2,7 @@ import { createContext, useContext } from 'solid-js';
 
 import type { BoardMutations, WorkspaceVoting } from '../lib/board-controller';
 import type { BoardTransferHandle } from '../lib/board-transfer';
-import type { ColumnDTO } from '../lib/board-types';
+import type { ColumnDTO, SpotlightTarget } from '../lib/board-types';
 
 /**
  * Ambient Board workspace state shared across Column panels, Card Groups,
@@ -21,6 +21,7 @@ export interface BoardWorkspaceContextValue {
   readonly transfer: BoardTransferHandle;
   readonly actions: BoardMutations;
   readonly openCardDetail: (cardId: string, trigger: HTMLButtonElement) => void;
+  readonly startSpotlight?: (target: SpotlightTarget) => void;
 }
 
 export const BoardWorkspaceContext =

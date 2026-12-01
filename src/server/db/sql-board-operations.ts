@@ -7,6 +7,8 @@ import {
   decideColumnAction,
   decideCommentDelete,
   decideGroupAction,
+  isReadySignalAvailable,
+  isSpotlightAvailable,
   type BoardPolicyContext,
   type BoardPolicyDenialReason,
   type CardGroupPolicyFacts,
@@ -24,6 +26,7 @@ import {
   type BoardSettingsDTO,
   type BoardTemplateId,
   type ColumnAccent,
+  type SpotlightTarget,
 } from '../../lib/board-types';
 import { applyTimerChange } from '../domain/timer';
 import {
@@ -246,7 +249,9 @@ const BOARD_FACILITATOR_MESSAGES: Record<
   | 'timer:update'
   | 'board:rename'
   | 'board:set-private-mode'
-  | 'board:set-lock',
+  | 'board:set-lock'
+  | 'ready:reset'
+  | 'spotlight:set',
   string
 > = {
   'voting:configure': 'Only a Facilitator can change Voting settings or reset Votes.',
@@ -256,6 +261,8 @@ const BOARD_FACILITATOR_MESSAGES: Record<
   'board:rename': 'Only a Facilitator can rename the Board.',
   'board:set-private-mode': 'Only a Facilitator can change Private Mode.',
   'board:set-lock': 'Only a Facilitator can Lock or Unlock the Board.',
+  'ready:reset': 'Only a Facilitator can reset Ready Signals.',
+  'spotlight:set': 'Only a Facilitator can change the Spotlight.',
 };
 
 const COLUMN_FACILITATOR_MESSAGES: Record<
@@ -279,6 +286,8 @@ function authorizeCommandAccess(
     case 'timer:update':
     case 'board:rename':
     case 'board:set-private-mode':
+    case 'ready:reset':
+    case 'spotlight:set':
     case 'board:set-lock': {
       const decision = decideBoardAction(policyBoard, command.type);
       if (decision.allowed) return null;
@@ -301,6 +310,7 @@ function authorizeCommandAccess(
       return decision.allowed ? null : BOARD_LOCKED_ERROR;
     }
 
+    case 'ready:set':
     case 'vote:change':
     case 'card:create':
     case 'card:update':
@@ -559,6 +569,7 @@ export class SqlBoardOperations {
     if (!this.hasBoardsTable()) {
       return null;
     }
+    this.ensureSchema();
 
     const boardRow = this.sql.get<BoardDbRow>(
       'SELECT * FROM boards WHERE id = ?',
@@ -618,7 +629,22 @@ export class SqlBoardOperations {
       votes,
       reactions,
       comments,
+      readyParticipantHashes: this.sql.all<{ participant_token_hash: string }>(
+        'SELECT participant_token_hash FROM ready_signals WHERE board_id = ?',
+        boardId,
+      ).map((row) => row.participant_token_hash),
+      spotlight: this.sql.get<SpotlightTarget & Record<string, unknown>>(
+        'SELECT target_type AS type, target_id AS id FROM board_spotlights WHERE board_id = ?',
+        boardId,
+      ) ?? null,
     };
+  }
+
+  private hasSpotlightTarget(boardId: string, target: SpotlightTarget): boolean {
+    const query = target.type === 'card'
+      ? 'SELECT id FROM cards WHERE board_id = ? AND id = ? AND group_id IS NULL'
+      : 'SELECT id FROM card_groups WHERE board_id = ? AND id = ?';
+    return Boolean(this.sql.get(query, boardId, target.id));
   }
 
   deleteBoard(boardId: string): boolean {
@@ -776,6 +802,7 @@ export class SqlBoardOperations {
         message: 'Board not found or expired.',
       };
     }
+    this.ensureSchema();
     this.sql.exec('PRAGMA foreign_keys = ON');
 
     return this.sql.transaction((): BoardMutationOutcome => {
@@ -816,6 +843,15 @@ export class SqlBoardOperations {
       const nextVersion = board.version + 1;
       const rawEvents: RawBoardMutationEvent[] = [];
 
+      const clearSpotlight = () =>
+        this.sql.run('DELETE FROM board_spotlights WHERE board_id = ?', boardId).changes;
+
+      const publishFacilitation = () => {
+        if (!rawEvents.some((event) => event.type === 'facilitation:updated')) {
+          rawEvents.push({ type: 'facilitation:updated', version: nextVersion });
+        }
+      };
+
       const finalize = (
         version: number,
         lastActiveAt: number,
@@ -827,6 +863,14 @@ export class SqlBoardOperations {
             code: 'BOARD_NOT_FOUND',
             message: 'Board not found or expired.',
           };
+        }
+        if (snapshot.spotlight && (
+          !isSpotlightAvailable(snapshot.board) ||
+          !this.hasSpotlightTarget(boardId, snapshot.spotlight)
+        )) {
+          clearSpotlight();
+          snapshot.spotlight = null;
+          publishFacilitation();
         }
         return {
           ok: true,
@@ -847,11 +891,65 @@ export class SqlBoardOperations {
         );
       };
 
+      const clearReadySignals = () =>
+        this.sql.run('DELETE FROM ready_signals WHERE board_id = ?', boardId).changes;
+
       switch (command.type) {
+        case 'ready:set':
+        case 'ready:reset': {
+          if (command.type === 'ready:set' && !isReadySignalAvailable(board)) {
+            return {
+              ok: false,
+              code: 'FORBIDDEN',
+              message: 'Ready Signals are available during Private Mode or Blind Voting.',
+            };
+          }
+          const changes = command.type === 'ready:reset'
+            ? clearReadySignals()
+            : this.sql.run(
+              command.ready
+                ? 'INSERT OR IGNORE INTO ready_signals (board_id, participant_token_hash) VALUES (?, ?)'
+                : 'DELETE FROM ready_signals WHERE board_id = ? AND participant_token_hash = ?',
+              boardId,
+              actor.participantHash,
+            ).changes;
+          if (changes === 0) return finalize(board.version, board.lastActiveAt);
+          bumpBoard();
+          publishFacilitation();
+          return finalize(nextVersion, now);
+        }
+
+        case 'spotlight:set': {
+          const { target } = command;
+          if (!isSpotlightAvailable(board)) return PRIVATE_MODE_ERROR;
+          if (target && !this.hasSpotlightTarget(boardId, target)) {
+            return {
+              ok: false,
+              code: 'NOT_FOUND',
+              message: 'Choose a standalone Card or Card Group on this Board.',
+            };
+          }
+          const changes = target
+            ? this.sql.run(
+              `INSERT INTO board_spotlights (board_id, target_type, target_id) VALUES (?, ?, ?)
+               ON CONFLICT (board_id) DO UPDATE SET target_type = excluded.target_type, target_id = excluded.target_id
+               WHERE target_type != excluded.target_type OR target_id != excluded.target_id`,
+              boardId,
+              target.type,
+              target.id,
+            ).changes
+            : clearSpotlight();
+          if (changes === 0) return finalize(board.version, board.lastActiveAt);
+          bumpBoard();
+          publishFacilitation();
+          return finalize(nextVersion, now);
+        }
+
         case 'voting:configure':
         case 'voting:reset': {
           if (command.type === 'voting:configure') {
             configureVoting(this.sql, board, command);
+            if (board.blindVoting && command.blindVoting === false) clearReadySignals();
           } else {
             this.sql.run('DELETE FROM votes WHERE board_id = ?', boardId);
           }
@@ -947,6 +1045,7 @@ export class SqlBoardOperations {
             return finalize(board.version, board.lastActiveAt);
           }
 
+          if (!command.isBlurred) clearReadySignals();
           this.sql.run(
             'UPDATE boards SET is_blurred = ?, version = ?, last_active_at = ? WHERE id = ?',
             command.isBlurred ? 1 : 0,
@@ -963,6 +1062,9 @@ export class SqlBoardOperations {
             return finalize(board.version, board.lastActiveAt);
           }
 
+          if (command.isLocked && clearReadySignals() > 0) {
+            publishFacilitation();
+          }
           this.sql.run(
             'UPDATE boards SET is_locked = ?, version = ?, last_active_at = ? WHERE id = ?',
             command.isLocked ? 1 : 0,

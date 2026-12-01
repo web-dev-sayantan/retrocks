@@ -66,6 +66,7 @@ function makeBoard(): BoardViewDTO {
     maxVotesPerCard: null,
     remainingVotes: 5,
     isFacilitator: true,
+    facilitation: { myReady: false, readyCount: null, spotlight: null },
     timer: { endsAt: null, remainingMs: null, durationMs: null },
     version: 1,
     retentionDays: 90,

@@ -4,9 +4,11 @@ status: accepted
 
 # Persisted Facilitation Signals in SQLite
 
-**Implementation status.** Ready Signal, Spotlight Mode, and ELMO Pulse are planned. The accepted status records the storage decision. Implementation still requires the Board controls, commands, and SQLite schema changes described by this design. [Ready Signal issue](https://github.com/web-dev-sayantan/retrocks/issues/150) · [Spotlight Mode issue](https://github.com/web-dev-sayantan/retrocks/issues/151)
+**Implementation status.** Ready Signal and Spotlight Mode are implemented. ELMO Pulse remains planned. [Ready Signal issue](https://github.com/web-dev-sayantan/retrocks/issues/150) · [Spotlight Mode issue](https://github.com/web-dev-sayantan/retrocks/issues/151)
 
 Persist Ready Signal and ELMO Pulse state in SQLite child tables (`ready_signals` and `spotlight_elmos`, keyed by `board_id` and `participant_token_hash`) inside `SqlBoardOperations`. This design shares the implementation across Cloudflare Durable Objects and Node SQLite under ADR-0002, survives reloads, and lets reset rules run in the same transaction as the triggering Board mutation.
+
+Spotlight Mode stores one target per Board in `board_spotlights`. Entering Private Mode, locking the Board, or invalidating the selected target clears it in the same transaction.
 
 ## Considered Options
 

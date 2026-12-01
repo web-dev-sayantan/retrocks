@@ -513,6 +513,15 @@ export default function CardItem(props: CardItemProps) {
                   finalFocus={cardEdit.isEditing() ? 'none' : undefined}
                   class="board-popover max-h-[min(50dvh,var(--available-height))] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-md border border-border bg-surface p-1 text-text"
                 >
+                  <Show when={workspace.startSpotlight && props.card.groupId === null && !props.card.pending}>
+                    <MenuItem
+                      value="spotlight"
+                      class={menuItemClass}
+                      onSelect={() => workspace.startSpotlight?.({ type: 'card', id: props.card.id })}
+                    >
+                      Spotlight Card
+                    </MenuItem>
+                  </Show>
                   <Show when={canManage()}>
                     <MenuItem value="edit" class={menuItemClass} onSelect={startEdit}>
                       <PencilIcon /> Edit Card

@@ -119,6 +119,85 @@ async function setupBoard(options: Record<string, unknown> = {}) {
 }
 
 describe('Unified Board command dispatcher', () => {
+  it('shares the Facilitator’s Spotlight and ends it when the target is no longer eligible', async () => {
+    const { board, facilitator, participant, read, dispatch, actionDispatch } = await setupBoard();
+    const [column] = board.columns;
+    const createCard = async (content: string) => {
+      const { result } = await dispatch(participant, { type: 'card:create', columnId: column.id, content });
+      const event = result.events.find((event) => event.type === 'card:upserted');
+      if (!event) throw new Error('Expected a new Card');
+      return event.card.id;
+    };
+    const firstId = await createCard('First topic');
+    const secondId = await createCard('Second topic');
+    const target = { type: 'card', id: firstId } as const;
+    const start = { type: 'spotlight:set', target } as const;
+
+    expect((await actionDispatch(participant, start)).result).toMatchObject({ ok: false, code: 'FORBIDDEN' });
+    await dispatch(facilitator, start);
+    expect((await read(participant)).result?.facilitation.spotlight).toEqual(target);
+
+    const merge = await dispatch(facilitator, {
+      type: 'group:merge', cardId: secondId, targetType: 'card', targetId: firstId,
+    });
+    expect((await read(participant)).result?.facilitation.spotlight).toBeNull();
+    expect(merge.result.events).toContainEqual(expect.objectContaining({
+      type: 'facilitation:updated', version: merge.result.version,
+    }));
+    const group = (await read(facilitator)).result?.groups[0];
+    if (!group) throw new Error('Expected a Card Group');
+    const groupTarget = { type: 'group', id: group.id };
+
+    await dispatch(facilitator, { type: 'spotlight:set', target: groupTarget });
+    expect((await read(participant)).result?.facilitation.spotlight).toEqual(groupTarget);
+    await dispatch(facilitator, { type: 'board:set-private-mode', isBlurred: true });
+    expect((await read(participant)).result?.facilitation.spotlight).toBeNull();
+    expect((await actionDispatch(facilitator, start)).result).toMatchObject({ ok: false });
+
+    await dispatch(facilitator, { type: 'board:set-private-mode', isBlurred: false });
+    await dispatch(facilitator, { type: 'spotlight:set', target: groupTarget });
+    await dispatch(facilitator, { type: 'group:dissolve', groupId: group.id });
+    expect((await read(participant)).result?.facilitation.spotlight).toBeNull();
+    await dispatch(facilitator, start);
+    await dispatch(facilitator, { type: 'board:set-lock', isLocked: true });
+    expect((await read(participant)).result?.facilitation.spotlight).toBeNull();
+  });
+
+  it('persists one anonymous Ready Signal per Participant and clears signals on reveal or lock', async () => {
+    const { facilitator, participant, otherParticipant, read, dispatch, actionDispatch } =
+      await setupBoard({ isBlurred: true });
+
+    const signal = { type: 'ready:set', ready: true };
+    await dispatch(participant, signal);
+    await dispatch(participant, signal);
+    expect((await actionDispatch(participant, { type: 'ready:reset' })).result).toMatchObject({
+      ok: false, code: 'FORBIDDEN',
+    });
+    expect((await read(participant)).result?.facilitation).toMatchObject({ myReady: true, readyCount: null });
+    expect((await read(otherParticipant)).result?.facilitation).toMatchObject({ myReady: false, readyCount: null });
+    expect((await read(facilitator)).result?.facilitation.readyCount).toBe(1);
+
+    await dispatch(participant, { ...signal, ready: false });
+    expect((await read(facilitator)).result?.facilitation.readyCount).toBe(0);
+    await dispatch(participant, signal);
+    await dispatch(facilitator, { type: 'ready:reset' });
+    expect((await read(participant)).result?.facilitation.myReady).toBe(false);
+
+    await dispatch(participant, signal);
+    await dispatch(facilitator, { type: 'voting:configure', blindVoting: true });
+    await dispatch(facilitator, { type: 'board:set-private-mode', isBlurred: false });
+    expect((await read(participant)).result?.facilitation.myReady).toBe(false);
+    await dispatch(participant, signal);
+    await dispatch(facilitator, { type: 'voting:configure', blindVoting: false });
+    expect((await read(facilitator)).result?.facilitation.readyCount).toBe(0);
+
+    await dispatch(facilitator, { type: 'voting:configure', blindVoting: true });
+    await dispatch(participant, signal);
+    await dispatch(facilitator, { type: 'board:set-lock', isLocked: true });
+    expect((await read(participant)).result?.facilitation.myReady).toBe(false);
+    expect((await read(facilitator)).result?.facilitation.readyCount).toBe(0);
+  });
+
   it('replays HTTP and live updates to the same viewer state as a fresh Board load', async () => {
     const { board, origin, facilitator, participant, read, dispatch } = await setupBoard({
       isBlurred: false,
@@ -197,9 +276,11 @@ describe('Unified Board command dispatcher', () => {
       }, 0)).find((event) => event.type === 'group:upserted');
       if (!group) throw new Error('Expected a Card Group');
       await change(facilitator, { type: 'group:move', groupId: otherGroup.group.id, targetColumnId: firstColumn.id });
+      await change(facilitator, { type: 'spotlight:set', target: { type: 'group', id: group.group.id } });
       await change(participant, { type: 'vote:change', targetType: 'group', targetId: group.group.id, delta: 1 });
       await change(participant, { type: 'card:move', cardId: first.card.id, targetColumnId: secondColumn.id });
       await change(facilitator, { type: 'board:set-private-mode', isBlurred: true });
+      await change(participant, { type: 'ready:set', ready: true });
       await change(facilitator, { type: 'voting:configure', blindVoting: true });
       await change(facilitator, { type: 'board:set-private-mode', isBlurred: false });
     } finally {

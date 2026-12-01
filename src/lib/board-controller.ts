@@ -32,7 +32,7 @@ import {
   canUngroupCard,
   toBoardPolicyContext,
 } from './board-permissions';
-import { decideBoardAction, decideColumnAction } from './board-policy';
+import { decideBoardAction, decideColumnAction, isReadySignalAvailable, isSpotlightAvailable } from './board-policy';
 import {
   cloneCardGroup,
   cloneCardView,
@@ -46,12 +46,14 @@ import {
   type ColumnAccent,
   type ColumnDTO,
   type ReactionEmoji,
+  type SpotlightTarget,
 } from './board-types';
 import type { ServerClockSample } from './timer';
 import type { BoardCommand, TimerChange } from './schemas';
 
 type AddColumnPayload = Omit<Extract<BoardCommand, { type: 'column:add' }>, 'type'>;
 type VoteDelta = Extract<BoardCommand, { type: 'vote:change' }>['delta'];
+type ReadyCommand = Extract<BoardCommand, { type: 'ready:set' | 'ready:reset' }>;
 type VotingSettingsPatch = Omit<
   Extract<BoardCommand, { type: 'voting:configure' }>,
   'type'
@@ -141,6 +143,10 @@ export interface BoardController extends BoardMutations {
   saveVotingSettings(patch: VotingSettingsPatch): Promise<BoardMutationResult>;
   resetAllVotes(): Promise<BoardMutationResult>;
   toggleBoardLock(isLocked: boolean): Promise<BoardMutationResult>;
+  isReadySignalPending(): boolean;
+  changeReadySignal(command: ReadyCommand): Promise<BoardMutationResult>;
+  isSpotlightPending(): boolean;
+  changeSpotlight(target: SpotlightTarget | null): Promise<BoardMutationResult>;
   deleteCurrentBoard(): Promise<BoardMutationResult>;
 }
 
@@ -192,6 +198,10 @@ function cloneBoardView(board: BoardViewDTO | null): BoardViewDTO | null {
   return {
     ...board,
     timer: { ...board.timer },
+    facilitation: {
+      ...board.facilitation,
+      spotlight: board.facilitation.spotlight && { ...board.facilitation.spotlight },
+    },
     columns: board.columns.map((c) => ({ ...c })),
     groups: board.groups.map(cloneCardGroup),
     cards: board.cards.map(cloneCardView),
@@ -271,6 +281,13 @@ function applyBoardEvent(
   }
 
   switch (event.type) {
+    case 'facilitation:updated':
+      board.facilitation = {
+        ...event.facilitation,
+        spotlight: event.facilitation.spotlight && { ...event.facilitation.spotlight },
+      };
+      break;
+
     case 'board:updated': {
       const { patch } = event;
       if (patch.title !== undefined) board.title = patch.title;
@@ -1321,6 +1338,38 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
     });
   }
 
+  function isReadySignalPending(): boolean {
+    return isPendingKey('ready');
+  }
+
+  function changeReadySignal(command: ReadyCommand): Promise<BoardMutationResult> {
+    return runGuardedMutation({
+      authorize: (current) =>
+        !isReadySignalPending() &&
+        isReadySignalAvailable(current) &&
+        (command.type === 'ready:set' || current.isFacilitator),
+      pendingKeys: ['ready'],
+      send: (activeBoardId) => dispatchCommand(activeBoardId, command),
+      failureMessage: 'Could not update Ready Signals. Try again.',
+      reportGlobalError: true,
+    });
+  }
+
+  function isSpotlightPending(): boolean {
+    return isPendingKey('spotlight');
+  }
+
+  function changeSpotlight(target: SpotlightTarget | null): Promise<BoardMutationResult> {
+    return runGuardedMutation({
+      authorize: (current) =>
+        !isSpotlightPending() && current.isFacilitator && isSpotlightAvailable(current),
+      pendingKeys: ['spotlight'],
+      send: (activeBoardId) => dispatchCommand(activeBoardId, { type: 'spotlight:set', target }),
+      failureMessage: 'Could not update the Spotlight. Try again.',
+      reportGlobalError: true,
+    });
+  }
+
   function deleteCurrentBoard(): Promise<BoardMutationResult> {
     return runGuardedMutation({
       authorize: (current) => decideBoardAction(toBoardPolicyContext(current), 'board:delete').allowed,
@@ -1374,6 +1423,10 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
     saveVotingSettings,
     resetAllVotes,
     toggleBoardLock,
+    isReadySignalPending,
+    changeReadySignal,
+    isSpotlightPending,
+    changeSpotlight,
     deleteCurrentBoard,
   };
 }

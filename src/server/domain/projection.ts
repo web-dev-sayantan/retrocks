@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { isSpotlightAvailable } from '../../lib/board-policy';
 import {
   isReactionEmoji,
   type BoardEvent,
@@ -248,6 +249,11 @@ export function projectBoardForViewer(
     maxVotesPerCard: board.maxVotesPerCard,
     remainingVotes,
     isFacilitator,
+    facilitation: {
+      myReady: viewerParticipantHash !== null && raw.readyParticipantHashes.includes(viewerParticipantHash),
+      readyCount: isFacilitator ? raw.readyParticipantHashes.length : null,
+      spotlight: isSpotlightAvailable(board) ? raw.spotlight : null,
+    },
     timer: {
       endsAt: board.timerEndsAt,
       remainingMs: board.timerRemainingMs,
@@ -321,6 +327,9 @@ export function projectMutationEventsForViewer(
       }
       case 'timer:updated':
         events.push({ ...rawEvent, timer: projected.timer });
+        break;
+      case 'facilitation:updated':
+        events.push({ ...rawEvent, facilitation: projected.facilitation });
         break;
       case 'board:updated':
         events.push({
