@@ -295,10 +295,10 @@ describe('Inplace top-bar Room name editing', () => {
       <PokerWorkspace room={initial} online={['alex']} status="live" onUnavailable={vi.fn()} onChange={change} />
     ));
 
-    const edit = screen.getByRole('button', { name: 'Edit Room name' });
+    const edit = screen.getByRole('heading', { level: 1 });
     edit.focus();
     expect(edit).toHaveFocus();
-    fireEvent.click(edit, { detail: 0 });
+    fireEvent.keyDown(edit, { key: 'Enter' });
     flush();
     const input = screen.getByRole('textbox', { name: 'Room name' });
     fireEvent.input(input, { target: { value: 'Release Planning' } });
@@ -312,7 +312,7 @@ describe('Inplace top-bar Room name editing', () => {
     expect(input).toHaveValue('Release Planning');
 
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit Room name' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
     expect(change).toHaveBeenCalledTimes(2);
     expect(change).toHaveBeenLastCalledWith({ type: 'rename-room', name: 'Release Planning' });
     expect(screen.queryByText('Rename failed')).not.toBeInTheDocument();

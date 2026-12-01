@@ -149,7 +149,7 @@ export default function CardGroupItem(props: CardGroupItemProps) {
           </CollapsibleTrigger>
 
           <Show when={titleEdit.isEditing() && canManageGroup()}>
-            <div ref={titleEdit.containerRef} class="board-group-editor absolute inset-0 col-start-2 col-end-4 row-start-1 row-end-2 flex min-w-0 items-center gap-1">
+            <div ref={titleEdit.containerRef} class="board-rename-row col-start-2 col-end-4 row-start-1 row-end-2 sm:[--board-rename-size:1.75rem]">
               <input
                 ref={titleEdit.inputRef}
                 type="text"
@@ -157,24 +157,24 @@ export default function CardGroupItem(props: CardGroupItemProps) {
                 readonly={titleEdit.isSaving()}
                 maxlength={MAX_GROUP_TITLE_LENGTH}
                 {...titleEdit.inputProps}
-                class="min-h-0 min-w-0 flex-1 self-stretch rounded-none border-0 bg-transparent px-0 py-0 text-sm leading-5 font-semibold text-text board-focus-ring"
+                class="board-rename-input board-focus-ring text-sm leading-5 font-semibold"
               />
               <button
                 type="button"
                 aria-label="Save Card Group title"
                 disabled={titleEdit.isSaving() || !titleEdit.hasText()}
                 onClick={titleEdit.submit}
-                class="spring-press inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm bg-accent text-accent-contrast hover:opacity-90 board-focus-ring disabled:opacity-50 sm:size-7"
+                class="spring-press board-rename-action board-edit-save board-focus-ring"
               >
-                <LucideIcon icon={Check} />
+                <LucideIcon icon={Check} class="size-4" strokeWidth={2} />
               </button>
               <button
                 type="button"
                 aria-label="Cancel Card Group rename"
                 onClick={titleEdit.cancel}
-                class={actionButtonClass}
+                class="spring-press board-rename-action board-edit-cancel board-focus-ring"
               >
-                <LucideIcon icon={X} />
+                <LucideIcon icon={X} class="size-4" strokeWidth={2} />
               </button>
             </div>
           </Show>

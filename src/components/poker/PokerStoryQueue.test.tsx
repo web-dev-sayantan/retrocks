@@ -380,7 +380,9 @@ test('a Facilitator can cast, clear, and reveal votes through named agent contro
   ] });
   expect(reveal.ok, reveal.error?.message).toBe(true);
   const ballots = await within(active).findByRole('list', { name: 'Revealed votes' });
-  expect(within(ballots).getByRole('listitem')).toHaveTextContent('Alex (you)8');
+  const ballot = within(ballots).getByRole('listitem');
+  expect(within(ballot).getByText('Alex (you)')).toBeVisible();
+  expect(within(ballot).getByText('8', { exact: true })).toBeVisible();
 });
 
 test('Close Room always confirms when no unresolved Voting Round is active and requires agent approval', async () => {
@@ -1071,10 +1073,10 @@ test('a Facilitator can edit unlocked Story titles inplace from the sidebar via 
   const queue = screen.getByRole('list', { name: 'Story queue' });
   const [firstRow, secondRow] = within(queue).getAllByRole('listitem');
 
-  const edit = within(firstRow).getByRole('button', { name: 'Edit title for Save checkout' });
+  const edit = within(firstRow).getByText('Save checkout');
   edit.focus();
   expect(edit).toHaveFocus();
-  fireEvent.click(edit, { detail: 0 });
+  fireEvent.keyDown(edit, { key: 'Enter' });
   const firstInput = await within(firstRow).findByRole('textbox', { name: 'Edit Story title' });
   expect(firstInput).toHaveValue('Save checkout');
   expect(within(firstRow).queryByRole('button', { name: 'Save title' })).toBeNull();
@@ -1100,7 +1102,7 @@ test('a Facilitator can edit unlocked Story titles inplace from the sidebar via 
   }));
   await waitFor(() => expect(within(firstRow).queryByRole('textbox', { name: 'Edit Story title' })).toBeNull());
   expect(change).toHaveBeenCalledTimes(2);
-  expect(within(firstRow).getByRole('button', { name: 'Edit title for Save express checkout' })).toHaveFocus();
+  expect(within(firstRow).getByText('Save express checkout')).toHaveFocus();
   expect(within(firstRow).getByText('Save express checkout')).toBeVisible();
 
   change.mockClear();
@@ -1169,7 +1171,7 @@ test('a Facilitator can edit the active Story title inplace on the stage heading
   }));
   expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(await within(stage).findByText('Save checkout v2')).toBeVisible();
-  expect(within(stage).getByRole('button', { name: 'Edit title for Save checkout v2' })).toHaveFocus();
+  expect(within(stage).getByText('Save checkout v2')).toHaveFocus();
 
   change.mockClear();
   fireDoubleTap(within(stage).getByText('Save checkout v2'));

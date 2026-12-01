@@ -118,7 +118,7 @@ export default function PokerRoomSharing(props: { roomId: string; isFacilitator:
 
   return (
     <Dialog open={open()} onOpenChange={setOpen}>
-      <DialogTrigger class="poker-bar-pill spring-press board-focus-ring">
+      <DialogTrigger class="poker-primary spring-press board-focus-ring">
         <LucideIcon icon={Share2} class="size-3.5 shrink-0" strokeWidth={1.9} />
         <span>Share</span>
       </DialogTrigger>

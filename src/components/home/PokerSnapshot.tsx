@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import {
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -15,7 +16,7 @@ import {
   Trash2,
   Users,
 } from 'lucide';
-import { For, Show, createSignal, onSettled } from 'solid-js';
+import { For, Show, createSignal, flush, onSettled } from 'solid-js';
 
 import { POKER_DEFAULT_ROOM_NAME } from '../../lib/poker-types';
 import LucideIcon from '../LucideIcon';
@@ -117,6 +118,7 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
       if (paused() || hovered()) return;
       const nextIndex = (frameIndex() + 1) % POKER_FRAMES.length;
       setFrameIndex(nextIndex);
+      flush();
       syncCursorPoint(nextIndex);
     }, 1500);
 
@@ -132,56 +134,63 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
         aria-hidden={props.decorative === false ? undefined : 'true'}
         class="home-preview-frame poker-snapshot flex h-full min-w-0 flex-col overflow-clip rounded-lg border border-border bg-canvas select-none"
       >
-        {/* Top room bar */}
-        <div class="poker-snap-bar">
-          <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-            <p class="max-w-[14rem] truncate text-[13px] font-semibold tracking-[-0.015em] text-text">
-              {roomTitle()}
-            </p>
-            <span class="poker-snap-chip poker-snap-chip-deck">
-              <LucideIcon icon={Layers} class="size-3 shrink-0 text-text-muted" strokeWidth={1.9} />
-              <span>T-shirt</span>
-              <LucideIcon icon={ChevronDown} class="size-2.5 shrink-0 text-text-muted" strokeWidth={2} />
-            </span>
-            <span class="poker-snap-chip">
-              <LucideIcon icon={Users} class="size-3 shrink-0 text-accent" strokeWidth={2} />
-              <span>4</span>
-            </span>
-          </div>
+        {/* Editorial masthead matching PokerWorkspace */}
+        <div class="board-masthead border-b border-border px-3 py-2.5 sm:px-4 sm:py-3">
+          <p class="flex items-center gap-1.5 text-[11px] font-medium text-text-muted">
+            <LucideIcon icon={Layers} class="size-3 shrink-0 text-accent" strokeWidth={1.9} />
+            <span>Pointing Poker</span>
+          </p>
+          <p class="mt-0.5 truncate font-(family-name:--board-display) text-[clamp(1.2rem,3.4cqi,1.65rem)] leading-tight tracking-[-0.04em] text-text">
+            {roomTitle()}
+          </p>
 
-          <div class="flex shrink-0 items-center gap-1.5 text-text-muted">
-            <span class="poker-snap-share">
-              <LucideIcon icon={Share2} class="size-3 shrink-0" strokeWidth={1.9} />
-              <span>Share</span>
-            </span>
-            <span class="h-3.5 w-px bg-border/70" />
-            <LucideIcon icon={SquareCheck} class="size-3.5 shrink-0" strokeWidth={1.85} />
-            <LucideIcon icon={Trash2} class="size-3.5 shrink-0" strokeWidth={1.85} />
+          <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <span class="poker-snap-control">
+                <LucideIcon icon={Layers} class="size-3 shrink-0 text-text-muted" strokeWidth={1.9} />
+                <span>T-shirt</span>
+                <LucideIcon icon={ChevronDown} class="size-2.5 shrink-0 text-text-muted" strokeWidth={2} />
+              </span>
+              <span class="inline-flex items-center gap-1 text-[11px] font-medium text-text tabular-nums">
+                <LucideIcon icon={Users} class="size-3 shrink-0 text-accent" strokeWidth={2} />
+                <span>4</span>
+              </span>
+            </div>
+
+            <div class="flex shrink-0 items-center gap-1.5 text-text-muted">
+              <span class="poker-snap-control bg-surface">
+                <LucideIcon icon={Share2} class="size-3 shrink-0" strokeWidth={1.9} />
+                <span>Share</span>
+              </span>
+              <span class="h-3.5 w-px bg-border/70" />
+              <LucideIcon icon={SquareCheck} class="size-3.5 shrink-0" strokeWidth={1.85} />
+              <LucideIcon icon={Trash2} class="size-3.5 shrink-0" strokeWidth={1.85} />
+            </div>
           </div>
         </div>
 
-        {/* Split queue rail + stage */}
+        {/* Cardless split queue + active story stage */}
         <div class="poker-snap-split flex-1">
-          {/* Left Story queue rail */}
+          {/* Left Story queue */}
           <div class="poker-snap-rail">
-            <div class="flex items-center justify-between gap-2 px-3 py-2 text-[11px] text-text-muted">
+            <div class="poker-snap-section-cap poker-snap-queue-cap">
               <div class="flex min-w-0 items-center gap-1.5">
-                <p class="shrink-0 font-semibold">Story queue</p>
-                <span class="poker-snap-mobile-only shrink-0 text-[10px]">
+                <p class="poker-snap-section-heading shrink-0">Story queue</p>
+                <span class="poker-snap-mobile-only shrink-0 text-[10px] text-text-muted">
                   {isConfirmed() ? '2/3' : '1/3'}
                 </span>
-                <span class="poker-snap-mobile-only truncate text-[10px] font-normal">
+                <span class="poker-snap-mobile-only truncate text-[10px] font-normal text-text-muted">
                   {activeStory()}
                 </span>
               </div>
-              <span class="poker-snap-desktop-only shrink-0">
+              <span class="poker-snap-desktop-only shrink-0 text-[10px] font-medium text-text-muted tabular-nums">
                 {isConfirmed() ? '2 / 3' : '1 / 3'}
               </span>
-              <LucideIcon icon={ChevronDown} class="poker-snap-mobile-only size-3 shrink-0" strokeWidth={2} />
+              <LucideIcon icon={ChevronDown} class="poker-snap-mobile-only size-3 shrink-0 text-text-muted" strokeWidth={2} />
             </div>
 
             <div class="poker-snap-queue-body">
-              <div class="grid gap-1.5 px-2.5 pb-2">
+              <div class="grid gap-1.5 py-2">
                 <div class="poker-snap-input">Add a Story…</div>
                 <div class="flex gap-1.5">
                   <span class="poker-snap-quick-btn poker-snap-quick-btn-primary">
@@ -195,18 +204,16 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
                 </div>
               </div>
 
-              <div class="flex-1 py-0.5">
+              <div class="border-t border-border">
                 <div class="poker-snap-row">
-                  <div class="flex items-center gap-2">
+                  <div class="flex items-center gap-1.5">
                     <LucideIcon icon={CheckCircle2} class="size-3 shrink-0 text-accent" strokeWidth={2.2} />
                     <p class="min-w-0 flex-1 truncate text-[11px] font-medium text-text-muted">
                       Export CSV summary
                     </p>
                     <span class="inline-flex shrink-0 items-center gap-1 text-text-muted">
                       <LucideIcon icon={Lock} class="size-2.5" strokeWidth={2} />
-                      <span class="rounded-full bg-surface-subtle px-1.5 py-0.5 text-[10px] font-semibold leading-none text-text">
-                        M
-                      </span>
+                      <span class="poker-snap-est-badge">M</span>
                     </span>
                   </div>
                 </div>
@@ -217,7 +224,7 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
                     isConfirmed() ? 'poker-snap-row-active' : '',
                   ]}
                 >
-                  <div class="flex items-center gap-2">
+                  <div class="flex items-center gap-1.5">
                     <LucideIcon
                       icon={isConfirmed() ? CircleDot : Circle}
                       class={[
@@ -246,7 +253,7 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
                     !isConfirmed() ? 'poker-snap-row-active' : '',
                   ]}
                 >
-                  <div class="flex items-center gap-2">
+                  <div class="flex items-center gap-1.5">
                     <LucideIcon
                       icon={isConfirmed() ? CheckCircle2 : CircleDot}
                       class="size-3 shrink-0 text-accent"
@@ -263,13 +270,11 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
                     <Show when={isConfirmed()}>
                       <span class="home-preview-done-pop inline-flex shrink-0 items-center gap-1 text-accent">
                         <LucideIcon icon={Lock} class="size-2.5" strokeWidth={2} />
-                        <span class="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-accent">
-                          S
-                        </span>
+                        <span class="poker-snap-est-badge bg-accent/15 text-accent">S</span>
                       </span>
                     </Show>
                   </div>
-                  <div class="mt-1.5 flex items-center gap-1.5 text-text-muted">
+                  <div class="mt-1 flex items-center gap-1.5 text-text-muted">
                     <span class="poker-snap-row-pill">
                       {isConfirmed() ? 'Estimated' : 'Selected'}
                     </span>
@@ -285,109 +290,153 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
             </div>
           </div>
 
-          {/* Right Voting stage */}
+          {/* Right Active Story stage */}
           <div class="poker-snap-stage">
-            <div class="flex flex-col items-center gap-1">
-              <p class="text-[11px] font-medium text-text-muted">
-                {isPicking() ? 'Voting in progress' : isConfirmed() ? 'Estimate locked' : 'Revealed votes'}
+            <div class="poker-snap-section-cap poker-snap-stage-cap">
+              <p class="poker-snap-section-heading">Active Story</p>
+              <p class="inline-flex items-center gap-1.5 text-[11px] font-medium text-text-muted tabular-nums">
+                <Show
+                  when={isConfirmed()}
+                  fallback={
+                    <>
+                      <span aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-accent" />
+                      <span>{isPicking() ? '3 of 4 voted' : 'Revealed'}</span>
+                    </>
+                  }
+                >
+                  <LucideIcon icon={Check} class="size-3 shrink-0 text-accent" strokeWidth={2.3} />
+                  <span>Estimate recorded</span>
+                </Show>
               </p>
-              <p class="text-[14px] font-semibold tracking-[-0.025em] text-text text-balance">
-                {defaultStory}
-              </p>
-              <div
-                class={[
-                  'poker-snap-spread transition-opacity duration-200',
-                  isRevealed() ? 'opacity-100' : 'opacity-65',
-                ]}
-              >
-                <Show when={isRevealed()} fallback={<span>3 of 4 voted</span>}>
-                  <span>
-                    <strong class="font-semibold text-text">S</strong> ×2
-                  </span>
-                  <span class="opacity-35">/</span>
-                  <span>
-                    <strong class="font-semibold text-text">M</strong> ×1
-                  </span>
+            </div>
+
+            <div class="flex flex-col gap-2.5 pt-2.5">
+              <div class="grid justify-items-start gap-1.5">
+                <p class="font-(family-name:--board-display) text-[clamp(1.125rem,2.8cqi,1.45rem)] leading-[1.14] tracking-[-0.035em] text-text text-pretty">
+                  {defaultStory}
+                </p>
+                <Show when={isConfirmed()}>
+                  <p class="home-preview-done-pop poker-snap-accepted-pill">
+                    <LucideIcon icon={Check} class="size-3 shrink-0 text-accent" strokeWidth={2.4} />
+                    <span>Accepted Estimate</span>
+                    <strong class="font-bold">S</strong>
+                  </p>
                 </Show>
               </div>
-            </div>
 
-            <div class="flex flex-col items-center gap-1.5">
-              <div class="poker-snap-seats">
-                <For each={ballots()}>
-                  {(ballot) => (
-                    <div class="flex flex-col items-center gap-1">
-                      <span
-                        class={[
-                          'poker-snap-seat-card home-preview-card-transition',
-                          isPicking()
-                            ? 'home-preview-seat-facedown'
-                            : isAnimated()
-                              ? 'home-preview-seat-revealed'
-                              : '',
-                        ]}
-                        data-ready={isPicking() ? 'true' : undefined}
-                        data-self={isRevealed() && ballot.self ? 'true' : undefined}
-                        data-consensus={isRevealed() && ballot.consensus ? 'true' : undefined}
-                        style={{ '--seat-delay': ballot.delay }}
-                      >
-                        {isPicking() ? '·' : ballot.value}
+              <div class="poker-snap-table">
+                <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <p class="text-[11px] font-semibold text-text">
+                    {isRevealed() ? 'Revealed votes' : 'Participants'}
+                  </p>
+                  <Show when={isRevealed()}>
+                    <div class="flex flex-wrap items-center gap-1 text-[10px] text-text-muted tabular-nums">
+                      <span class="poker-snap-spread-chip">
+                        <strong class="font-semibold text-text">S</strong> ×2
                       </span>
-                      <span
-                        class={[
-                          'inline-flex max-w-[6.5rem] items-center gap-1 text-[10px]',
-                          ballot.self ? 'poker-snap-seat-self' : 'font-medium text-text',
-                        ]}
-                      >
-                        <span class="size-1.5 shrink-0 rounded-full bg-accent" />
-                        <span class="truncate">
-                          {ballot.name}
-                          {ballot.self ? ' (you)' : ''}
-                        </span>
+                      <span class="poker-snap-spread-chip">
+                        <strong class="font-semibold text-text">M</strong> ×1
                       </span>
                     </div>
-                  )}
-                </For>
-              </div>
-              <p class="text-[10px] text-text-muted">Did not vote: Maya</p>
-            </div>
+                  </Show>
+                </div>
 
-            <div class="poker-snap-hand">
-              <p class="text-[10px] font-semibold text-text-muted">
-                {isPicking() ? 'Your hand' : 'Accepted Estimate'}
-              </p>
-              <div class="poker-snap-deck">
-                <For each={deck}>
-                  {(value) => (
-                    <span
-                      ref={(el) => {
-                        if (value === 'S') tileSEl = el;
-                      }}
-                      class={[
-                        'poker-snap-tile home-preview-tile-transition',
-                        isAnimated() && value === 'S' && (isPicking() || isConfirmed())
-                          ? 'home-preview-tile-picked'
-                          : '',
-                      ]}
-                      data-voted-hint={isRevealed() && votedChoices.has(value) ? 'true' : undefined}
-                    >
-                      {value}
-                    </span>
-                  )}
-                </For>
+                <div class="poker-snap-seats">
+                  <For each={ballots()}>
+                    {(ballot) => (
+                      <div class="flex flex-col items-center gap-1">
+                        <span
+                          class={[
+                            'poker-snap-seat-card home-preview-card-transition',
+                            isPicking()
+                              ? ''
+                              : isAnimated()
+                                ? 'home-preview-seat-revealed'
+                                : '',
+                          ]}
+                          data-seat-state={isPicking() ? 'voted' : 'revealed'}
+                          data-self={ballot.self ? 'true' : undefined}
+                          data-consensus={isRevealed() && ballot.consensus ? 'true' : undefined}
+                          style={{ '--seat-delay': ballot.delay }}
+                        >
+                          <Show when={isPicking()} fallback={ballot.value}>
+                            <LucideIcon icon={Check} class="size-3.5" strokeWidth={2.4} />
+                          </Show>
+                        </span>
+                        <span
+                          class={[
+                            'inline-flex max-w-[5.75rem] items-center gap-1 text-[10px]',
+                            ballot.self ? 'poker-snap-seat-self' : 'font-medium text-text',
+                          ]}
+                        >
+                          <span class="size-1.5 shrink-0 rounded-full bg-accent" />
+                          <span class="truncate">
+                            {ballot.name}
+                            {ballot.self ? ' (you)' : ''}
+                          </span>
+                        </span>
+                      </div>
+                    )}
+                  </For>
+                </div>
+
+                <Show when={isRevealed()}>
+                  <p class="pt-1 text-[10px] text-text-muted">Did not vote: Maya</p>
+                </Show>
               </div>
-              <span
-                ref={confirmBtnEl}
-                class={[
-                  'poker-snap-confirm home-preview-card-transition',
-                  isConfirmed() ? 'home-preview-confirm-active' : '',
-                ]}
-              >
-                {isPicking() ? 'Reveal votes' : isConfirmed() ? 'Confirmed: S' : 'Confirm estimate'}
-              </span>
-              <div class="flex flex-wrap items-center justify-center gap-3 text-[10px] font-medium text-text-muted">
-                <span>Start fresh round</span>
-                <span>Skip Story</span>
+
+              <div class="poker-snap-hand" data-phase={isPicking() ? 'open' : 'revealed'}>
+                <div class="flex w-full flex-wrap items-center justify-between gap-2">
+                  <p class="font-(family-name:--board-display) text-[12px] font-semibold text-text">
+                    {isPicking() ? 'Cast your vote' : 'Accepted Estimate'}
+                  </p>
+                  <Show when={isPicking()}>
+                    <span
+                      ref={confirmBtnEl}
+                      class="poker-snap-confirm home-preview-card-transition"
+                    >
+                      Reveal votes
+                    </span>
+                  </Show>
+                </div>
+
+                <div class="poker-snap-deck">
+                  <For each={deck}>
+                    {(value) => (
+                      <span
+                        ref={(el) => {
+                          if (value === 'S') tileSEl = el;
+                        }}
+                        class={[
+                          'poker-snap-tile home-preview-tile-transition',
+                          isAnimated() && value === 'S' && (isPicking() || isConfirmed())
+                            ? 'poker-snap-tile-picked'
+                            : '',
+                        ]}
+                        data-ballot={isPicking() ? 'true' : undefined}
+                        data-voted-hint={isRevealed() && votedChoices.has(value) ? 'true' : undefined}
+                      >
+                        {value}
+                      </span>
+                    )}
+                  </For>
+                </div>
+
+                <Show when={isRevealed()}>
+                  <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                    <span
+                      ref={confirmBtnEl}
+                      class={[
+                        'poker-snap-confirm home-preview-card-transition',
+                        isConfirmed() ? 'home-preview-confirm-active' : '',
+                      ]}
+                    >
+                      {isConfirmed() ? 'Confirmed: S' : 'Confirm estimate'}
+                    </span>
+                    <span class="text-[10px] font-medium text-text-muted">Start fresh round</span>
+                    <span class="text-[10px] font-medium text-text-muted">Skip Story</span>
+                  </div>
+                </Show>
               </div>
             </div>
           </div>

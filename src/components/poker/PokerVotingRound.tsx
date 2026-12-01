@@ -9,7 +9,6 @@ import PokerEstimateForm from './PokerEstimateForm';
 export default function PokerVotingRound(props: {
   round: PokerRoundView;
   deck: readonly string[];
-  participantCount: number;
   canManage: boolean;
   hasEstimate: boolean;
   busy?: boolean;
@@ -40,31 +39,34 @@ export default function PokerVotingRound(props: {
   }
 
   return (
-    <div class="poker-hand-section">
-      <h3 ref={heading} id={headingId} tabindex={-1} class="sr-only">
-        {open() ? 'Cast your vote' : 'Revealed votes'}
+    <div class="poker-hand-section" data-phase={props.round.phase}>
+      <h3
+        ref={heading}
+        id={headingId}
+        tabindex={-1}
+        class={open() ? 'board-column-display poker-hand-heading board-focus-ring rounded-sm' : 'sr-only'}
+      >
+        {open() ? 'Cast your vote' : 'Round controls'}
       </h3>
       <Show when={open()}>
         {(round) => (
           <>
             <Show when={props.canManage}>
-              <div class="mb-2 flex justify-center">
-                <Button
-                  type="button"
-                  class="poker-primary spring-press board-focus-ring !rounded-full !px-5"
-                  disabled={isBusy() || round().submittedParticipantIds.length === 0}
-                  focusableWhenDisabled
-                  onClick={() => void change({ type: 'reveal', roundId: round().id })}
-                >
-                  Reveal votes
-                </Button>
-              </div>
+              <Button
+                type="button"
+                class="poker-primary spring-press board-focus-ring"
+                disabled={isBusy() || round().submittedParticipantIds.length === 0}
+                focusableWhenDisabled
+                onClick={() => void change({ type: 'reveal', roundId: round().id })}
+              >
+                Reveal votes
+              </Button>
             </Show>
 
             <Show when={deckKey()} keyed>
               {(_deckKey) => (
                 <RadioGroup
-                  class="poker-deck"
+                  class="poker-deck poker-ballot-deck"
                   aria-labelledby={headingId}
                   value={round().ownChoice}
                   readOnly={isBusy()}
@@ -72,7 +74,7 @@ export default function PokerVotingRound(props: {
                 >
                   <For each={props.deck}>
                     {(choice) => (
-                      <Radio class="poker-vote-tile spring-press board-focus-ring" value={choice}>
+                      <Radio class="poker-vote-tile board-focus-ring" value={choice}>
                         {choice}
                       </Radio>
                     )}
@@ -81,7 +83,7 @@ export default function PokerVotingRound(props: {
               )}
             </Show>
 
-            <div class="flex flex-wrap items-center justify-center gap-3 text-xs text-text-muted">
+            <div class="poker-hand-status flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
               <p role="status">
                 {round().ownChoice === null ? 'Your vote is private until reveal.' : `Your vote is ${round().ownChoice}.`}
               </p>
@@ -121,7 +123,7 @@ export default function PokerVotingRound(props: {
               <div class="flex flex-wrap items-center justify-center gap-2">
                 <Button
                   type="button"
-                  class="poker-ghost spring-press board-focus-ring !rounded-full"
+                  class="poker-ghost spring-press board-focus-ring"
                   disabled={isBusy()}
                   focusableWhenDisabled
                   onClick={() => void change({ type: 'restart-round', roundId: round().id })}
@@ -131,7 +133,7 @@ export default function PokerVotingRound(props: {
                 <Show when={round().phase === 'revealed'}>
                   <Button
                     type="button"
-                    class="poker-ghost spring-press board-focus-ring !rounded-full"
+                    class="poker-ghost spring-press board-focus-ring"
                     disabled={isBusy()}
                     focusableWhenDisabled
                     onClick={() => void change({ type: 'skip-story', roundId: round().id })}

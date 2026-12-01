@@ -66,7 +66,9 @@ describe('<CardDetailDrawer />', () => {
     expect(getByText('Let us automate this check.')).toBeInTheDocument();
 
     // Toggle reaction via workspace action
-    fireEvent.click(getByRole('button', { name: /👍/ }));
+    fireEvent.click(getByRole('button', { name: 'Reactions: 1 total' }));
+    flush();
+    fireEvent.click(getByRole('button', { name: '👍 1 reaction' }));
     await Promise.resolve();
     expect(actions.toggleReaction).toHaveBeenCalledWith('card_1', '👍');
 
@@ -286,7 +288,9 @@ describe('<CardDetailDrawer />', () => {
     flush();
 
     expect(queryByRole('button', { name: 'Add reaction' })).not.toBeInTheDocument();
-    expect(getByRole('button', { name: /👍/ })).toBeDisabled();
+    fireEvent.click(getByRole('button', { name: 'Reactions: 1 total' }));
+    flush();
+    expect(getByRole('button', { name: '👍 1 reaction' })).toBeDisabled();
     expect(getByRole('checkbox', { name: 'Action Item' })).toBeDisabled();
     expect(getByRole('checkbox', { name: 'Done' })).toBeDisabled();
     expect(getByLabelText('Action owner')).toBeDisabled();

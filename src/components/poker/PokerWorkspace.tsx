@@ -1,6 +1,6 @@
 import { Button } from '@ui-sdk/solid/button';
-import { Check, Pencil, SquareCheck, Users, X } from 'lucide';
-import { For, Show, createMemo, onSettled } from 'solid-js';
+import { Check, Layers, SquareCheck, Users, X } from 'lucide';
+import { For, Show, createMemo, createUniqueId, onSettled } from 'solid-js';
 
 import { createInlineEditSession, type InlineEditOutcome } from '../../lib/inline-edit';
 import type { PokerChangeOptions, PokerChangeOutcome } from '../../lib/poker-controller';
@@ -84,8 +84,8 @@ export default function PokerWorkspace(props: {
     return toInlineEditOutcome(result);
   }
 
+  const tableHeadingId = createUniqueId();
   let heading!: HTMLHeadingElement;
-  let roomNameButton: HTMLButtonElement | undefined;
   let activeHeading!: HTMLHeadingElement;
 
   const canManage = () => props.room.viewer?.isFacilitator === true;
@@ -95,7 +95,7 @@ export default function PokerWorkspace(props: {
     target: () => props.room.id,
     disabled: () => !canManage(),
     save: saveRoomNameText,
-    fallbackFocus: () => (roomNameButton?.isConnected ? roomNameButton : heading)?.focus(),
+    fallbackFocus: () => heading?.focus(),
     acceptsTarget: (target) => !(target instanceof Element && target.closest('button')),
   });
 
@@ -116,13 +116,36 @@ export default function PokerWorkspace(props: {
   const alertMessage = () => props.error || roomNameEdit.error() || props.claimError || '';
 
   return (
-    <main class="poker-workspace" data-deck-type={props.room.deckType}>
-      <header class="poker-room-bar">
-        <div class="flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3">
-          <Show
-            when={!roomNameEdit.isEditing()}
-            fallback={
-              <div ref={roomNameEdit.containerRef} class="poker-room-title-wrap">
+    <main class="poker-workspace poker-room-frame" data-deck-type={props.room.deckType}>
+      <header class="board-masthead poker-room-bar">
+        <div class="board-container pt-4 sm:pt-5">
+          <p class="flex items-center gap-2 text-sm font-medium text-text-muted">
+            <LucideIcon icon={Layers} class="size-4 text-accent" />
+            Pointing Poker
+          </p>
+          <div class="poker-room-title-wrap mt-2 sm:mt-3" data-renaming={roomNameEdit.isEditing() ? '' : undefined}>
+            <div {...roomNameEdit.triggerProps} class="poker-room-title-label flex min-w-0 items-center gap-2 sm:gap-3">
+              {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Keep the title semantic and expose inline editing on the title itself. */}
+              <h1
+                ref={heading}
+                tabindex={canManage() ? 0 : -1}
+                aria-keyshortcuts={canManage() ? 'Enter F2' : undefined}
+                onKeyDown={(event) => {
+                  if (!canManage() || event.isComposing || (event.key !== 'Enter' && event.key !== 'F2')) return;
+                  event.preventDefault();
+                  roomNameEdit.start();
+                }}
+                title={canManage() ? `${props.room.name} — Double-click or press Enter to rename` : props.room.name}
+                class={[
+                  'board-display-title board-focus-ring min-w-0 wrap-anywhere rounded-sm',
+                  canManage() && 'cursor-text touch-manipulation',
+                ]}
+              >
+                {props.room.name}
+              </h1>
+            </div>
+            <Show when={roomNameEdit.isEditing()}>
+              <div ref={roomNameEdit.containerRef} class="absolute inset-0 flex items-center gap-1.5 sm:gap-2">
                 <input
                   ref={roomNameEdit.inputRef}
                   type="text"
@@ -132,113 +155,90 @@ export default function PokerWorkspace(props: {
                   placeholder={POKER_DEFAULT_ROOM_NAME}
                   maxlength={POKER_ROOM_NAME_LIMIT}
                   {...roomNameEdit.inputProps}
-                  class="poker-input poker-room-title-input board-focus-ring"
+                  class="board-display-title board-focus-ring h-full min-w-0 flex-1 rounded-none bg-transparent text-text"
                 />
-                <div class="poker-room-title-actions">
-                  <Button
-                    type="button"
-                    aria-label="Save Room name"
-                    title="Save Room name"
-                    disabled={roomNameEdit.isSaving() || isBusy()}
-                    focusableWhenDisabled
-                    onClick={roomNameEdit.submit}
-                    class="poker-inline-action poker-inline-action-save spring-press board-focus-ring"
-                  >
-                    <LucideIcon icon={Check} class="size-3.5 shrink-0" strokeWidth={2.2} />
-                  </Button>
-                  <Button
-                    type="button"
-                    aria-label="Cancel Room rename"
-                    title="Cancel Room rename"
-                    onClick={() => {
-                      props.onClearError?.();
-                      roomNameEdit.cancel();
-                    }}
-                    class="poker-inline-action spring-press board-focus-ring"
-                  >
-                    <LucideIcon icon={X} class="size-3.5 shrink-0" strokeWidth={2} />
-                  </Button>
-                </div>
-              </div>
-            }
-          >
-            <div {...roomNameEdit.triggerProps} class="poker-room-title-wrap">
-              <h1
-                ref={heading}
-                tabindex={-1}
-                title={canManage() ? `${props.room.name} — Double-click to rename` : props.room.name}
-                class={[
-                  'poker-room-bar-title board-focus-ring min-w-0 truncate rounded-sm',
-                  canManage() && 'cursor-text touch-manipulation',
-                ]}
-              >
-                {props.room.name}
-              </h1>
-              <Show when={canManage()}>
-                <button
-                  ref={roomNameButton}
+                <Button
                   type="button"
-                  class="poker-inline-action spring-press board-focus-ring shrink-0"
-                  aria-label="Edit Room name"
-                  title="Edit Room name"
-                  onClick={roomNameEdit.start}
+                  aria-label="Save Room name"
+                  title="Save Room name"
+                  disabled={roomNameEdit.isSaving() || isBusy()}
+                  focusableWhenDisabled
+                  onClick={roomNameEdit.submit}
+                  class="poker-inline-action poker-inline-action-save poker-inline-action-stage spring-press board-focus-ring"
                 >
-                  <LucideIcon icon={Pencil} class="size-3.5" />
-                </button>
-              </Show>
-            </div>
-          </Show>
-          <PokerDeckSettings
-            deck={props.room.deck}
-            deckType={props.room.deckType}
-            canManage={props.room.viewer?.isFacilitator === true}
-            busy={isBusy()}
-            onChange={props.onChange}
-            onClearError={props.onClearError}
-          />
-          <p
-            class="poker-bar-chip poker-online-pill tabular-nums"
-            data-state={props.status === 'live' ? 'online' : 'reconnecting'}
-            title={onlineStatusLabel()}
-            aria-live="polite"
-          >
-            <LucideIcon icon={Users} class="poker-online-icon size-3.5 shrink-0" strokeWidth={2} />
-            <span aria-hidden="true">{props.online.length}</span>
-            <span class="sr-only">{onlineStatusLabel()}</span>
-          </p>
+                  <LucideIcon icon={Check} class="size-4" strokeWidth={2.2} />
+                </Button>
+                <Button
+                  type="button"
+                  aria-label="Cancel Room rename"
+                  title="Cancel Room rename"
+                  onClick={() => {
+                    props.onClearError?.();
+                    roomNameEdit.cancel();
+                  }}
+                  class="poker-inline-action poker-inline-action-stage spring-press board-focus-ring"
+                >
+                  <LucideIcon icon={X} class="size-4" strokeWidth={2} />
+                </Button>
+              </div>
+            </Show>
+          </div>
         </div>
 
-        <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <PokerRoomSharing
-            roomId={props.room.id}
-            isFacilitator={props.room.viewer?.isFacilitator ?? false}
-            revision={props.room.facilitatorLinkRevision}
-          />
-          <Show when={props.room.viewer?.isFacilitator}>
-            <span aria-hidden="true" class="mx-0.5 h-4 w-px bg-border/70" />
-            <Button
-              class="poker-icon-btn spring-press board-focus-ring"
-              aria-label="Close Room"
-              title="Close Room"
-              disabled={isBusy()}
-              focusableWhenDisabled
-              onClick={() => void props.onChange({ type: 'close-room' })}
+        <div class="board-container flex flex-wrap items-center justify-between gap-x-5 gap-y-2 pt-3 pb-3 sm:pt-4 sm:pb-4">
+          <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+            <PokerDeckSettings
+              deck={props.room.deck}
+              deckType={props.room.deckType}
+              canManage={canManage()}
+              busy={isBusy()}
+              onChange={props.onChange}
+              onClearError={props.onClearError}
+            />
+            <p
+              class="poker-bar-chip poker-online-pill tabular-nums"
+              data-state={props.status === 'live' ? 'online' : 'reconnecting'}
+              title={onlineStatusLabel()}
+              aria-live="polite"
             >
-              <LucideIcon icon={SquareCheck} class="size-4 shrink-0" strokeWidth={1.85} />
-            </Button>
-            <PokerRoomDeletion roomId={props.room.id} onUnavailable={props.onUnavailable} />
-          </Show>
+              <LucideIcon icon={Users} class="poker-online-icon size-3.5 shrink-0" strokeWidth={2} />
+              <span aria-hidden="true">{props.online.length}</span>
+              <span class="sr-only">{onlineStatusLabel()}</span>
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <PokerRoomSharing
+              roomId={props.room.id}
+              isFacilitator={canManage()}
+              revision={props.room.facilitatorLinkRevision}
+            />
+            <Show when={canManage()}>
+              <span aria-hidden="true" class="mx-0.5 h-4 w-px bg-border/70" />
+              <Button
+                class="poker-icon-btn spring-press board-focus-ring"
+                aria-label="Close Room"
+                title="Close Room"
+                disabled={isBusy()}
+                focusableWhenDisabled
+                onClick={() => void props.onChange({ type: 'close-room' })}
+              >
+                <LucideIcon icon={SquareCheck} class="size-4 shrink-0" strokeWidth={1.85} />
+              </Button>
+              <PokerRoomDeletion roomId={props.room.id} onUnavailable={props.onUnavailable} />
+            </Show>
+          </div>
         </div>
       </header>
 
       <p
         role="alert"
-        class={alertMessage() ? 'poker-error-text border-b border-border/60 px-4 py-2.5 text-sm font-medium sm:px-6' : 'sr-only'}
+        class={alertMessage() ? 'poker-error-text board-container py-2.5 text-sm font-medium' : 'sr-only'}
       >
         {alertMessage()}
       </p>
 
-      <div class="poker-split">
+      <div class="board-container poker-split">
         <PokerStoryQueue
           stories={props.room.stories}
           activeStoryId={props.room.activeStoryId}
@@ -250,48 +250,48 @@ export default function PokerWorkspace(props: {
         />
 
         <section class="poker-stage" aria-labelledby="poker-active-story">
-          <div class="poker-stage-inner">
-            <h2 ref={activeHeading} id="poker-active-story" tabindex={-1} class="sr-only">
+          <div class="poker-section-cap poker-stage-cap">
+            <h2 ref={activeHeading} id="poker-active-story" tabindex={-1} class="poker-section-heading board-focus-ring rounded-sm">
               Active Story
             </h2>
-
+            <Show when={openRound()}>
+              {(round) => (
+                <p class="poker-phase-pill tabular-nums" role="status">
+                  <span aria-hidden="true" class="poker-presence-dot" />
+                  <span>
+                    {round().submittedParticipantIds.length} of {Math.max(props.room.participants.length, round().submittedParticipantIds.length)} voted
+                  </span>
+                </p>
+              )}
+            </Show>
+            <Show when={revealedRound()?.phase === 'accepted'}>
+              <p class="poker-phase-pill">
+                <LucideIcon icon={Check} class="size-3.5 text-accent" strokeWidth={2.2} />
+                Estimate recorded
+              </p>
+            </Show>
+          </div>
+          <div class="poker-stage-inner">
             <Show
               when={activeStory()}
               fallback={
-                <div class="flex flex-1 flex-col items-center justify-center gap-3 py-8 sm:py-14">
-                  <p class="text-lg font-semibold tracking-tight text-text text-balance">
+                <div class="poker-stage-empty">
+                  <span class="poker-empty-deck" aria-hidden="true" />
+                  <p class="board-column-display text-text">
                     {props.room.stories.length === 0
                       ? (props.room.viewer?.isFacilitator ? 'Add a Story to begin estimating' : 'Waiting for Stories')
                       : (props.room.viewer?.isFacilitator ? 'Select a Story from the queue' : 'Waiting for the Facilitator to select a Story')}
                   </p>
                   <p class="max-w-sm text-sm leading-relaxed text-text-muted text-pretty">
                     {props.room.stories.length === 0 && props.room.viewer?.isFacilitator
-                      ? 'Add your first Story in the queue on the left, or adjust the Deck in the top bar anytime.'
+                      ? 'Add your first Story from the queue.'
                       : 'Votes stay private until the Facilitator reveals them.'}
                   </p>
                 </div>
               }
             >
               {(story) => (
-                <div class="flex flex-col items-center gap-2.5">
-                  <Show when={openRound()}>
-                    {(round) => (
-                      <span class="poker-phase-pill tabular-nums">
-                        <span aria-hidden="true" class="poker-presence-dot" />
-                        <span>
-                          {round().submittedParticipantIds.length} of {Math.max(props.room.participants.length, round().submittedParticipantIds.length)} voted
-                        </span>
-                      </span>
-                    )}
-                  </Show>
-                  <Show when={revealedRound()}>
-                    {(round) => (
-                      <span class="poker-phase-pill">
-                        {round().phase === 'accepted' ? 'Estimate recorded' : 'Revealed votes'}
-                      </span>
-                    )}
-                  </Show>
-
+                <div class="poker-story-feature">
                   <PokerStoryTitleEditor
                     story={story()}
                     canEdit={props.room.viewer?.isFacilitator === true}
@@ -308,7 +308,16 @@ export default function PokerWorkspace(props: {
                       <strong class="font-bold">{story().acceptedEstimate}</strong>
                     </p>
                   </Show>
+                </div>
+              )}
+            </Show>
 
+            <Show when={props.room.participants.length > 0 || revealedRound()}>
+              <div class="poker-table">
+                <div class="poker-table-heading">
+                  <h3 id={tableHeadingId} class="text-sm font-semibold text-text">
+                    {revealedRound() ? 'Revealed votes' : 'Participants'}
+                  </h3>
                   <Show when={voteSpread()}>
                     {(spread) => (
                       <div class="poker-spread" aria-label="Vote breakdown">
@@ -316,15 +325,10 @@ export default function PokerWorkspace(props: {
                           when={spread().unanimous}
                           fallback={
                             <For each={spread().entries}>
-                              {([choice, count], idx) => (
-                                <>
-                                  <Show when={idx() > 0}>
-                                    <span aria-hidden="true" class="opacity-35">/</span>
-                                  </Show>
-                                  <span>
-                                    <strong class="font-semibold text-text">{choice}</strong> ×{count}
-                                  </span>
-                                </>
+                              {([choice, count]) => (
+                                <span class="poker-spread-choice">
+                                  <strong class="font-semibold text-text">{choice}</strong> ×{count}
+                                </span>
                               )}
                             </For>
                           }
@@ -337,127 +341,123 @@ export default function PokerWorkspace(props: {
                     )}
                   </Show>
                 </div>
-              )}
-            </Show>
-
-            <Show
-              when={revealedRound()}
-              fallback={
-                <Show when={props.room.participants.length > 0}>
-                  <ul class="poker-seats" aria-label="Participants">
-                    <For each={props.room.participants} keyed={(participant) => participant.id}>
-                      {(participant) => {
-                        const isOnline = () => onlineSet().has(participant().id);
-                        const isSelf = () => participant().id === props.room.viewer?.id;
-                        const hasVoted = () => submitted()?.has(participant().id) ?? false;
-                        return (
-                          <li
-                            class="poker-seat"
-                            data-online={isOnline() ? 'true' : 'false'}
-                            data-self={isSelf() ? 'true' : undefined}
-                          >
-                            <Show when={openRound()}>
-                              <div
-                                class="poker-seat-card"
-                                data-seat-state={hasVoted() ? 'voted' : 'waiting'}
+                <Show
+                  when={revealedRound()}
+                  fallback={
+                    <Show when={props.room.participants.length > 0}>
+                      <ul class="poker-seats" aria-labelledby={tableHeadingId}>
+                        <For each={props.room.participants} keyed={(participant) => participant.id}>
+                          {(participant) => {
+                            const isOnline = () => onlineSet().has(participant().id);
+                            const isSelf = () => participant().id === props.room.viewer?.id;
+                            const hasVoted = () => submitted()?.has(participant().id) ?? false;
+                            return (
+                              <li
+                                class="poker-seat"
+                                data-online={isOnline() ? 'true' : 'false'}
                                 data-self={isSelf() ? 'true' : undefined}
-                                aria-hidden="true"
                               >
-                                <Show when={hasVoted()}>
-                                  <LucideIcon icon={Check} class="size-4" strokeWidth={2.4} />
+                                <Show when={openRound()}>
+                                  <div
+                                    class="poker-seat-card"
+                                    data-seat-state={hasVoted() ? 'voted' : 'waiting'}
+                                    data-self={isSelf() ? 'true' : undefined}
+                                    aria-hidden="true"
+                                  >
+                                    <Show when={hasVoted()}>
+                                      <LucideIcon icon={Check} class="size-4" strokeWidth={2.4} />
+                                    </Show>
+                                  </div>
                                 </Show>
-                              </div>
-                            </Show>
-                            <span class="poker-seat-name inline-flex max-w-full items-center gap-1.5 text-xs">
-                              <span
-                                aria-hidden="true"
-                                class="poker-presence-dot"
-                                data-state={isOnline() ? 'online' : 'offline'}
-                              />
-                              <span class="truncate">
-                                {participant().displayName}
-                                <Show when={isSelf()}> (you)</Show>
-                              </span>
-                            </span>
-                            <span class="sr-only">
-                              {isOnline() ? 'Online' : 'Offline'}
-                              <Show when={submitted()}>
-                                {(ids) => <span>{ids().has(participant().id) ? ', Voted' : ', Awaiting vote'}</span>}
-                              </Show>
-                            </span>
-                            <Show when={participant().isFacilitator}>
-                              <span class="text-[11px] leading-none text-text-muted">Facilitator</span>
-                            </Show>
-                          </li>
-                        );
-                      }}
-                    </For>
-                  </ul>
+                                <span class="poker-seat-name inline-flex max-w-full items-center gap-1.5 text-xs">
+                                  <span
+                                    aria-hidden="true"
+                                    class="poker-presence-dot"
+                                    data-state={isOnline() ? 'online' : 'offline'}
+                                  />
+                                  <span class="truncate">
+                                    {participant().displayName}
+                                    <Show when={isSelf()}> (you)</Show>
+                                  </span>
+                                </span>
+                                <span class="sr-only">
+                                  {isOnline() ? 'Online' : 'Offline'}
+                                  <Show when={submitted()}>
+                                    {(ids) => <span>{ids().has(participant().id) ? ', Voted' : ', Awaiting vote'}</span>}
+                                  </Show>
+                                </span>
+                                <Show when={participant().isFacilitator}>
+                                  <span class="text-[11px] leading-none text-text-muted">Facilitator</span>
+                                </Show>
+                              </li>
+                            );
+                          }}
+                        </For>
+                      </ul>
+                    </Show>
+                  }
+                >
+                  {(round) => (
+                    <>
+                      <ul class="poker-seats" aria-labelledby={tableHeadingId}>
+                        <For each={round().ballots} keyed={(ballot) => ballot.participantId}>
+                          {(ballot) => {
+                            const isOnline = () => onlineSet().has(ballot().participantId);
+                            const isSelf = () => ballot().participantId === props.room.viewer?.id;
+                            const isConsensus = () => voteSpread()?.topChoices.has(ballot().choice) ?? false;
+                            return (
+                              <li
+                                class="poker-seat"
+                                data-online={isOnline() ? 'true' : 'false'}
+                                data-self={isSelf() ? 'true' : undefined}
+                              >
+                                <span
+                                  class="poker-seat-card"
+                                  data-seat-state="revealed"
+                                  data-self={isSelf() ? 'true' : undefined}
+                                  data-consensus={isConsensus() ? 'true' : undefined}
+                                >
+                                  {ballot().choice}
+                                </span>
+                                <span class="poker-seat-name inline-flex max-w-full items-center gap-1.5 text-xs">
+                                  <span
+                                    aria-hidden="true"
+                                    class="poker-presence-dot"
+                                    data-state={isOnline() ? 'online' : 'offline'}
+                                  />
+                                  <span class="truncate">
+                                    {ballot().displayName}
+                                    <Show when={isSelf()}> (you)</Show>
+                                  </span>
+                                </span>
+                              </li>
+                            );
+                          }}
+                        </For>
+                      </ul>
+                      <Show when={nonVoters().length > 0}>
+                        <p class="text-xs text-text-muted wrap-anywhere">
+                          Did not vote: {nonVoters().map((participant) => participant.displayName).join(', ')}
+                        </p>
+                      </Show>
+                    </>
+                  )}
                 </Show>
-              }
-            >
-              {(round) => (
-                <>
-                  <ul class="poker-seats" aria-label="Revealed votes">
-                    <For each={round().ballots} keyed={(ballot) => ballot.participantId}>
-                      {(ballot) => {
-                        const isOnline = () => onlineSet().has(ballot().participantId);
-                        const isSelf = () => ballot().participantId === props.room.viewer?.id;
-                        const isConsensus = () => voteSpread()?.topChoices.has(ballot().choice) ?? false;
-                        return (
-                          <li
-                            class="poker-seat grid justify-items-center"
-                            data-online={isOnline() ? 'true' : 'false'}
-                            data-self={isSelf() ? 'true' : undefined}
-                          >
-                            <span class="poker-seat-name order-2 inline-flex max-w-full items-center gap-1.5 text-xs">
-                              <span
-                                aria-hidden="true"
-                                class="poker-presence-dot"
-                                data-state={isOnline() ? 'online' : 'offline'}
-                              />
-                              <span class="truncate">
-                                {ballot().displayName}
-                                <Show when={isSelf()}> (you)</Show>
-                              </span>
-                            </span>
-                            <span
-                              class="poker-seat-card order-1"
-                              data-seat-state="revealed"
-                              data-self={isSelf() ? 'true' : undefined}
-                              data-consensus={isConsensus() ? 'true' : undefined}
-                            >
-                              {ballot().choice}
-                            </span>
-                          </li>
-                        );
-                      }}
-                    </For>
-                  </ul>
-                  <Show when={nonVoters().length > 0}>
-                    <p class="text-xs text-text-muted">
-                      Did not vote: {nonVoters().map((participant) => participant.displayName).join(', ')}
-                    </p>
-                  </Show>
-                </>
-              )}
+              </div>
             </Show>
           </div>
 
           <Show when={props.room.round}>
             {(round) => (
-              <div class="w-full max-w-176">
-                <PokerVotingRound
-                  round={round()}
-                  deck={props.room.deck}
-                  participantCount={props.room.participants.length}
-                  hasEstimate={activeStory()?.acceptedEstimate !== undefined}
-                  busy={isBusy()}
-                  onSkip={() => activeHeading.focus()}
-                  canManage={props.room.viewer?.isFacilitator === true}
-                  onChange={props.onChange}
-                />
-              </div>
+              <PokerVotingRound
+                round={round()}
+                deck={props.room.deck}
+                hasEstimate={activeStory()?.acceptedEstimate !== undefined}
+                busy={isBusy()}
+                onSkip={() => activeHeading.focus()}
+                canManage={props.room.viewer?.isFacilitator === true}
+                onChange={props.onChange}
+              />
             )}
           </Show>
         </section>

@@ -26,13 +26,13 @@ export default function RoomNameForm(props: ParentProps<{
     if (props.focusHeading) heading.focus();
   });
 
-  const formColumn = () => (
+  const formColumn = (headingClass: string) => (
     <div class="min-w-0">
       <h1
         ref={heading}
         id={headingId}
         tabindex={props.focusHeading ? -1 : undefined}
-        class="board-focus-ring text-[2rem] leading-[1.12] font-semibold tracking-[-0.03em] text-text sm:text-[2.25rem]"
+        class={['board-focus-ring wrap-anywhere text-text', headingClass]}
       >
         {props.heading}
       </h1>
@@ -78,8 +78,8 @@ export default function RoomNameForm(props: ParentProps<{
     <Show
       when={props.preview}
       fallback={
-        <main class="poker-entry">
-          {formColumn()}
+        <main class="poker-entry poker-room-frame">
+          {formColumn('board-display-title')}
           <Show when={props.secondary}>
             {(secondary) => <div class="mt-10 border-t border-border/60 pt-6">{secondary()}</div>}
           </Show>
@@ -89,7 +89,9 @@ export default function RoomNameForm(props: ParentProps<{
       {(preview) => (
         <main class="poker-entry-studio mx-auto max-w-xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16 lg:max-w-6xl lg:pt-12 lg:pb-20">
           <div class="grid min-w-0 grid-cols-1 gap-y-8 lg:grid-cols-[minmax(0,26.5rem)_minmax(0,1fr)] lg:items-stretch lg:gap-x-12 xl:gap-x-16">
-            <div class="min-w-0 lg:col-start-1">{formColumn()}</div>
+            <div class="min-w-0 lg:col-start-1">
+              {formColumn('text-[2rem] leading-[1.12] font-semibold tracking-[-0.03em] sm:text-[2.25rem]')}
+            </div>
             <div class="flex min-w-0 flex-col gap-6 lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1">
               <div class="min-h-0 lg:flex-1">{preview()}</div>
               {props.secondary}

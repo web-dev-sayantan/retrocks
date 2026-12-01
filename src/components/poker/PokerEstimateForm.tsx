@@ -29,7 +29,7 @@ export default function PokerEstimateForm(props: {
 
   return (
     <form
-      class={['poker-form w-full', editing() ? 'mt-3 text-left' : 'flex flex-col items-center']}
+      class={['poker-form w-full text-start', editing() && 'mt-3']}
       method="post"
       aria-labelledby={headingId}
       aria-busy={props.busy ? 'true' : 'false'}
@@ -41,13 +41,13 @@ export default function PokerEstimateForm(props: {
         else props.onSave(value);
       }}
     >
-      <p id={headingId} class="text-xs font-semibold text-text-muted">
+      <p id={headingId} class={editing() ? 'text-sm font-semibold text-text' : 'board-column-display pb-1 text-text'}>
         {editing() ? 'Correct Accepted Estimate' : 'Accepted Estimate'}
       </p>
       <Show when={deckKey()} keyed>
         {(_deckKey) => (
           <RadioGroup
-            class={['poker-deck mt-2.5', editing() ? '!justify-start' : '']}
+            class="poker-deck mt-2"
             aria-labelledby={headingId}
             controller={controller}
             name="estimate"
@@ -71,10 +71,10 @@ export default function PokerEstimateForm(props: {
           </RadioGroup>
         )}
       </Show>
-      <div class={['mt-3 flex flex-wrap items-center gap-2', editing() ? '' : 'justify-center']}>
+      <div class="mt-3 flex flex-wrap items-center gap-2">
         <Button
           type="submit"
-          class={['poker-primary spring-press board-focus-ring', editing() ? '' : '!rounded-full !px-4']}
+          class="poker-primary spring-press board-focus-ring"
           disabled={props.busy || !ready()}
           focusableWhenDisabled={ready()}
         >

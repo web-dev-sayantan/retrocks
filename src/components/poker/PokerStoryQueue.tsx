@@ -65,7 +65,7 @@ function QuickAddStoryForm(props: {
   return (
     <form
       ref={formEl}
-      class="poker-form px-3 pb-2.5"
+      class="poker-form py-3"
       method="post"
       aria-label="Add a Story"
       aria-busy={props.busy ? 'true' : 'false'}
@@ -331,7 +331,7 @@ export default function PokerStoryQueue(props: {
 
   return (
     <div class="poker-queue-pane min-w-0">
-      <button
+      <Button
         type="button"
         class="poker-mobile-queue-toggle board-focus-ring"
         aria-expanded={mobileOpen() ? 'true' : 'false'}
@@ -339,12 +339,12 @@ export default function PokerStoryQueue(props: {
         onClick={() => setMobileOpen((open) => !open)}
       >
         <span class="flex min-w-0 items-center gap-2">
-          <span>Story queue</span>
-          <span class="text-xs font-medium text-text-muted tabular-nums">
+          <span class="poker-section-heading shrink-0">Story queue</span>
+          <span class="poker-queue-count" title="Stories estimated">
             {estimatedCount()}/{props.stories.length}
           </span>
           <Show when={activeStoryTitle()}>
-            {(title) => <span class="truncate text-xs font-normal text-text-muted">{title()}</span>}
+            {(title) => <span class="hidden truncate text-xs font-normal text-text-muted min-[375px]:inline">{title()}</span>}
           </Show>
         </span>
         <LucideIcon
@@ -352,7 +352,7 @@ export default function PokerStoryQueue(props: {
           class={['spring-chevron size-4 shrink-0 text-text-muted', mobileOpen() ? 'rotate-180' : '']}
           strokeWidth={2}
         />
-      </button>
+      </Button>
 
       <section
         id={listPanelId}
@@ -360,11 +360,11 @@ export default function PokerStoryQueue(props: {
         data-mobile-collapsed={mobileOpen() ? 'false' : 'true'}
         aria-labelledby={headingId}
       >
-        <div class="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5">
-          <h2 id={headingId} class="text-[13px] font-semibold text-text-muted">Story queue</h2>
+        <div class="poker-section-cap poker-queue-cap">
+          <h2 id={headingId} class="poker-section-heading">Story queue</h2>
           <Show when={props.stories.length > 0}>
-            <span class="text-xs font-medium text-text-muted tabular-nums" aria-hidden="true">
-              {estimatedCount()} / {props.stories.length}
+            <span class="poker-queue-count" title="Stories estimated">
+              {estimatedCount()}/{props.stories.length}<span class="sr-only"> Stories estimated</span>
             </span>
           </Show>
         </div>
@@ -377,11 +377,11 @@ export default function PokerStoryQueue(props: {
           />
         </Show>
 
-        <div class="poker-queue-scroll">
+        <div>
           <Show
             when={props.stories.length}
             fallback={
-              <p class="px-4 py-3 text-sm leading-relaxed text-text-muted">
+              <p class="border-t border-border py-4 text-sm leading-relaxed text-text-muted">
                 No Stories have been added yet.
               </p>
             }
@@ -488,7 +488,7 @@ export default function PokerStoryQueue(props: {
                           when={locked() || story().acceptedEstimate || story().status === 'skipped'}
                           fallback={<span class="sr-only">{storyStatuses[story().status]}</span>}
                         >
-                          <span class="flex min-h-7 shrink-0 items-center gap-1.5">
+                          <span class="flex min-h-7 min-w-0 max-w-[40%] items-center gap-1.5">
                             <Show when={locked()}>
                               <span class="poker-lock-cue" title="Locked Story">
                                 <LucideIcon icon={Lock} class="size-3.5" strokeWidth={2} />
