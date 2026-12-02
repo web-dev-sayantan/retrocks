@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
+import { createAgent } from '@ui-sdk/solid/agent';
 import { ToastRegion, toast } from '@ui-sdk/solid/toast';
 import { flush } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -72,7 +73,9 @@ describe('<ShareBoard />', () => {
     flush();
     const dialog = within(view.getByRole('dialog', { name: 'Share Board' }));
 
-    fireEvent.click(dialog.getByRole('button', { name: 'Show Co-Facilitator Link' }));
+    const agent = createAgent();
+    const shown = await agent.act({ steps: [{ ref: 'Show Co-Facilitator Link', action: 'press' }] });
+    expect(shown.ok, shown.error?.message).toBe(true);
     await flushPromises();
     expect(getFacilitatorLink).toHaveBeenCalledWith('board_0123456789abcdef');
     expect(dialog.getByRole('textbox', { name: 'Co-Facilitator Link' })).toHaveValue(
@@ -87,7 +90,7 @@ describe('<ShareBoard />', () => {
 
     const confirmDialog = within(view.getByRole('alertdialog', { name: 'Rotate the Co-Facilitator Link?' }));
     expect(confirmDialog.getByRole('button', { name: 'Cancel' })).toHaveFocus();
-    expect(confirmDialog.getByText('Previously shared links will stop working.')).toBeInTheDocument();
+    expect(confirmDialog.getByText('Previously shared links will stop working. Existing Facilitators will keep their access.')).toBeInTheDocument();
 
     // Escape restores focus to the Rotate trigger without rotating.
     fireEvent.keyDown(confirmDialog.getByRole('button', { name: 'Cancel' }), { key: 'Escape' });

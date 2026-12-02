@@ -1339,6 +1339,21 @@ describe('createPokerRoomController', () => {
     expect(live.claimLinkSpy).toHaveBeenCalledWith(ROOM_ID, 'live-token');
     expect(live.controller.roomState().room).toMatchObject({ viewer: { isFacilitator: true } });
     expect(live.controller.roomState().room?.version).toBe(3);
+    expect(live.connections[0].closed).toBe(true);
+    expect(live.connections).toHaveLength(2);
+
+    live.connections[0].emit({
+      type: 'room:snapshot',
+      room: makeLiveRoom({ version: 4, viewer: { id: BOB_ID, displayName: 'Bob', isFacilitator: false } }),
+    });
+    flush();
+    expect(live.controller.roomState().room).toMatchObject({ version: 3, viewer: { isFacilitator: true } });
+    live.connections[1].emit({
+      type: 'room:snapshot',
+      room: makeLiveRoom({ version: 4, viewer: { id: BOB_ID, displayName: 'Bob', isFacilitator: true } }),
+    });
+    flush();
+    expect(live.controller.roomState().room).toMatchObject({ version: 4, viewer: { isFacilitator: true } });
 
     // 3. Closed room scrubs #f= without calling claimFacilitatorLink.
     const closed = mountSession(

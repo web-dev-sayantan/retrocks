@@ -1203,6 +1203,27 @@ describe('createBoardController', () => {
     expectNoDiagnostics(artifact);
   });
 
+  it('keeps a deleted Board unavailable when a pending claim resolves', async () => {
+    const board = makeBoardView({ version: 2, isFacilitator: false });
+    const claim = Promise.withResolvers<FacilitatorClaimResponse>();
+    const { controller, connections, claimLinkSpy, fragment } = mountSession(board);
+    claimLinkSpy.mockReturnValueOnce(claim.promise);
+    fragment.triggerHashChange('A'.repeat(43));
+    flush();
+
+    connections[0].emit({ type: 'board:deleted', version: 3 });
+    flush();
+    claim.resolve({ ok: true, board: { ...board, isFacilitator: true } });
+
+    await vi.waitFor(() => {
+      flush();
+      expect(controller.claimPending()).toBe(false);
+    });
+    expect(controller.board()).toBeNull();
+    expect(connections[0].closed).toBe(true);
+    expect(connections).toHaveLength(1);
+  });
+
   it('scrubs #f= from browser history before claiming on mount, preserves query params, and upgrades after live version advance', async () => {
     const board = makeBoardView({ id: 'board_browser_claim_01', version: 2, isFacilitator: false });
     const token = 'C'.repeat(43);

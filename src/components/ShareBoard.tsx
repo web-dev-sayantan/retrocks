@@ -1,3 +1,4 @@
+import { Button } from '@ui-sdk/solid/button';
 import {
   Dialog,
   DialogBackdrop,
@@ -23,12 +24,12 @@ function FacilitatorSharing(props: { boardId: string }) {
   const [error, setError] = createSignal('');
   let heading!: HTMLHeadingElement;
 
-  async function requestLink(rotate: boolean, button: HTMLButtonElement) {
+  async function requestLink(rotate: boolean, button: HTMLElement) {
     if (pending()) return;
     if (rotate) {
       const confirmed = await confirmBoardAction({
         title: 'Rotate the Co-Facilitator Link?',
-        description: 'Previously shared links will stop working.',
+        description: 'Previously shared links will stop working. Existing Facilitators will keep their access.',
         confirmLabel: 'Rotate Link',
       });
       if (!confirmed) return;
@@ -90,23 +91,27 @@ function FacilitatorSharing(props: { boardId: string }) {
       </Show>
       <div class="flex flex-wrap gap-2">
         <Show when={!link()}>
-          <button
+          <Button
             type="button"
             class={secondaryButtonClass}
-            aria-disabled={pending() ? 'true' : 'false'}
-            onClick={(event) => void requestLink(false, event.currentTarget)}
+            disabled={pending() !== null}
+            focusableWhenDisabled
+            pendingAnnouncement=""
+            onClick={(event) => requestLink(false, event.currentTarget)}
           >
             Show Co-Facilitator Link
-          </button>
+          </Button>
         </Show>
-        <button
+        <Button
           type="button"
           class={secondaryButtonClass}
-          aria-disabled={pending() ? 'true' : 'false'}
-          onClick={(event) => void requestLink(true, event.currentTarget)}
+          disabled={pending() !== null}
+          focusableWhenDisabled
+          pendingAnnouncement=""
+          onClick={(event) => requestLink(true, event.currentTarget)}
         >
           Rotate Link
-        </button>
+        </Button>
       </div>
       <p role="alert" class={error() ? 'rounded-md border border-col-rose bg-col-rose-tint p-3 text-sm text-text' : 'sr-only'}>
         {error()}

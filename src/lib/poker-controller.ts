@@ -690,8 +690,9 @@ export function createPokerRoomController(
       onSuccess: (result) => {
         if (result.ok) {
           applySnapshot(result.value);
-          if (!result.value.closed && !result.value.viewer) {
-            setHasPendingFacilitatorClaim(true);
+          if (!result.value.closed) {
+            if (result.value.viewer) untrack(live)?.reconnect();
+            else setHasPendingFacilitatorClaim(true);
           }
         } else if (result.code === 'ROOM_NOT_FOUND') {
           markUnavailable();

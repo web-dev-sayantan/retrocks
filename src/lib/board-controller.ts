@@ -641,6 +641,7 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
   });
   let serverTimeOffsetMs = 0;
   let reconnectLive: (() => void) | undefined;
+  let boardDeleted = false;
   const [errorMessage, setErrorMessage] = createSignal<string | null>(null);
   const [claimPending, setClaimPending] = createSignal(false);
   const [claimError, setClaimError] = createSignal<string | null>(null);
@@ -686,7 +687,7 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
   }
 
   function applyClaimedBoard(claimedBoard: BoardViewDTO): void {
-    if (claimedBoard.id !== boardId) return;
+    if (boardDeleted || claimedBoard.id !== boardId) return;
     setClaimError(null);
     const hadLiveBoard = untrack(() => serverStore.board?.id === boardId);
     reconcileIncomingBoard(claimedBoard, { promoteFacilitatorOnOlderVersion: true });
@@ -708,7 +709,10 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
         outcome = reconcileBoardUpdate(draft, boardId, message);
       });
     });
-    if (outcome.deleted) setErrorMessage(null);
+    if (outcome.deleted) {
+      boardDeleted = true;
+      setErrorMessage(null);
+    }
     if (outcome.presenceCount !== undefined) setOnlineCount(outcome.presenceCount);
     if (outcome.serverNow !== undefined) syncServerClock(boardId, outcome.serverNow);
     if (outcome.needsResync) reconnectLive?.();
