@@ -9,6 +9,7 @@ import {
   type PokerRecentRoomsAdapter,
   type PokerRoomController,
 } from './poker-controller';
+import { LIVE_HEARTBEAT_MS } from './live-protocol';
 import type { LiveTransport } from './live-stream';
 import type { PokerSharingResult } from './poker-sharing-types';
 import {
@@ -156,6 +157,7 @@ function mountSession(
     roomId?: string;
     initialFragmentToken?: string | null;
     confirm?: (options: BoardConfirmation) => Promise<boolean>;
+    readRoom?: (id: string) => Promise<PokerRoomView | null>;
   } = {},
 ): SessionHarness {
   const { transport, connections } = createFakeLiveTransport();
@@ -179,6 +181,7 @@ function mountSession(
       roomId: options.roomId ?? initialRoom?.id ?? ROOM_ID,
       room: roomProp,
       changeRoom: changeRoomSpy,
+      readRoom: options.readRoom,
       claimFacilitatorLink: claimLinkSpy,
       confirm: confirmSpy,
       liveTransport: transport,
@@ -212,6 +215,51 @@ afterEach(() => {
 });
 
 describe('createPokerRoomController', () => {
+  it('recovers a missed close, keeps the summary through a failed read, and returns to Display Name entry on reopen', async () => {
+    vi.useFakeTimers();
+    try {
+      const summary: PokerClosedRoomView = {
+        id: ROOM_ID,
+        name: 'Planning',
+        closed: true,
+        version: 2,
+        canDelete: false,
+        stories: [{ title: 'First story', status: 'estimated', acceptedEstimate: '5' }],
+      };
+      const reopened = makeLiveRoom({
+        viewer: null, participants: [], stories: [], activeStoryId: null, round: null, version: 3,
+      });
+      const pending = Promise.withResolvers<PokerRoomView | null>();
+      const readRoom = vi.fn<(id: string) => Promise<PokerRoomView | null>>()
+        .mockRejectedValueOnce(new Error('Offline'))
+        .mockReturnValueOnce(pending.promise);
+      const { connections, controller } = mountSession(makeLiveRoom(), { readRoom });
+      connections[0].fail();
+      await vi.advanceTimersByTimeAsync(1_000);
+      connections[1].emit({ type: 'room:snapshot', room: summary });
+      flush();
+      expect(controller.roomState()).toMatchObject({ phase: 'closed', room: summary });
+      expect(connections[1].closed).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(LIVE_HEARTBEAT_MS);
+      expect(controller.roomState().phase).toBe('closed');
+      await vi.advanceTimersByTimeAsync(LIVE_HEARTBEAT_MS * 2);
+      expect(readRoom.mock.calls).toEqual([[ROOM_ID], [ROOM_ID]]);
+      pending.resolve(reopened);
+      await pending.promise;
+      flush();
+      expect(controller.roomState()).toMatchObject({ phase: 'unjoined', room: reopened });
+      expect(controller.hasTransitionedPhase()).toBe(true);
+      connections[1].emit({ type: 'room:snapshot', room: summary });
+      await vi.advanceTimersByTimeAsync(LIVE_HEARTBEAT_MS);
+      expect(controller.roomState().phase).toBe('unjoined');
+      expect(readRoom).toHaveBeenCalledTimes(2);
+      expect(connections).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('recovers a missed Room update on heartbeat and resolves a later reconnect into the join flow', async () => {
     vi.useFakeTimers();
     try {

@@ -46,6 +46,13 @@ afterEach(() => {
   approve = false;
 });
 
+function pressCloseRoomConfirmation(label: string) {
+  const dialog = agent.snapshot().find((entry) =>
+    entry.component === 'alert-dialog' && entry.open && entry.label === 'Close Room?');
+  if (!dialog) throw new Error('Expected the open Close Room confirmation in the agent snapshot.');
+  return agent.act({ steps: [{ ref: dialog.ref, action: 'press', args: [label] }] });
+}
+
 test('a Facilitator can add and move a Story by named controls while keeping its row and focus', async () => {
   const first = { id: 'first', title: 'Save checkout', status: 'pending' } satisfies PokerStory;
   const second = { id: 'second', title: 'Pay with gift card', status: 'pending' } satisfies PokerStory;
@@ -308,9 +315,7 @@ test('Close Room focuses Cancel and a confirmation stays tied to the original Vo
 
   expect(agent.snapshot().some((entry) => !entry.offPage && entry.label === 'Close Room')).toBe(true);
   const open = () => agent.act({ steps: [{ ref: 'Close Room', action: 'press' }] });
-  const finish = () => agent.act({ steps: [
-    { ref: 'Close Room?', action: 'press', args: ['Close and discard votes'] },
-  ] });
+  const finish = () => pressCloseRoomConfirmation('Close and discard votes');
   const opened = await open();
   expect(opened.ok, opened.error?.message).toBe(true);
   const reopened = await screen.findByRole('alertdialog', { name: 'Close Room?' });
@@ -413,7 +418,7 @@ test('Close Room always confirms when no unresolved Voting Round is active and r
   expect(change).not.toHaveBeenCalled();
 
   const open = () => agent.act({ steps: [{ ref: 'Close Room', action: 'press' }] });
-  const finish = () => agent.act({ steps: [{ ref: 'Close Room?', action: 'press', args: ['Close Room'] }] });
+  const finish = () => pressCloseRoomConfirmation('Close Room');
   const opened = await open();
   expect(opened.ok, opened.error?.message).toBe(true);
   const reopened = await screen.findByRole('alertdialog', { name: 'Close Room?' });

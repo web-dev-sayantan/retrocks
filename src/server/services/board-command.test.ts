@@ -119,6 +119,38 @@ async function setupBoard(options: Record<string, unknown> = {}) {
 }
 
 describe('Unified Board command dispatcher', () => {
+  it('returns the reason for a rejected Column order without saving or publishing it', async () => {
+    const { board, origin, facilitator, participant, read, actionDispatch } = await setupBoard();
+    const { handleLiveRequest } = await import('../live-handler');
+    const stream = readLiveStream(await handleLiveRequest(
+      board.id,
+      new Request(`${origin}/api/boards/${board.id}/live`, { headers: { cookie: participant } }),
+    ));
+
+    try {
+      const initial = await stream.until('board:snapshot');
+      const reordered = await actionDispatch(facilitator, {
+        type: 'column:reorder',
+        columnIds: board.columns.slice(1).map((column) => column.id),
+      });
+      expect(reordered.result).toMatchObject({
+        ok: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Column order must include every Column on the Board exactly once.',
+      });
+      expect((await read(participant)).result).toEqual(initial.board);
+
+      const renamed = await actionDispatch(facilitator, { type: 'board:rename', title: 'Next retro' });
+      expect(renamed.result).toMatchObject({ ok: true, version: initial.version + 1 });
+      expect(await stream.until('board:mutation')).toMatchObject({
+        version: initial.version + 1,
+        events: [{ type: 'board:updated', patch: { title: 'Next retro' } }],
+      });
+    } finally {
+      await stream.close();
+    }
+  });
+
   it('shares the Facilitator’s Spotlight and ends it when the target is no longer eligible', async () => {
     const { board, facilitator, participant, read, dispatch, actionDispatch } = await setupBoard();
     const [column] = board.columns;

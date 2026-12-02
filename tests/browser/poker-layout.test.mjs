@@ -4,6 +4,48 @@ import { chromium } from 'playwright-core';
 
 const baseURL = process.env.RETROCKS_TEST_URL ?? 'http://127.0.0.1:3002';
 
+test('Poker Room documents render only the viewer’s own choice before reveal', { timeout: 40_000 }, async (t) => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const facilitator = await browser.newPage({ baseURL });
+  const participant = await browser.newPage({ baseURL });
+  for (const page of [facilitator, participant]) page.setDefaultTimeout(5000);
+
+  await facilitator.goto('/pointing-poker');
+  await facilitator.getByRole('textbox', { name: 'Display Name' }).fill('Alex');
+  await facilitator.getByRole('button', { name: 'Create Room', exact: true }).click();
+  await facilitator.waitForURL('**/p/*');
+  const roomUrl = facilitator.url();
+  await participant.goto(roomUrl);
+  await participant.getByRole('textbox', { name: 'Display Name' }).fill('Sam');
+  await participant.getByRole('button', { name: 'Join Room', exact: true }).click();
+
+  await facilitator.getByRole('textbox', { name: 'Story title', exact: true }).fill('Checkout');
+  await facilitator.getByRole('button', { name: 'Publish', exact: true }).click();
+  for (const [page, choice] of [[facilitator, '5'], [participant, '8']]) {
+    await page.getByRole('radiogroup', { name: 'Cast your vote' }).getByRole('radio', { name: choice, exact: true }).click();
+    await page.getByText(`Your vote is ${choice}.`, { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Clear vote' })
+      .and(page.locator(':enabled:not([aria-disabled="true"])')).waitFor();
+  }
+
+  for (const [page, ownChoice, otherChoice] of [[facilitator, '5', '8'], [participant, '8', '5']]) {
+    const response = await page.request.get(roomUrl);
+    assert.equal(response.status(), 200);
+    const html = await response.text();
+    assert.ok(html.includes(`Your vote is ${ownChoice}.`));
+    assert.ok(!html.includes(`Your vote is ${otherChoice}.`));
+    assert.doesNotMatch(html, /\bballots["']?\s*:/);
+  }
+
+  await facilitator.getByRole('button', { name: 'Reveal votes', exact: true }).click();
+  for (const page of [facilitator, participant]) {
+    const votes = page.getByRole('list', { name: 'Revealed votes' });
+    await votes.getByText('5', { exact: true }).waitFor();
+    await votes.getByText('8', { exact: true }).waitFor();
+  }
+});
+
 test('Poker keeps the queue and ballot usable on a narrow screen', { timeout: 40_000 }, async (t) => {
   const browser = await chromium.launch({ channel: 'chrome' });
   t.after(() => browser.close());

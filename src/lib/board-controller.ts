@@ -1215,7 +1215,6 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
             isActionColumn: input.isActionColumn,
           }),
         failureMessage: 'Could not add the Column. Try again.',
-        reportGlobalError: true,
       },
       (response) => {
         const upserted = response.events.find((event) => event.type === 'column:upserted');

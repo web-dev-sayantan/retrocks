@@ -18,9 +18,11 @@ const start = Date.UTC(2026, 0, 1);
 
 function liveSocket(hash: string | null, participantId: string | null, lastSeenAt = start) {
   const events: unknown[] = [];
+  const rawEvents: string[] = [];
   let attachment: unknown = hash && participantId ? { hash, participantId, lastSeenAt } : null;
   return {
     events,
+    rawEvents,
     readyState: Number(WebSocket.OPEN),
     closedWith: null as { code?: number; reason?: string } | null,
     closeCalls: 0,
@@ -34,6 +36,7 @@ function liveSocket(hash: string | null, participantId: string | null, lastSeenA
         this.failNextSend = false;
         throw new Error('Socket send failed');
       }
+      rawEvents.push(data);
       events.push(parsePokerLiveMessage(data));
     },
     close(code?: number, reason?: string) {
@@ -497,6 +500,58 @@ describe('PointingPokerRoom Durable Object WebSocket live delivery handoff', () 
       expect(missingSocket.closedWith).toEqual({ code: 1000, reason: 'Room unavailable' });
     } finally {
       harness.close();
+    }
+  });
+
+  test('keeps ballots viewer-specific on WebSocket recovery and publishes choices after reveal', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(start);
+    stubCloudflareWebSocketUpgrade();
+    const { id, room, sockets, close } = createFakePokerRoom();
+    try {
+      const alex = await room.create(id, 'alex', 'Alex');
+      const joined = await room.mutate(id, 'sam', { type: 'join', displayName: 'Sam' });
+      const added = await room.mutate(id, 'alex', { type: 'add-story', title: 'Checkout', makeActive: true });
+      if (alex.closed || !alex.viewer || !joined.ok || joined.room.closed || !joined.room.viewer
+        || !added.ok || added.room.closed || !added.room.round) throw new Error('Expected a Voting Round');
+      const alexId = alex.viewer.id;
+      const samId = joined.room.viewer.id;
+      const roundId = added.room.round.id;
+      const connect = async (hash: string, resume = false) => {
+        const response = await room.fetch(new Request(`https://retrocks.app/api/poker/${id}/live${resume ? '?resume=1' : ''}`, {
+          headers: { upgrade: 'websocket', [POKER_LIVE_VIEWER_HEADER]: hash },
+        }));
+        expect(response.status).toBe(101);
+        return sockets.at(-1)!;
+      };
+
+      const original = await connect('alex');
+      original.close();
+      await room.mutate(id, 'sam', { type: 'vote', roundId, choice: '8' });
+      await room.mutate(id, 'alex', { type: 'vote', roundId, choice: '3' });
+
+      const alexSocket = await connect('alex', true);
+      const samSocket = await connect('sam', true);
+      for (const [socket, choice] of [[alexSocket, '3'], [samSocket, '8']] as const) {
+        expect(JSON.parse(socket.rawEvents[0]).room.round).toEqual({
+          id: roundId, phase: 'open', ownChoice: choice, submittedParticipantIds: [samId, alexId],
+        });
+      }
+      room.webSocketMessage(alexSocket as unknown as WebSocket, 'ping');
+      expect(JSON.parse(alexSocket.rawEvents.at(-1)!)).toEqual({ type: 'heartbeat', version: added.room.version + 2 });
+
+      await room.mutate(id, 'alex', { type: 'reveal', roundId });
+      for (const socket of [alexSocket, samSocket]) {
+        expect(JSON.parse(socket.rawEvents.at(-1)!).room.round).toEqual({
+          id: roundId,
+          phase: 'revealed',
+          ballots: [
+            { participantId: alexId, displayName: 'Alex', choice: '3' },
+            { participantId: samId, displayName: 'Sam', choice: '8' },
+          ],
+        });
+      }
+    } finally {
+      close();
     }
   });
 

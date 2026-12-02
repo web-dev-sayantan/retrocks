@@ -222,6 +222,8 @@ function projectRound(room: StoredPokerRoom, viewerId: string): PokerRoundView |
     };
   }
 
+  if (round.phase !== 'revealed' && round.phase !== 'accepted') return null;
+
   return {
     id: round.id,
     phase: round.phase,

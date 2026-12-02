@@ -50,6 +50,96 @@ test('Participants signal readiness anonymously and the Facilitator can reset it
   await ready(false).waitFor();
 });
 
+test('Board documents and recovery streams carry only the viewer’s Private Mode and Blind Voting view', { timeout: 35_000 }, async (t) => {
+  const { facilitator, participant } = await openBoard(t);
+  const facilitatorText = 'Keep the release checklist short';
+  const participantText = 'Pair on the next rollout';
+  const card = (page, text) => page.locator('[data-card-id]').filter({ hasText: text });
+  const voting = (page, text) => card(page, text).getByRole('group', { name: 'Voting' });
+
+  for (const [page, text] of [[facilitator, facilitatorText], [participant, participantText]]) {
+    const composer = page.getByRole('textbox', { name: 'Add card to Went Well' });
+    await composer.fill(text);
+    await composer.press('Enter');
+    await composer.and(page.locator(':placeholder-shown')).waitFor();
+  }
+  for (const page of [facilitator, participant]) {
+    for (const text of [facilitatorText, participantText]) {
+      await voting(page, text).getByRole('button', { name: 'Cast Vote' }).click();
+      await voting(page, text).getByTitle(/1 yours$/).waitFor();
+    }
+  }
+  // Leave the SSE connection open so a heartbeat can detect the missed updates.
+  await participant.addInitScript(() => {
+    const listen = EventSource.prototype.addEventListener;
+    EventSource.prototype.addEventListener = function (type, listener, options) {
+      if (type !== 'message') return listen.call(this, type, listener, options);
+      listen.call(this, type, (event) => {
+        if (window.skipBoardSnapshots && JSON.parse(event.data).type === 'board:snapshot') return;
+        listener.call(this, event);
+      }, options);
+    };
+  });
+  await participant.clock.install();
+  await participant.reload();
+  await participant.locator('[data-live]').waitFor();
+  await voting(participant, participantText).getByTitle('2 total Votes · 1 yours').waitFor();
+
+  const devtools = await participant.context().newCDPSession(participant);
+  const snapshots = [];
+  await devtools.send('Network.enable');
+  devtools.on('Network.eventSourceMessageReceived', ({ data }) => {
+    const message = JSON.parse(data);
+    if (message.type === 'board:snapshot' && message.connectionId) snapshots.push(message);
+  });
+
+  await participant.evaluate(() => { window.skipBoardSnapshots = true; });
+  await facilitator.getByRole('button', { name: 'More board actions' }).click();
+  await facilitator.getByRole('menuitem', { name: 'Board Settings' }).press('Enter');
+  const settings = facilitator.getByRole('dialog', { name: 'Board Settings' });
+  await settings.getByRole('checkbox', { name: 'Blind Voting' }).check();
+  await settings.getByRole('button', { name: 'Save Settings' }).click();
+  await settings.waitFor({ state: 'hidden' });
+  await facilitator.getByRole('button', { name: 'Private Mode', exact: true }).click();
+  await facilitator.getByRole('button', { name: 'Reveal All', exact: true }).waitFor();
+  assert.equal(await card(participant, facilitatorText).count(), 1);
+
+  await participant.evaluate(() => { window.skipBoardSnapshots = false; });
+  await participant.clock.fastForward(30_000);
+  await participant.getByRole('button', { name: 'I’m ready' }).waitFor();
+  await voting(participant, participantText).getByText('1 yours', { exact: true }).waitFor();
+  await card(participant, facilitatorText).waitFor({ state: 'hidden' });
+
+  const recovered = snapshots.find(({ board }) => board.isBlurred && board.blindVoting);
+  assert.ok(recovered, 'the Participant received a recovery snapshot with both privacy modes');
+  assert.equal(recovered.board.isFacilitator, false);
+  assert.equal(recovered.board.remainingVotes, 3);
+  const cards = recovered.board.cards.map(({ content, isMine, redacted, votes, myVotes }) => ({
+    content, isMine, redacted, votes, myVotes,
+  }));
+  assert.equal(cards.length, 2);
+  assert.deepEqual(cards.find((card) => card.isMine), {
+    content: participantText, isMine: true, redacted: false, votes: null, myVotes: 1,
+  });
+  assert.deepEqual(cards.find((card) => !card.isMine), {
+    content: '', isMine: false, redacted: true, votes: null, myVotes: 0,
+  });
+  assert.ok(!JSON.stringify(recovered).includes(facilitatorText));
+
+  for (const [page, ownText, privateText] of [
+    [facilitator, facilitatorText, participantText],
+    [participant, participantText, facilitatorText],
+  ]) {
+    const response = await page.request.get(page.url());
+    assert.equal(response.status(), 200);
+    const html = await response.text();
+    assert.ok(html.includes(ownText));
+    assert.ok(html.includes('1 yours'));
+    assert.ok(!html.includes(privateText), 'the SSR document never serializes the other viewer’s Card');
+    assert.ok(!html.includes('total Votes'));
+  }
+});
+
 test('Spotlight follows the shared topic while Participants can browse locally', { timeout: 35_000 }, async (t) => {
   const { facilitator, participant } = await openBoard(t);
   const composer = facilitator.getByRole('textbox', { name: 'Add card to Went Well' });

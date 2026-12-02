@@ -7,7 +7,7 @@ import WorkspaceMastheadRow from '../../components/WorkspaceMastheadRow';
 import PokerRoomSummary from '../../components/poker/PokerRoomSummary';
 import PokerWorkspace from '../../components/poker/PokerWorkspace';
 import RoomNameForm from '../../components/poker/RoomNameForm';
-import { changePokerRoom, getPokerRoom, joinPokerRoom } from '../../lib/poker-actions';
+import { changePokerRoom, getPokerRoom, joinPokerRoom, readPokerRoomSnapshot } from '../../lib/poker-actions';
 import { createPokerRoomController } from '../../lib/poker-controller';
 import { pokerSetupPath } from '../../lib/poker-routes';
 import { claimPokerFacilitatorLink } from '../../lib/poker-sharing-actions';
@@ -47,6 +47,7 @@ function PokerRoomSessionPage(props: { roomId: string; initialRoom: PokerRoomVie
   const session = createPokerRoomController({
     roomId,
     room: () => props.initialRoom,
+    readRoom: readPokerRoomSnapshot,
     changeRoom: changePokerRoom,
     claimFacilitatorLink: claimPokerFacilitatorLink,
   });

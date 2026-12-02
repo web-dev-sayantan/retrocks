@@ -129,6 +129,18 @@ describe('PokerRoomCore', () => {
     }
   });
 
+  test('does not disclose ballots for an unrecognized persisted Voting Round phase', async () => {
+    const id = 'room-1';
+    await core.create(id, 'fac-hash', 'Alex');
+    const added = await core.mutate(id, 'fac-hash', { type: 'add-story', title: 'Checkout', makeActive: true });
+    if (!added.ok || added.room.closed || !added.room.round) throw new Error('Expected an open Voting Round');
+    await core.mutate(id, 'fac-hash', { type: 'vote', roundId: added.room.round.id, choice: '8' });
+
+    db.prepare("UPDATE poker_rooms SET data = json_set(data, '$.round.phase', 'unknown') WHERE id = ?").run(id);
+
+    expect(await core.read(id, 'fac-hash')).toMatchObject({ closed: false, round: null });
+  });
+
   test('projects open, revealed, accepted, and closed Voting Round views per viewer and enforces publication emission/suppression', async () => {
     await core.create('room-1', 'fac-hash', 'Alex');
     scheduledExpiries.length = 0;

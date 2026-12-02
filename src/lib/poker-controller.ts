@@ -11,6 +11,7 @@ import {
 
 import { confirmBoardAction, type BoardConfirmation } from './board-confirm';
 import { subscribeFacilitatorLinkClaim, takeFacilitatorLinkToken } from './facilitator-link';
+import { LIVE_HEARTBEAT_MS } from './live-protocol';
 import { createLiveStream, type LiveStatus, type LiveTransport } from './live-stream';
 import { projectedDeckRoundChange, isSamePokerDeck } from './poker-deck-policy';
 import {
@@ -427,6 +428,7 @@ export interface PokerRoomControllerOptions {
   roomId?: string;
   /** Route-provided Room snapshot (`null` when unavailable); reconciled into the session when newer. */
   room: () => PokerRoomView | null;
+  readRoom?: (id: string) => Promise<PokerRoomView | null>;
   /** Server-action surface; production passes `changePokerRoom`, tests inject a double. */
   changeRoom: (id: string, command: PokerRoomChange) => Promise<PokerResult>;
   /** Co-Facilitator Link claim adapter; production passes `claimPokerFacilitatorLink`, tests inject a double. */
@@ -607,6 +609,45 @@ export function createPokerRoomController(
       setLive(null);
       setOnline([]);
       stream.dispose();
+    };
+  });
+
+  const closedRoomId = createMemo(() => {
+    if (unavailable()) return null;
+    const current = serverRoom();
+    return current?.closed ? current.id : null;
+  });
+
+  createEffect(closedRoomId, (closedId) => {
+    const readRoom = options.readRoom;
+    if (!closedId || !readRoom || typeof window === 'undefined') return;
+    let active = true;
+    let reading = false;
+
+    const checkRoom = async () => {
+      if (reading || document.visibilityState !== 'visible') return;
+      reading = true;
+      const beforeRead = untrack(serverRoom);
+      try {
+        const next = await readRoom(closedId);
+        if (!active || untrack(closedRoomId) !== closedId) return;
+        if (next) applySnapshot(next);
+        else if (untrack(serverRoom) === beforeRead) markUnavailable();
+      } catch {
+        // A failed read leaves the summary available for the next check.
+      } finally {
+        reading = false;
+      }
+    };
+
+    const timer = setInterval(checkRoom, LIVE_HEARTBEAT_MS);
+    document.addEventListener('visibilitychange', checkRoom);
+    window.addEventListener('online', checkRoom);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', checkRoom);
+      window.removeEventListener('online', checkRoom);
     };
   });
 

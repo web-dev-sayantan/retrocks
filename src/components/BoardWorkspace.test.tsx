@@ -5255,6 +5255,36 @@ describe('<BoardWorkspace />', () => {
     expectNoDiagnostics(artifact);
   });
 
+  it('shows a rejected Add Column command in the dialog and keeps the draft for retry', async () => {
+    const board = makeBoardView({ isFacilitator: true });
+    const { dispatchCommand } = createFakeBoardDispatcher(board);
+    const message = 'This Board already has the maximum number of Columns.';
+    dispatchCommand.mockResolvedValueOnce({ ok: false, code: 'LIMIT_EXCEEDED', message });
+    const view = render(() => (
+      <BoardWorkspace board={board} boardId={board.id} dispatchCommand={dispatchCommand} />
+    ));
+
+    fireEvent.click(view.getByRole('button', { name: 'Add column' }));
+    flush();
+    const dialog = within(view.getByRole('dialog', { name: 'Add a Column' }));
+    const title = dialog.getByRole('textbox', { name: 'New column title' });
+    const submit = dialog.getByRole('button', { name: 'Add column' });
+    fireEvent.input(title, { target: { value: 'Risks' } });
+    flush();
+    fireEvent.click(submit);
+    await flushPromises();
+    expect(dialog.getByRole('alert')).toHaveTextContent(message);
+    expect(title).toHaveValue('Risks');
+    expect(submit).toBeEnabled();
+    const columns = view.container.querySelector('[data-board-columns]');
+    expect(columns?.querySelectorAll('[data-column-id]')).toHaveLength(board.columns.length);
+
+    fireEvent.click(submit);
+    await flushPromises();
+    expect(view.queryByRole('dialog', { name: 'Add a Column' })).not.toBeInTheDocument();
+    expect(view.getByRole('region', { name: 'Risks' })).toBeInTheDocument();
+  });
+
   it('keeps the Add Column draft through Board updates and clears it on soft navigation', () => {
     const initialBoard = makeBoardView({ isFacilitator: true });
     const [board, setBoard] = createSignal(initialBoard);

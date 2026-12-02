@@ -295,6 +295,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
   const [newColumnAccent, setNewColumnAccent] =
     createSignal<ColumnAccent>('slate');
   const [newColumnIsAction, setNewColumnIsAction] = createSignal(false);
+  const [addColumnError, setAddColumnError] = createSignal('');
   const canAddColumn = createMemo(() => {
     const board = controller.board();
     return !!board && canAddBoardColumn(board);
@@ -304,6 +305,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
 
   function openAddColumn(): void {
     closeBoardMenu(false);
+    setAddColumnError('');
     setIsAddingColumn(true);
   }
 
@@ -669,6 +671,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
     const board = controller.board();
     const trimmed = newColumnTitle().trim();
     if (!board || trimmed.length === 0 || controller.isSavingColumn()) return;
+    setAddColumnError('');
     const result = await controller.addColumn({
       title: trimmed,
       accent: newColumnAccent(),
@@ -680,6 +683,8 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
       setNewColumnAccent('slate');
       setNewColumnIsAction(false);
       setIsAddingColumn(false);
+    } else {
+      setAddColumnError(result.message);
     }
   }
 
@@ -1472,6 +1477,9 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                   <span>Action Items column</span>
                 </label>
 
+                <p role="alert" class={addColumnError() ? 'text-sm font-medium text-rose-700 dark:text-rose-300' : 'sr-only'}>
+                  {addColumnError()}
+                </p>
                 <div class="flex items-center justify-end gap-2 border-t border-border/70 pt-3.5">
                   <button
                     type="button"

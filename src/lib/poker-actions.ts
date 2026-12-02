@@ -6,11 +6,16 @@ import type { PokerDeleteResult, PokerResult, PokerRoomView, PokerRoomChange } f
 
 export const getPokerRoom = query(async (id: string): Promise<PokerRoomView | null> => {
   'use server';
-  const { readPokerRoomForRequest } = await import('../server/poker/service');
-  const room = await readPokerRoomForRequest(id);
+  const room = await readPokerRoomSnapshot(id);
   if (!room) httpStatus(404);
   return room;
 }, 'poker-room');
+
+export async function readPokerRoomSnapshot(id: string): Promise<PokerRoomView | null> {
+  'use server';
+  const { readPokerRoomForRequest } = await import('../server/poker/service');
+  return readPokerRoomForRequest(id);
+}
 
 export const createPokerRoom = formAction(async (form: FormData) => {
   'use server';

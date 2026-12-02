@@ -152,9 +152,9 @@ test('same-name Participants vote privately, keep their own choice on reconnect,
   const vote = (choice: string | null) => ({ type: 'vote', roundId, choice });
   const reveal = { type: 'reveal', roundId };
 
-  async function connect(cookie: string) {
+  async function connect(cookie: string, resume = false) {
     const stream = readSseStream(
-      await service.handlePokerLiveRequest(id, new Request(`${origin}/api/poker/${id}/live`, {
+      await service.handlePokerLiveRequest(id, new Request(`${origin}/api/poker/${id}/live${resume ? '?resume=1' : ''}`, {
         headers: { cookie },
       })),
       parsePokerLiveMessage,
@@ -203,14 +203,34 @@ test('same-name Participants vote privately, keep their own choice on reconnect,
       ok: true, room: { round: { ownChoice: '8', submittedParticipantIds: [firstId, secondId] } },
     });
 
-    const reconnect = await connect(participant);
-    try {
-      expect((await reconnect.snapshot()).room.round).toEqual({
-        id: roundId, phase: 'open', ownChoice: '3', submittedParticipantIds: [firstId, secondId],
-      });
-    } finally {
-      await reconnect.cancel();
+    for (const [cookie, choice] of [[participant, '3'], [otherSam, '8']]) {
+      const expectedRound = {
+        id: roundId, phase: 'open', ownChoice: choice, submittedParticipantIds: [firstId, secondId],
+      };
+      const documentView = await read(cookie);
+      expect(documentView && !documentView.closed && documentView.round).toEqual(expectedRound);
+
+      const reconnect = await connect(cookie, true);
+      try {
+        expect((await reconnect.snapshot()).raw).toEqual(expectedRound);
+      } finally {
+        await reconnect.cancel();
+      }
     }
+
+    const { result: visitor, cookie: visitorCookie } = await inRequest(() => service.readPokerRoomForRequest(id));
+    expect(visitor).toMatchObject({ closed: false, viewer: null, participants: [], round: null });
+    expect(visitorCookie).toBeDefined();
+    const visitorStream = readSseStream(
+      await service.handlePokerLiveRequest(id, new Request(`${origin}/api/poker/${id}/live?resume=1`, {
+        headers: { cookie: visitorCookie! },
+      })),
+      parsePokerLiveMessage,
+    );
+    expect(JSON.parse(await visitorStream.nextRaw())).toMatchObject({
+      type: 'room:snapshot', room: { viewer: null, participants: [], round: null },
+    });
+    await visitorStream.expectClosed();
 
     const revealed = await mutate(reveal);
     const expectedRound = {
