@@ -52,7 +52,9 @@ export async function mutatePokerRoomForRequest(id: string, input: unknown): Pro
   const command = safeParse(PokerCommand, input);
   if (!command.success) {
     const type = input && typeof input === 'object' && 'type' in input ? input.type : undefined;
-    const message = type === 'set-deck' ? 'Enter at least two different, nonblank Deck choices.'
+    const deckIssue = command.issues[0]?.message;
+    const message = type === 'set-deck'
+      ? (typeof deckIssue === 'string' && deckIssue.endsWith('.') ? deckIssue : 'Enter at least two different, nonblank Deck choices.')
       : type === 'join' ? 'Enter a valid Display Name.'
       : type === 'rename-room' ? `Enter a Room name of ${POKER_ROOM_NAME_LIMIT} characters or fewer.`
       : 'Check the Room details and try again.';

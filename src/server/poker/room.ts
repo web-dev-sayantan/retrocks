@@ -6,8 +6,12 @@ import { pokerDiscardDecision, type PokerDiscardIntent } from '../../lib/poker-d
 import { isSamePokerDeck } from '../../lib/poker-deck-policy';
 import { PokerDisplayName, PokerRoomNameInput } from '../../lib/poker-schemas';
 import {
+  POKER_DECK_CHOICE_LIMIT,
   POKER_DECK_PRESETS,
   POKER_DEFAULT_ROOM_NAME,
+  POKER_MAX_CUSTOM_DECK_CHOICES,
+  POKER_MAX_PARTICIPANTS,
+  POKER_MAX_STORIES,
   unresolvedPokerRoundId,
   type PokerDeckType,
   type PokerDeleteResult,
@@ -125,6 +129,30 @@ const invalidDeckChoice = {
   ok: false,
   code: 'INVALID_INPUT',
   message: 'Choose a value from the Deck.',
+} as const;
+
+const participantLimitReached = {
+  ok: false,
+  code: 'INVALID_INPUT',
+  message: `This Room has reached its limit of ${POKER_MAX_PARTICIPANTS} Participants.`,
+} as const;
+
+const storyLimitReached = {
+  ok: false,
+  code: 'INVALID_INPUT',
+  message: `This Room has reached its limit of ${POKER_MAX_STORIES} Stories. Delete a Story before adding another.`,
+} as const;
+
+const deckChoiceCountLimitReached = {
+  ok: false,
+  code: 'INVALID_INPUT',
+  message: `Enter ${POKER_MAX_CUSTOM_DECK_CHOICES} Deck choices or fewer.`,
+} as const;
+
+const deckChoiceLengthLimitReached = {
+  ok: false,
+  code: 'INVALID_INPUT',
+  message: `Keep each Deck choice to ${POKER_DECK_CHOICE_LIMIT} characters or fewer.`,
 } as const;
 
 interface StoredVotingRound {
@@ -467,6 +495,9 @@ export class PokerRoomStorage {
           if (!displayName) {
             return { ok: false, code: 'INVALID_INPUT', message: 'Enter a valid Display Name.' };
           }
+          if (room.participants.length >= POKER_MAX_PARTICIPANTS) {
+            return participantLimitReached;
+          }
           const claimed = room.pendingFacilitatorClaims?.includes(hash) ?? false;
           room.participants.push({ id: generateEntityId(), hash, displayName, isFacilitator: claimed });
           if (claimed) {
@@ -478,6 +509,14 @@ export class PokerRoomStorage {
           if (!pokerParticipant(room, hash)?.isFacilitator) return forbidden;
           const { deck } = command;
           const choices = deck.type === 'custom' ? deck.choices : POKER_DECK_PRESETS[deck.type];
+          if (deck.type === 'custom') {
+            if (choices.length > POKER_MAX_CUSTOM_DECK_CHOICES) {
+              return deckChoiceCountLimitReached;
+            }
+            if (choices.some((choice) => choice.length > POKER_DECK_CHOICE_LIMIT)) {
+              return deckChoiceLengthLimitReached;
+            }
+          }
           if (isSamePokerDeck(room, deck.type, choices)) return { ok: true, room };
           const change = storedDiscardDecision(room, command.type, room.activeStoryId !== null, command.discardRoundId);
           if (change.type === 'stale') return roundChanged;
@@ -489,6 +528,9 @@ export class PokerRoomStorage {
         }
         case 'add-story': {
           if (!pokerParticipant(room, hash)?.isFacilitator) return forbidden;
+          if (room.stories.length >= POKER_MAX_STORIES) {
+            return storyLimitReached;
+          }
           if (command.makeActive) {
             const discardError = validateActiveRoundDiscard(room, command, true, discardRequired);
             if (discardError) return discardError;

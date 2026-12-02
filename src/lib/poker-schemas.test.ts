@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   FIBONACCI_DECK,
+  POKER_DECK_CHOICE_LIMIT,
   POKER_DEFAULT_ROOM_NAME,
   POKER_DISPLAY_NAME_LIMIT,
+  POKER_MAX_CUSTOM_DECK_CHOICES,
   POKER_ROOM_NAME_LIMIT,
   POKER_STORY_TITLE_LIMIT,
   PokerCommand,
@@ -232,6 +234,41 @@ describe('PokerCommand', () => {
     expect(
       v.safeParse(PokerCommand, { type: 'set-deck', deck: { type: 'custom', choices: [' M ', 'M'] } }).success,
     ).toBe(false);
+    expect(
+      v.safeParse(PokerCommand, {
+        type: 'set-deck',
+        deck: {
+          type: 'custom',
+          choices: Array.from({ length: POKER_MAX_CUSTOM_DECK_CHOICES + 1 }, (_, i) => `C${i}`),
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      v.safeParse(PokerCommand, {
+        type: 'set-deck',
+        deck: {
+          type: 'custom',
+          choices: ['S', 'x'.repeat(POKER_DECK_CHOICE_LIMIT + 1)],
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('continues to accept existing long Deck values on vote and estimate commands', () => {
+    const legacyChoice = 'Legacy extra-long estimate choice label';
+    expect(legacyChoice.length).toBeGreaterThan(POKER_DECK_CHOICE_LIMIT);
+    expect(v.safeParse(PokerCommand, { type: 'vote', roundId: ROUND_ID, choice: legacyChoice }).success).toBe(true);
+    expect(
+      v.safeParse(PokerCommand, { type: 'confirm-estimate', roundId: ROUND_ID, choice: legacyChoice }).success,
+    ).toBe(true);
+    expect(
+      v.safeParse(PokerCommand, {
+        type: 'correct-estimate',
+        storyId: STORY_ID,
+        expectedEstimate: legacyChoice,
+        choice: legacyChoice,
+      }).success,
+    ).toBe(true);
   });
 });
 

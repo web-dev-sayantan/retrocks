@@ -4,6 +4,10 @@ export const POKER_DEFAULT_ROOM_NAME = 'Poker Room';
 export const POKER_ROOM_NAME_LIMIT = 120;
 export const POKER_DISPLAY_NAME_LIMIT = 60;
 export const POKER_STORY_TITLE_LIMIT = 200;
+export const POKER_MAX_PARTICIPANTS = 50;
+export const POKER_MAX_STORIES = 200;
+export const POKER_MAX_CUSTOM_DECK_CHOICES = 24;
+export const POKER_DECK_CHOICE_LIMIT = 24;
 export const FIBONACCI_DECK = ['0', '1', '2', '3', '5', '8', '13', '21'] as const;
 
 export const POKER_DECK_PRESETS = {
@@ -30,9 +34,21 @@ export const PokerDeckChoice = v.pipe(
   v.nonEmpty('Enter a value for each Deck choice.'),
 );
 
+const CustomDeckChoice = v.pipe(
+  PokerDeckChoice,
+  v.maxLength(
+    POKER_DECK_CHOICE_LIMIT,
+    `Keep each Deck choice to ${POKER_DECK_CHOICE_LIMIT} characters or fewer.`,
+  ),
+);
+
 const CustomDeckChoices = v.pipe(
-  v.array(PokerDeckChoice),
+  v.array(CustomDeckChoice),
   v.minLength(2, 'Enter at least two Deck choices.'),
+  v.maxLength(
+    POKER_MAX_CUSTOM_DECK_CHOICES,
+    `Enter ${POKER_MAX_CUSTOM_DECK_CHOICES} Deck choices or fewer.`,
+  ),
   v.check((choices) => new Set(choices).size === choices.length, 'Give each Deck choice a different value.'),
 );
 
