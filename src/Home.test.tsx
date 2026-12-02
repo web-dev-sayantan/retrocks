@@ -104,69 +104,58 @@ it('renders static snapshots outside the accessibility tree and tab order', asyn
 });
 
 it.each([
-  ['Retro', 'Example retro board', 'Cards start out private', 'Revealed hidden cards'],
-  ['Poker', 'Example poker room', 'Votes are private until revealed', 'Picked S privately'],
-])('starts the %s walkthrough only on request and supports pause and replay', async (tab, title, first, second) => {
-  const setInterval = vi.spyOn(window, 'setInterval');
-  const clearInterval = vi.spyOn(window, 'clearInterval');
-  render(() => <App />);
-  fireEvent.click(await screen.findByRole('tab', { name: tab }));
-  flush();
-  const example = within(screen.getByRole('region', { name: title }));
+  [
+    'Retro',
+    'Example retro board',
+    'Retro walkthrough steps',
+    [
+      ['Write privately', 'Everyone adds cards in Private Mode without seeing each other’s notes.'],
+      ['Reveal', 'The Facilitator reveals hidden cards so the team can discuss together.'],
+      ['Vote', 'Participants upvote the topics that matter most before prioritizing.'],
+      ['Track actions', 'Turn follow-ups into Action Items and mark them Done.'],
+    ],
+  ],
+  [
+    'Poker',
+    'Example poker room',
+    'Poker walkthrough steps',
+    [
+      ['Vote privately', 'Each Participant picks a Deck card while ballots stay face down.'],
+      ['Reveal', 'The Facilitator flips all ballots at once to show the team’s spread.'],
+      ['Align', 'Review consensus and outliers, then choose the Accepted Estimate.'],
+      ['Lock & next', 'Lock the estimate on the Story and move straight to the next item.'],
+    ],
+  ],
+] as const)(
+  'explains the key steps of %s through a manually stepped read-only example without timers',
+  async (tab, title, groupLabel, steps) => {
+    render(() => <App />);
+    const tabButton = await screen.findByRole('tab', { name: tab });
+    const setInterval = vi.spyOn(window, 'setInterval');
+    fireEvent.click(tabButton);
+    flush();
 
-  expect(setInterval).not.toHaveBeenCalledWith(expect.any(Function), 1500);
-  expect(example.queryByText(first)).not.toBeInTheDocument();
-  setInterval.mockClear();
-  clearInterval.mockClear();
+    const example = within(screen.getByRole('region', { name: title }));
+    const stepGroup = example.getByRole('radiogroup', { name: groupLabel });
 
-  function advanceFrame() {
-    const callback = setInterval.mock.lastCall?.[0];
-    if (typeof callback !== 'function') throw new Error('Expected a walkthrough timer');
-    callback();
-  }
+    expect(setInterval).not.toHaveBeenCalled();
+    expect(example.getByText(steps[0][1])).toBeVisible();
+    expect(within(stepGroup).getByRole('radio', { name: steps[0][0] })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
 
-  fireEvent.click(example.getByRole('button', { name: 'Play walkthrough' }));
-  expect(example.getByText(first)).toBeVisible();
-  advanceFrame();
-  expect(example.getByText(second)).toBeVisible();
+    for (const [label, description] of steps.slice(1)) {
+      const radio = within(stepGroup).getByRole('radio', { name: label });
+      fireEvent.click(radio);
+      flush();
+      expect(radio).toHaveAttribute('aria-checked', 'true');
+      expect(example.getByText(description)).toBeVisible();
+    }
 
-  fireEvent.click(example.getByRole('button', { name: 'Pause walkthrough' }));
-  flush();
-  expect(clearInterval).toHaveBeenCalledWith(setInterval.mock.results[0]?.value);
-  expect(example.getByText(second)).toBeVisible();
-
-  fireEvent.click(example.getByRole('button', { name: 'Resume walkthrough' }));
-  for (let step = 0; step < 5; step += 1) advanceFrame();
-  expect(example.getByText('Walkthrough complete')).toBeVisible();
-  expect(clearInterval).toHaveBeenCalledWith(setInterval.mock.results[1]?.value);
-
-  fireEvent.click(example.getByRole('button', { name: 'Replay walkthrough' }));
-  expect(example.getByText(first)).toBeVisible();
-  cleanup();
-  expect(clearInterval).toHaveBeenCalledWith(setInterval.mock.results[2]?.value);
-});
-
-it('lets people advance the walkthrough manually with reduced motion', async () => {
-  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
-    matches: query === '(prefers-reduced-motion: reduce)',
-    addEventListener() {},
-    removeEventListener() {},
-  })));
-  render(() => <App />);
-  const example = within(await screen.findByRole('region', { name: 'Example retro board' }));
-  fireEvent.click(await example.findByRole('button', { name: 'Start walkthrough' }));
-  expect(example.getByText('Cards start out private')).toBeVisible();
-
-  for (const caption of [
-    'Revealed hidden cards',
-    'Upvoted "Review queue backed up"',
-    'Marked "Automate preview envs" Done',
-  ]) {
-    fireEvent.click(example.getByRole('button', { name: 'Next step' }));
-    expect(example.getByText(caption)).toBeVisible();
-  }
-  expect(example.getByRole('button', { name: 'Replay walkthrough' })).toBeEnabled();
-});
+    expect(setInterval).not.toHaveBeenCalled();
+  },
+);
 
 it('shows Recent Boards and Recent Rooms only inside their matching tab view', async () => {
   const now = Date.now();
@@ -274,24 +263,38 @@ it('reopens a saved Board from Home', async () => {
   expect(window.location.pathname).toBe(`/b/${board.id}`);
 });
 
-it('exposes the tool switcher tabs to ui-sdk agents', async () => {
+it('exposes the tool switcher tabs and example walkthrough steps to ui-sdk agents', async () => {
   render(() => <App />);
   await screen.findByRole('tablist', { name: 'Retrocks tools' });
   flush();
 
   const components = agent
     .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== 'more');
+    .filter((entry) => !entry.offPage && entry.component !== 'more' && entry.component !== 'closed');
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy();
   }
   const labels = components.map((entry) => entry.label);
   expect(labels).toContain('Retrocks tools');
+  expect(labels).toContain('Retro walkthrough steps');
+
+  const retroStepResult = await agent.act({
+    steps: [{ ref: 'Retro walkthrough steps', action: 'setValue', args: ['Vote'] }],
+  });
+  expect(retroStepResult.ok, retroStepResult.error?.message).toBe(true);
+  flush();
+  expect(screen.getByText('Participants upvote the topics that matter most before prioritizing.'))
+    .toBeVisible();
 
   const result = await agent.act({
-    steps: [{ ref: 'Retrocks tools', action: 'setValue', args: ['Poker'] }],
+    steps: [
+      { ref: 'Retrocks tools', action: 'setValue', args: ['Poker'] },
+      { ref: 'Poker walkthrough steps', action: 'setValue', args: ['Lock & next'] },
+    ],
   });
   expect(result.ok, result.error?.message).toBe(true);
   flush();
   expect(screen.getByRole('tab', { name: 'Poker' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByText('Lock the estimate on the Story and move straight to the next item.'))
+    .toBeVisible();
 });

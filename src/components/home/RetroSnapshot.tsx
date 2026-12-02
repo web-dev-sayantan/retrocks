@@ -1,82 +1,55 @@
 import { Check, Eye, EyeOff, Flag, Vote } from 'lucide';
-import { createSignal, onSettled } from 'solid-js';
+import { createSignal } from 'solid-js';
 
 import LucideIcon from '../LucideIcon';
 import { RetroPreviewColumn, RetroPreviewFrame, RetroPreviewNote } from '../RetroBoardPreview';
-import ExamplePreview from './ExamplePreview';
-import { createPreviewWalkthrough } from './createPreviewWalkthrough';
-import {
-  PreviewGhostCursor,
-  measureTargetCenter,
-  type CursorPoint,
-} from './PreviewGhostCursor';
+import ExamplePreview, { type ExamplePreviewStep } from './ExamplePreview';
 
-type RetroStage = 0 | 1 | 2;
-type RetroTarget = 'private' | 'vote' | 'action';
+type RetroStepId = 'private' | 'reveal' | 'vote' | 'action';
 
-interface RetroCursorFrame {
-  stage: RetroStage;
-  target: RetroTarget;
-  clicking: boolean;
-  visible: boolean;
-  label: string;
-}
-
-const RETRO_FRAMES: readonly RetroCursorFrame[] = [
-  { stage: 0, target: 'private', clicking: false, visible: true, label: 'Cards start out private' },
-  { stage: 1, target: 'private', clicking: true, visible: true, label: 'Revealed hidden cards' },
-  { stage: 1, target: 'vote', clicking: false, visible: true, label: 'Moving to top card…' },
-  { stage: 1, target: 'vote', clicking: true, visible: true, label: 'Upvoted "Review queue backed up"' },
-  { stage: 1, target: 'action', clicking: false, visible: true, label: 'Checking off Action Item…' },
-  { stage: 2, target: 'action', clicking: true, visible: true, label: 'Marked "Automate preview envs" Done' },
-  { stage: 2, target: 'action', clicking: false, visible: false, label: 'Walkthrough complete' },
+const RETRO_STEPS: readonly (ExamplePreviewStep & { id: RetroStepId })[] = [
+  {
+    id: 'private',
+    label: 'Write privately',
+    description: 'Everyone adds cards in Private Mode without seeing each other’s notes.',
+  },
+  {
+    id: 'reveal',
+    label: 'Reveal',
+    description: 'The Facilitator reveals hidden cards so the team can discuss together.',
+  },
+  {
+    id: 'vote',
+    label: 'Vote',
+    description: 'Participants upvote the topics that matter most before prioritizing.',
+  },
+  {
+    id: 'action',
+    label: 'Track actions',
+    description: 'Turn follow-ups into Action Items and mark them Done.',
+  },
 ];
 
 export default function RetroSnapshot() {
-  let shellEl: HTMLDivElement | undefined;
-  let revealEl: HTMLSpanElement | undefined;
-  let voteEl: HTMLSpanElement | undefined;
-  let actionStatusEl: HTMLSpanElement | undefined;
-
-  const [cursorPoint, setCursorPoint] = createSignal<CursorPoint | null>(null);
-
-  const resolveTarget = (target: RetroTarget): HTMLElement | undefined => {
-    if (target === 'private') return revealEl;
-    if (target === 'vote') return voteEl;
-    return actionStatusEl;
-  };
-
-  const syncCursorPoint = (index: number) => {
-    const nextPoint = measureTargetCenter(shellEl, resolveTarget(RETRO_FRAMES[index].target));
-    if (nextPoint) setCursorPoint(nextPoint);
-  };
-  const walkthrough = createPreviewWalkthrough({
-    stillIndex: 2,
-    lastIndex: RETRO_FRAMES.length - 1,
-    stepIndices: [0, 1, 3, 5],
-    onFrame: syncCursorPoint,
-  });
-  const frame = () => RETRO_FRAMES[walkthrough.index()];
-  const isPrivate = () => frame().stage === 0;
-  const isVoted = () => walkthrough.index() >= 3;
-  const isDone = () => frame().stage === 2;
-
-  onSettled(() => {
-    if (!shellEl || typeof ResizeObserver !== 'function') return;
-    const observer = new ResizeObserver(() => syncCursorPoint(walkthrough.index()));
-    observer.observe(shellEl);
-    return () => observer.disconnect();
-  });
+  const [step, setStep] = createSignal<RetroStepId>('private');
+  const isPrivate = () => step() === 'private';
+  const isVoted = () => step() === 'vote' || step() === 'action';
+  const isDone = () => step() === 'action';
 
   return (
-    <ExamplePreview title="Example retro board" walkthrough={walkthrough} caption={frame().label}>
-      <div ref={shellEl} class="home-preview-shell">
+    <ExamplePreview
+      title="Example retro board"
+      stepsLabel="Retro walkthrough steps"
+      steps={RETRO_STEPS}
+      step={step()}
+      onStepChange={(next) => setStep(next as RetroStepId)}
+    >
+      <div class="home-preview-shell">
         <div aria-hidden="true" class="select-none">
           <RetroPreviewFrame
             title="Sprint 42 Retro"
             example
-            isPrivate={walkthrough.index() <= 1}
-            revealRef={(element) => { revealEl = element; }}
+            isPrivate={isPrivate()}
             status={
               <>
                 <span class="inline-flex items-center gap-1">
@@ -102,12 +75,18 @@ export default function RetroSnapshot() {
                   text="Review queue backed up"
                   votes={isVoted() ? 4 : 3}
                   voted={isVoted()}
-                  voteRef={(element) => { voteEl = element; }}
                 />
                 <RetroPreviewNote example text="Flaky staging seed data" votes={2} />
               </RetroPreviewColumn>
 
-              <RetroPreviewColumn example title="Action Items" accent="sky" count={2} isActionColumn class="col-span-full @min-[26rem]/retro-preview:col-span-1">
+              <RetroPreviewColumn
+                example
+                title="Action Items"
+                accent="sky"
+                count={2}
+                isActionColumn
+                class="col-span-full @min-[26rem]/retro-preview:col-span-1"
+              >
                 <div class="grid grid-cols-1 gap-x-3 @xs/retro-preview:grid-cols-2 @min-[26rem]/retro-preview:grid-cols-1">
                   <RetroPreviewNote
                     example
@@ -115,7 +94,6 @@ export default function RetroSnapshot() {
                     votes={2}
                     status={
                       <span
-                        ref={actionStatusEl}
                         class={[
                           'inline-flex shrink-0 items-center gap-0.5 font-semibold',
                           isDone() ? 'home-preview-done-pop text-accent' : 'text-text-muted',
@@ -141,14 +119,7 @@ export default function RetroSnapshot() {
             </div>
           </RetroPreviewFrame>
         </div>
-
-        <PreviewGhostCursor
-          point={cursorPoint()}
-          visible={frame().visible && walkthrough.state() === 'playing'}
-          clicking={frame().clicking}
-        />
       </div>
-
     </ExamplePreview>
   );
 }

@@ -15,42 +15,40 @@ import {
   Trash2,
   Users,
 } from 'lucide';
-import { For, Show, createSignal, onSettled } from 'solid-js';
+import { For, Show, createSignal } from 'solid-js';
 
 import { POKER_DEFAULT_ROOM_NAME } from '../../lib/poker-types';
 import LucideIcon from '../LucideIcon';
-import ExamplePreview from './ExamplePreview';
-import { createPreviewWalkthrough } from './createPreviewWalkthrough';
-import {
-  PreviewGhostCursor,
-  measureTargetCenter,
-  type CursorPoint,
-} from './PreviewGhostCursor';
+import ExamplePreview, { type ExamplePreviewStep } from './ExamplePreview';
 import './poker-snapshot.css';
 
 const deck = ['XS', 'S', 'M', 'L', 'XL'] as const;
 const votedChoices = new Set<string>(['S', 'M']);
 const defaultStory = 'Add webhook retries';
 
-type PokerStage = 0 | 1 | 2;
-type PokerTarget = 'tileS' | 'confirm';
+type PokerStepId = 'vote' | 'reveal' | 'align' | 'lock';
 
-interface PokerCursorFrame {
-  stage: PokerStage;
-  target: PokerTarget;
-  clicking: boolean;
-  visible: boolean;
-  label: string;
-}
-
-const POKER_FRAMES: readonly PokerCursorFrame[] = [
-  { stage: 0, target: 'tileS', clicking: false, visible: true, label: 'Votes are private until revealed' },
-  { stage: 0, target: 'tileS', clicking: true, visible: true, label: 'Picked S privately' },
-  { stage: 0, target: 'confirm', clicking: false, visible: true, label: 'Revealing team ballots…' },
-  { stage: 1, target: 'confirm', clicking: true, visible: true, label: 'Revealed consensus: S ×2 / M ×1' },
-  { stage: 1, target: 'confirm', clicking: false, visible: true, label: 'Locking accepted estimate…' },
-  { stage: 2, target: 'confirm', clicking: true, visible: true, label: 'Locked S and queued next Story' },
-  { stage: 2, target: 'confirm', clicking: false, visible: false, label: 'Walkthrough complete' },
+const POKER_STEPS: readonly (ExamplePreviewStep & { id: PokerStepId })[] = [
+  {
+    id: 'vote',
+    label: 'Vote privately',
+    description: 'Each Participant picks a Deck card while ballots stay face down.',
+  },
+  {
+    id: 'reveal',
+    label: 'Reveal',
+    description: 'The Facilitator flips all ballots at once to show the team’s spread.',
+  },
+  {
+    id: 'align',
+    label: 'Align',
+    description: 'Review consensus and outliers, then choose the Accepted Estimate.',
+  },
+  {
+    id: 'lock',
+    label: 'Lock & next',
+    description: 'Lock the estimate on the Story and move straight to the next item.',
+  },
 ];
 
 export interface PokerSnapshotProps {
@@ -62,23 +60,12 @@ export interface PokerSnapshotProps {
 }
 
 export default function PokerSnapshot(props: PokerSnapshotProps) {
-  let shellEl: HTMLDivElement | undefined;
-  let tileSEl: HTMLSpanElement | undefined;
-  let confirmBtnEl: HTMLSpanElement | undefined;
-
-  const [cursorPoint, setCursorPoint] = createSignal<CursorPoint | null>(null);
-
-  const walkthrough = createPreviewWalkthrough({
-    stillIndex: 3,
-    lastIndex: POKER_FRAMES.length - 1,
-    stepIndices: [0, 1, 3, 5],
-    onFrame: syncCursorPoint,
-  });
-  const frame = () => POKER_FRAMES[walkthrough.index()];
-  const stage = (): PokerStage => (props.example ? frame().stage : 1);
-  const isPicking = () => stage() === 0;
-  const isRevealed = () => stage() >= 1;
-  const isConfirmed = () => stage() === 2;
+  const [step, setStep] = createSignal<PokerStepId>('vote');
+  const activeStep = (): PokerStepId => (props.example ? step() : 'reveal');
+  const isPicking = () => activeStep() === 'vote';
+  const isRevealed = () => activeStep() !== 'vote';
+  const isAligned = () => activeStep() === 'align' || activeStep() === 'lock';
+  const isConfirmed = () => activeStep() === 'lock';
   const confirmClass = () => props.example
     ? 'text-[11px] font-medium text-text-muted'
     : 'poker-snap-confirm';
@@ -93,28 +80,12 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
     { name: 'Alex', value: 'M', self: false, consensus: false, delay: '140ms' },
   ];
 
-  const resolveTarget = (target: PokerTarget): HTMLElement | undefined =>
-    target === 'tileS' ? tileSEl : confirmBtnEl;
-
-  function syncCursorPoint(index: number) {
-    const nextPoint = measureTargetCenter(shellEl, resolveTarget(POKER_FRAMES[index].target));
-    if (nextPoint) setCursorPoint(nextPoint);
-  }
-
-  onSettled(() => {
-    if (!props.example || !shellEl || typeof ResizeObserver !== 'function') return;
-    const observer = new ResizeObserver(() => syncCursorPoint(walkthrough.index()));
-    observer.observe(shellEl);
-    return () => observer.disconnect();
-  });
-
   const frameContent = (
-    <div ref={shellEl} class="home-preview-shell h-full">
+    <div class="home-preview-shell h-full">
       <div
         aria-hidden={props.decorative === false ? undefined : 'true'}
         class="home-preview-frame poker-snapshot flex h-full min-w-0 flex-col overflow-clip rounded-lg border border-border bg-canvas select-none"
       >
-        {/* Editorial masthead matching PokerWorkspace */}
         <div class="board-masthead border-b border-border px-3 py-2.5 sm:px-4 sm:py-3">
           <p class="flex items-center gap-1.5 text-[11px] font-medium text-text-muted">
             <LucideIcon icon={Layers} class="size-3 shrink-0 text-accent" strokeWidth={1.9} />
@@ -153,9 +124,7 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
           </div>
         </div>
 
-        {/* Cardless split queue + active story stage */}
         <div class="poker-snap-split flex-1">
-          {/* Left Story queue */}
           <div class="poker-snap-rail">
             <div class="poker-snap-section-cap poker-snap-queue-cap">
               <div class="flex min-w-0 items-center gap-1.5">
@@ -280,7 +249,6 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
             </div>
           </div>
 
-          {/* Right Active Story stage */}
           <div class="poker-snap-stage">
             <div class="poker-snap-section-cap poker-snap-stage-cap">
               <p class="poker-snap-section-heading">Active Story</p>
@@ -338,7 +306,7 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
                         <span
                           class={[
                             'poker-snap-seat-card home-preview-card-transition',
-                            { 'home-preview-seat-revealed': props.example && isRevealed() && walkthrough.state() !== 'idle' },
+                            { 'home-preview-seat-revealed': props.example && isRevealed() },
                           ]}
                           data-seat-state={isPicking() ? 'voted' : 'revealed'}
                           data-self={ballot.self ? 'true' : undefined}
@@ -377,12 +345,7 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
                     {isPicking() ? 'Cast your vote' : 'Accepted Estimate'}
                   </p>
                   <Show when={isPicking()}>
-                    <span
-                      ref={confirmBtnEl}
-                      class={confirmClass()}
-                    >
-                      Reveal votes
-                    </span>
+                    <span class={confirmClass()}>Reveal votes</span>
                   </Show>
                 </div>
 
@@ -390,12 +353,9 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
                   <For each={deck}>
                     {(value) => (
                       <span
-                        ref={(el) => {
-                          if (value === 'S') tileSEl = el;
-                        }}
                         class={[
                           'poker-snap-tile home-preview-tile-transition',
-                          props.example && value === 'S' && (isPicking() || isConfirmed())
+                          props.example && value === 'S' && (isPicking() || isAligned())
                             ? 'poker-snap-tile-picked'
                             : '',
                         ]}
@@ -410,11 +370,8 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
 
                 <Show when={isRevealed()}>
                   <div class="flex flex-wrap items-center gap-2 pt-0.5">
-                    <span
-                      ref={confirmBtnEl}
-                      class={confirmClass()}
-                    >
-                      {isConfirmed() ? 'Confirmed: S' : 'Confirm estimate'}
+                    <span class={confirmClass()}>
+                      {isConfirmed() ? 'Confirmed: S' : isAligned() ? 'Confirm estimate: S' : 'Confirm estimate'}
                     </span>
                     <Show when={!props.example}>
                       <span class="text-[10px] font-medium text-text-muted">Start fresh round</span>
@@ -429,20 +386,18 @@ export default function PokerSnapshot(props: PokerSnapshotProps) {
 
         {props.footer}
       </div>
-
-      <Show when={props.example}>
-        <PreviewGhostCursor
-          point={cursorPoint()}
-          visible={frame().visible && walkthrough.state() === 'playing'}
-          clicking={frame().clicking}
-        />
-      </Show>
     </div>
   );
 
   return (
     <Show when={props.example} fallback={frameContent}>
-      <ExamplePreview title="Example poker room" walkthrough={walkthrough} caption={frame().label}>
+      <ExamplePreview
+        title="Example poker room"
+        stepsLabel="Poker walkthrough steps"
+        steps={POKER_STEPS}
+        step={step()}
+        onStepChange={(next) => setStep(next as PokerStepId)}
+      >
         {frameContent}
       </ExamplePreview>
     </Show>
