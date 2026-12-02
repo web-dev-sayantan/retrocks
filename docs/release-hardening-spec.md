@@ -26,8 +26,8 @@ Automate release verification and repair the affected Retro layouts. Give Board 
 14. As a Poker Participant, I want a summary when the Room closes and the existing Display Name flow when it reopens, so that I can resume estimation with the expected privacy. [Done: Commit SHA ba1b3999db0e65e1d4bff1324f82f3b06bd9ac7c].
 15. As a Participant in Private Mode or Blind Voting, I want initial loads and recovery snapshots to expose only my authorized view, so that concealed content stays private. [Done: Commit SHA ba1b3999db0e65e1d4bff1324f82f3b06bd9ac7c].
 16. As a Poker Participant, I want ballots to stay private until reveal, including during reconnect or recovery, so that I can vote independently. [Done: Commit SHA ba1b3999db0e65e1d4bff1324f82f3b06bd9ac7c].
-17. As a Facilitator sharing a Co-Facilitator Link, I want link claims and role changes to keep working after reconnect, so that facilitation can continue without accounts.
-18. As a Participant opening a Board, I want the browser and intermediaries to avoid storing its personalized HTML, so that another Participant cannot receive my rendered view through cache reuse.
+17. As a Facilitator sharing a Co-Facilitator Link, I want link claims and role changes to keep working after reconnect, so that facilitation can continue without accounts. [Done: Commit SHA d0931e179082d83e79d9ace2e31386c40551d39b].
+18. As a Participant opening a Board, I want the browser and intermediaries to avoid storing its personalized HTML, so that another Participant cannot receive my rendered view through cache reuse. [Done: Commit SHA 9bc8c4a230da0aca8f4a8436f646a3a123e5a7df].
 19. As a maintainer, I want to identify failed delivery and expiry work without recording Board or Room content or capabilities, so that I can investigate production failures safely.
 20. As a visitor, I want the public examples to explain the key steps of a retro and a Poker round, so that I can decide which tool to open.
 21. As a maintainer, I want repeatable data on Board mutation and fan-out costs, so that optimization work targets a measured bottleneck.
