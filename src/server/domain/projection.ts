@@ -14,6 +14,9 @@ import {
 import type {
   RawBoardMutationEvent,
   RawBoardSnapshot,
+  RawCardGroupRow,
+  RawCardRow,
+  RawCommentRow,
 } from '../db/raw-types';
 
 function computePlaceholderLines(content: string): 1 | 2 | 3 {
@@ -269,11 +272,404 @@ export function projectBoardForViewer(
   };
 }
 
+interface SnapshotDeltaIndex {
+  readonly cardsById: Map<string, RawCardRow>;
+  readonly groupsById: Map<string, RawCardGroupRow>;
+  readonly cardIdsByGroup: Map<string, string[]>;
+  readonly cardTotalVotes: Map<string, number>;
+  readonly groupTotalVotes: Map<string, number>;
+  readonly cardVotesByVoter: Map<string, Map<string, number>>;
+  readonly groupVotesByVoter: Map<string, Map<string, number>>;
+  readonly totalVotesByVoter: Map<string, number>;
+  readonly commentsByCard: Map<string, RawCommentRow[]>;
+  readonly commentsById: Map<string, RawCommentRow>;
+  readonly reactionsByCard: Map<string, Partial<Record<ReactionEmoji, number>>>;
+  readonly reactionsByCardAndVoter: Map<string, Map<string, ReactionEmoji[]>>;
+  readonly readySet: Set<string>;
+}
+
+const snapshotDeltaIndexCache = new WeakMap<RawBoardSnapshot, SnapshotDeltaIndex>();
+
+function getSnapshotDeltaIndex(raw: RawBoardSnapshot): SnapshotDeltaIndex {
+  const cached = snapshotDeltaIndexCache.get(raw);
+  if (cached) return cached;
+
+  const cardsById = new Map<string, RawCardRow>();
+  const cardIdsByGroup = new Map<string, string[]>();
+  for (const card of raw.cards) {
+    cardsById.set(card.id, card);
+    if (card.groupId !== null) {
+      let ids = cardIdsByGroup.get(card.groupId);
+      if (!ids) {
+        ids = [];
+        cardIdsByGroup.set(card.groupId, ids);
+      }
+      ids.push(card.id);
+    }
+  }
+
+  const groupsById = new Map<string, RawCardGroupRow>();
+  for (const group of raw.groups) {
+    groupsById.set(group.id, group);
+  }
+
+  const cardTotalVotes = new Map<string, number>();
+  const groupTotalVotes = new Map<string, number>();
+  const cardVotesByVoter = new Map<string, Map<string, number>>();
+  const groupVotesByVoter = new Map<string, Map<string, number>>();
+  const totalVotesByVoter = new Map<string, number>();
+
+  for (const vote of raw.votes) {
+    totalVotesByVoter.set(
+      vote.voterTokenHash,
+      (totalVotesByVoter.get(vote.voterTokenHash) ?? 0) + vote.count,
+    );
+    const totals = vote.targetType === 'card' ? cardTotalVotes : groupTotalVotes;
+    const byVoterMap = vote.targetType === 'card' ? cardVotesByVoter : groupVotesByVoter;
+    totals.set(vote.targetId, (totals.get(vote.targetId) ?? 0) + vote.count);
+
+    let perVoter = byVoterMap.get(vote.targetId);
+    if (!perVoter) {
+      perVoter = new Map<string, number>();
+      byVoterMap.set(vote.targetId, perVoter);
+    }
+    perVoter.set(
+      vote.voterTokenHash,
+      (perVoter.get(vote.voterTokenHash) ?? 0) + vote.count,
+    );
+  }
+
+  const commentsByCard = new Map<string, RawCommentRow[]>();
+  const commentsById = new Map<string, RawCommentRow>();
+  for (const comment of raw.comments) {
+    commentsById.set(comment.id, comment);
+    let list = commentsByCard.get(comment.cardId);
+    if (!list) {
+      list = [];
+      commentsByCard.set(comment.cardId, list);
+    }
+    list.push(comment);
+  }
+
+  const reactionsByCard = new Map<string, Partial<Record<ReactionEmoji, number>>>();
+  const reactionsByCardAndVoter = new Map<string, Map<string, ReactionEmoji[]>>();
+  for (const reaction of raw.reactions) {
+    if (!isReactionEmoji(reaction.emoji)) continue;
+    let counts = reactionsByCard.get(reaction.cardId);
+    if (!counts) {
+      counts = {};
+      reactionsByCard.set(reaction.cardId, counts);
+    }
+    counts[reaction.emoji] = (counts[reaction.emoji] ?? 0) + 1;
+
+    let byVoter = reactionsByCardAndVoter.get(reaction.cardId);
+    if (!byVoter) {
+      byVoter = new Map<string, ReactionEmoji[]>();
+      reactionsByCardAndVoter.set(reaction.cardId, byVoter);
+    }
+    let mine = byVoter.get(reaction.reactorTokenHash);
+    if (!mine) {
+      mine = [];
+      byVoter.set(reaction.reactorTokenHash, mine);
+    }
+    if (!mine.includes(reaction.emoji)) {
+      mine.push(reaction.emoji);
+    }
+  }
+
+  const index: SnapshotDeltaIndex = {
+    cardsById,
+    groupsById,
+    cardIdsByGroup,
+    cardTotalVotes,
+    groupTotalVotes,
+    cardVotesByVoter,
+    groupVotesByVoter,
+    totalVotesByVoter,
+    commentsByCard,
+    commentsById,
+    reactionsByCard,
+    reactionsByCardAndVoter,
+    readySet: new Set(raw.readyParticipantHashes),
+  };
+  snapshotDeltaIndexCache.set(raw, index);
+  return index;
+}
+
+function isRoutineDeltaEvent(event: RawBoardMutationEvent): boolean {
+  switch (event.type) {
+    case 'card:upserted':
+    case 'vote:updated':
+    case 'comment:created':
+    case 'comment:deleted':
+    case 'reaction:updated':
+    case 'timer:updated':
+    case 'facilitation:updated':
+      return true;
+    case 'board:updated':
+      return event.patch.isBlurred === undefined && event.patch.blindVoting === undefined;
+    default:
+      return false;
+  }
+}
+
+function projectSingleCardForViewer(
+  raw: RawBoardSnapshot,
+  index: SnapshotDeltaIndex,
+  card: RawCardRow,
+  viewerParticipantHash: string | null,
+): CardViewDTO {
+  const { board } = raw;
+  const isMine =
+    viewerParticipantHash !== null &&
+    card.authorTokenHash === viewerParticipantHash;
+  const isRedacted = board.isBlurred && !isMine;
+  const rawComments = isRedacted
+    ? []
+    : (index.commentsByCard.get(card.id) ?? []).map((comment) => ({
+        id: comment.id,
+        cardId: comment.cardId,
+        content: comment.content,
+        isMine:
+          viewerParticipantHash !== null &&
+          comment.authorTokenHash === viewerParticipantHash,
+        createdAt: comment.createdAt,
+      }));
+  const totalVotes = index.cardTotalVotes.get(card.id) ?? 0;
+  const myVotes =
+    viewerParticipantHash === null
+      ? 0
+      : (index.cardVotesByVoter.get(card.id)?.get(viewerParticipantHash) ?? 0);
+  const reactionCounts = index.reactionsByCard.get(card.id);
+  const myReactions =
+    viewerParticipantHash === null
+      ? []
+      : [...(index.reactionsByCardAndVoter.get(card.id)?.get(viewerParticipantHash) ?? [])];
+
+  return {
+    id: card.id,
+    columnId: card.columnId,
+    groupId: card.groupId,
+    content: isRedacted ? '' : card.content,
+    redacted: isRedacted,
+    ...(isRedacted
+      ? { placeholderLines: computePlaceholderLines(card.content) }
+      : {}),
+    isMine,
+    isActionItem: isRedacted ? false : card.isActionItem,
+    actionDone: isRedacted ? false : card.actionDone,
+    actionOwner: isRedacted ? '' : card.actionOwner,
+    votes: board.blindVoting || isRedacted ? null : totalVotes,
+    myVotes: isRedacted ? 0 : myVotes,
+    reactions: isRedacted ? {} : (reactionCounts ? { ...reactionCounts } : {}),
+    myReactions: isRedacted ? [] : myReactions,
+    commentCount: rawComments.length,
+    comments: rawComments,
+    createdAt: card.createdAt,
+    updatedAt: card.updatedAt,
+  };
+}
+
+function projectRoutineDeltaEvents(
+  raw: RawBoardSnapshot,
+  rawEvents: readonly RawBoardMutationEvent[],
+  viewerParticipantHash: string | null,
+  isFacilitator: boolean,
+): BoardEvent[] {
+  const index = getSnapshotDeltaIndex(raw);
+  const { board } = raw;
+  const viewerTotalVotes =
+    viewerParticipantHash === null
+      ? 0
+      : (index.totalVotesByVoter.get(viewerParticipantHash) ?? 0);
+  const remainingVotes =
+    board.voteLimit === null
+      ? null
+      : Math.max(0, board.voteLimit - viewerTotalVotes);
+
+  const events: BoardEvent[] = [];
+  for (const rawEvent of rawEvents) {
+    switch (rawEvent.type) {
+      case 'card:upserted': {
+        const card = index.cardsById.get(rawEvent.cardId);
+        if (card) {
+          events.push({
+            type: 'card:upserted',
+            version: rawEvent.version,
+            card: projectSingleCardForViewer(raw, index, card, viewerParticipantHash),
+          });
+        }
+        break;
+      }
+      case 'vote:updated': {
+        if (rawEvent.targetType === 'card') {
+          const card = index.cardsById.get(rawEvent.targetId);
+          if (card) {
+            const isMine =
+              viewerParticipantHash !== null &&
+              card.authorTokenHash === viewerParticipantHash;
+            const isRedacted = board.isBlurred && !isMine;
+            const totalVotes = index.cardTotalVotes.get(card.id) ?? 0;
+            const myVotes =
+              viewerParticipantHash === null
+                ? 0
+                : (index.cardVotesByVoter.get(card.id)?.get(viewerParticipantHash) ?? 0);
+            events.push({
+              type: 'vote:updated',
+              version: rawEvent.version,
+              targetType: 'card',
+              targetId: rawEvent.targetId,
+              totalVotes: board.blindVoting || isRedacted ? null : totalVotes,
+              myVotes: isRedacted ? 0 : myVotes,
+              remainingVotes,
+            });
+          }
+        } else {
+          const group = index.groupsById.get(rawEvent.targetId);
+          if (group) {
+            const memberCardIds = index.cardIdsByGroup.get(group.id) ?? [];
+            const isGroupRedacted =
+              board.isBlurred &&
+              memberCardIds.some((cardId) => {
+                const member = index.cardsById.get(cardId);
+                return member !== undefined && (viewerParticipantHash === null || member.authorTokenHash !== viewerParticipantHash);
+              });
+            if (isGroupRedacted) {
+              events.push({
+                type: 'vote:updated',
+                version: rawEvent.version,
+                targetType: 'group',
+                targetId: rawEvent.targetId,
+                totalVotes: null,
+                myVotes: 0,
+                remainingVotes,
+              });
+            } else {
+              let combinedTotal = index.groupTotalVotes.get(group.id) ?? 0;
+              let combinedMine =
+                viewerParticipantHash === null
+                  ? 0
+                  : (index.groupVotesByVoter.get(group.id)?.get(viewerParticipantHash) ?? 0);
+              for (const cardId of memberCardIds) {
+                combinedTotal += index.cardTotalVotes.get(cardId) ?? 0;
+                if (viewerParticipantHash !== null) {
+                  combinedMine += index.cardVotesByVoter.get(cardId)?.get(viewerParticipantHash) ?? 0;
+                }
+              }
+              events.push({
+                type: 'vote:updated',
+                version: rawEvent.version,
+                targetType: 'group',
+                targetId: rawEvent.targetId,
+                totalVotes: board.blindVoting ? null : combinedTotal,
+                myVotes: combinedMine,
+                remainingVotes,
+              });
+            }
+          }
+        }
+        break;
+      }
+      case 'comment:created': {
+        const card = index.cardsById.get(rawEvent.cardId);
+        if (!card) break;
+        const isMine =
+          viewerParticipantHash !== null &&
+          card.authorTokenHash === viewerParticipantHash;
+        if (board.isBlurred && !isMine) break;
+        const comment = index.commentsById.get(rawEvent.commentId);
+        if (comment && comment.cardId === card.id) {
+          events.push({
+            type: 'comment:created',
+            version: rawEvent.version,
+            cardId: rawEvent.cardId,
+            comment: {
+              id: comment.id,
+              cardId: comment.cardId,
+              content: comment.content,
+              isMine:
+                viewerParticipantHash !== null &&
+                comment.authorTokenHash === viewerParticipantHash,
+              createdAt: comment.createdAt,
+            },
+          });
+        }
+        break;
+      }
+      case 'comment:deleted': {
+        const card = index.cardsById.get(rawEvent.cardId);
+        if (!card) break;
+        const isMine =
+          viewerParticipantHash !== null &&
+          card.authorTokenHash === viewerParticipantHash;
+        if (!(board.isBlurred && !isMine)) {
+          events.push({
+            type: 'comment:deleted',
+            version: rawEvent.version,
+            cardId: rawEvent.cardId,
+            commentId: rawEvent.commentId,
+          });
+        }
+        break;
+      }
+      case 'reaction:updated': {
+        const card = index.cardsById.get(rawEvent.cardId);
+        if (!card) break;
+        const isMine =
+          viewerParticipantHash !== null &&
+          card.authorTokenHash === viewerParticipantHash;
+        if (!(board.isBlurred && !isMine)) {
+          const counts = index.reactionsByCard.get(card.id);
+          const myReactions =
+            viewerParticipantHash === null
+              ? []
+              : [...(index.reactionsByCardAndVoter.get(card.id)?.get(viewerParticipantHash) ?? [])];
+          events.push({
+            type: 'reaction:updated',
+            version: rawEvent.version,
+            cardId: rawEvent.cardId,
+            counts: counts ? { ...counts } : {},
+            myReactions,
+          });
+        }
+        break;
+      }
+      case 'timer:updated':
+        events.push({
+          ...rawEvent,
+          timer: {
+            endsAt: board.timerEndsAt,
+            remainingMs: board.timerRemainingMs,
+            durationMs: board.timerDurationMs,
+          },
+        });
+        break;
+      case 'facilitation:updated':
+        events.push({
+          ...rawEvent,
+          facilitation: {
+            myReady: viewerParticipantHash !== null && index.readySet.has(viewerParticipantHash),
+            readyCount: isFacilitator ? raw.readyParticipantHashes.length : null,
+            spotlight: isSpotlightAvailable(board) ? raw.spotlight : null,
+          },
+        });
+        break;
+      case 'board:updated':
+        events.push({
+          type: 'board:updated',
+          version: rawEvent.version,
+          patch: rawEvent.patch,
+        });
+        break;
+    }
+  }
+  return events;
+}
+
 /**
- * Projects raw domain mutation events into viewer-scoped `BoardEvent`s using
- * `projectBoardForViewer`, ensuring Private Mode redaction, Blind Voting
- * totals, and viewer flags (`isMine`, `myVotes`, `myReactions`) stay consistent
- * across HTTP responses and live WebSocket/SSE broadcasts.
+ * Projects raw domain mutation events into viewer-scoped `BoardEvent`s,
+ * using a shared per-snapshot index for routine deltas and full
+ * `projectBoardForViewer` projection for snapshots and privacy transitions.
  */
 export function projectMutationEventsForViewer(
   rawSnapshot: RawBoardSnapshot,
@@ -281,6 +677,15 @@ export function projectMutationEventsForViewer(
   viewerParticipantHash: string | null,
   isFacilitator: boolean,
 ): BoardEvent[] {
+  if (rawEvents.length > 0 && rawEvents.every(isRoutineDeltaEvent)) {
+    return projectRoutineDeltaEvents(
+      rawSnapshot,
+      rawEvents,
+      viewerParticipantHash,
+      isFacilitator,
+    );
+  }
+
   const projected = projectBoardForViewer(
     rawSnapshot,
     viewerParticipantHash,
