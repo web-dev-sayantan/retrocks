@@ -28,10 +28,10 @@ Automate release verification and repair the affected Retro layouts. Give Board 
 16. As a Poker Participant, I want ballots to stay private until reveal, including during reconnect or recovery, so that I can vote independently. [Done: Commit SHA ba1b3999db0e65e1d4bff1324f82f3b06bd9ac7c].
 17. As a Facilitator sharing a Co-Facilitator Link, I want link claims and role changes to keep working after reconnect, so that facilitation can continue without accounts. [Done: Commit SHA d0931e179082d83e79d9ace2e31386c40551d39b].
 18. As a Participant opening a Board, I want the browser and intermediaries to avoid storing its personalized HTML, so that another Participant cannot receive my rendered view through cache reuse. [Done: Commit SHA 9bc8c4a230da0aca8f4a8436f646a3a123e5a7df].
-19. As a maintainer, I want to identify failed delivery and expiry work without recording Board or Room content or capabilities, so that I can investigate production failures safely.
-20. As a visitor, I want the public examples to explain the key steps of a retro and a Poker round, so that I can decide which tool to open.
-21. As a maintainer, I want repeatable data on Board mutation and fan-out costs, so that optimization work targets a measured bottleneck.
-22. As a Facilitator with an existing large Room, I want its saved Stories, Deck, and Accepted Estimates to remain usable if capacity limits are introduced, so that I can finish or reduce the Room safely.
+19. As a maintainer, I want to identify failed delivery and expiry work without recording Board or Room content or capabilities, so that I can investigate production failures safely. [Done: Commit SHA 29b8db4c635b151438655a890647f7ba00a940eb].
+20. As a visitor, I want the public examples to explain the key steps of a retro and a Poker round, so that I can decide which tool to open. [Done: Commit SHA 43124aab174d36b29a1386f92389ff497684c25e].
+21. As a maintainer, I want repeatable data on Board mutation and fan-out costs, so that optimization work targets a measured bottleneck. [Done: Commit SHA 51ea09dfb3af5c63109182f0108355f13a476927].
+22. As a Facilitator with an existing large Room, I want its saved Stories, Deck, and Accepted Estimates to remain usable if capacity limits are introduced, so that I can finish or reduce the Room safely. [Done: Commit SHA 44b3bf5fa22bfc3670e6f2bcf88f9b99d1fed7b9].
 
 ## Implementation Decisions
 
