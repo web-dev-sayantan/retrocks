@@ -50,17 +50,20 @@ export const securityHeadersMiddleware: StartMiddleware = async (
   headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
 
   const { pathname } = new URL(event.request.url);
+  const boardDocument = /^\/b\/[^/]+\/?$/.test(pathname);
   const pokerRoom = isPokerRoomPathname(pathname);
   if (isBoardPathname(pathname) || pokerRoom) {
     headers.set('x-robots-tag', 'noindex, nofollow');
-    if (event.request.method === 'GET' && (pokerRoom || /^\/b\/[^/]+\/?$/.test(pathname))) {
+    if (event.request.method === 'GET' && (pokerRoom || boardDocument)) {
       // The workspace read sets the Participant cookie and may return a 404.
       // Wait for both before committing the initial page headers.
       event.renderMode = 'async';
     }
   }
 
-  if (pokerRoom || pathname.startsWith('/api/poker/')) headers.set('cache-control', 'no-store');
+  if (boardDocument || pokerRoom || pathname.startsWith('/api/poker/')) {
+    headers.set('cache-control', 'no-store');
+  }
 
   return next();
 };

@@ -132,12 +132,20 @@ test('Board documents and recovery streams carry only the viewer’s Private Mod
   ]) {
     const response = await page.request.get(page.url());
     assert.equal(response.status(), 200);
+    assert.equal(response.headers()['cache-control'], 'no-store');
     const html = await response.text();
     assert.ok(html.includes(ownText));
     assert.ok(html.includes('1 yours'));
     assert.ok(!html.includes(privateText), 'the SSR document never serializes the other viewer’s Card');
     assert.ok(!html.includes('total Votes'));
   }
+});
+
+test('an unavailable Board document cannot be cached', async () => {
+  const response = await fetch(new URL('/b/missing-board-for-release-test', baseURL));
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.match(await response.text(), /Board not found or expired/);
 });
 
 test('Spotlight follows the shared topic while Participants can browse locally', { timeout: 35_000 }, async (t) => {

@@ -96,4 +96,19 @@ describe('securityHeadersMiddleware', () => {
     expect(event.nonce).toBeUndefined();
     expect([...event.response.headers.keys()]).toEqual([]);
   });
+
+  it.each([
+    ['/b/abc123', 'no-store'],
+    ['/b/abc123/?view=all', 'no-store'],
+    ['/p/abc123', 'no-store'],
+    ['/api/poker/abc123/live', 'no-store'],
+    ['/b', null],
+    ['/b/abc123/settings', null],
+    ['/api/boards/abc123/export', null],
+    ['/api/boards/abc123/live', null],
+    ['/', null],
+  ])('applies the workspace cache policy to %s', async (path, expected) => {
+    const { response } = await runMiddleware(new Request(`https://retrocks.app${path}`));
+    expect(response.headers.get('cache-control')).toBe(expected);
+  });
 });
