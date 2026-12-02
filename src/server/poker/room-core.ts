@@ -9,6 +9,7 @@ import type {
   PokerRoomView,
 } from '../../lib/poker-types';
 import type { SqlRunner } from '../db/sql-runner';
+import { reportOperationalFailure } from '../operational-log';
 import { createBoardWriteRateLimiter, type BoardWriteRateLimiter } from '../rate-limit';
 import {
   PokerRoomStorage,
@@ -218,16 +219,26 @@ export function createPokerRoomCore(
   async function publish(id: string, publication: PokerRoomPublication, operation: string): Promise<void> {
     try {
       await options.publisher?.publish(id, publication);
-    } catch {
-      console.error('Poker Room live delivery failed', { operation });
+    } catch (error) {
+      reportOperationalFailure({
+        scope: 'poker',
+        category: 'live-delivery',
+        operation,
+        error,
+      });
     }
   }
 
   async function rescheduleCommittedExpiry(id: string, expiresAt: number, operation: string): Promise<void> {
     try {
       await options.scheduleExpiry?.(id, expiresAt);
-    } catch {
-      console.error('Poker Room expiry scheduling failed', { operation });
+    } catch (error) {
+      reportOperationalFailure({
+        scope: 'poker',
+        category: 'expiry-schedule',
+        operation,
+        error,
+      });
     }
   }
 
@@ -235,6 +246,14 @@ export function createPokerRoomCore(
     if (!options.clearExpiry) return;
     try {
       await options.clearExpiry(id);
+    } catch (error) {
+      reportOperationalFailure({
+        scope: 'poker',
+        category: 'expiry-cleanup',
+        operation: 'room:clear-expiry',
+        error,
+      });
+      throw error;
     } finally {
       storage.resetSchemaState();
     }
@@ -258,7 +277,19 @@ export function createPokerRoomCore(
   return {
     async create(id, hash, displayName, name) {
       const now = clock();
-      if (options.scheduleExpiry) await options.scheduleExpiry(id, computePokerRoomExpiryAt(now));
+      if (options.scheduleExpiry) {
+        try {
+          await options.scheduleExpiry(id, computePokerRoomExpiryAt(now));
+        } catch (error) {
+          reportOperationalFailure({
+            scope: 'poker',
+            category: 'expiry-schedule',
+            operation: 'room:create',
+            error,
+          });
+          throw error;
+        }
+      }
       const room = storage.create(id, hash, displayName, name, now);
       return projectPokerRoom(room, hash);
     },
@@ -367,7 +398,17 @@ export function createPokerRoomCore(
       const now = clock();
       const found = storage.lookup(id, now);
       if (found.status === 'found') {
-        await options.scheduleExpiry?.(id, found.room.expiresAt);
+        try {
+          await options.scheduleExpiry?.(id, found.room.expiresAt);
+        } catch (error) {
+          reportOperationalFailure({
+            scope: 'poker',
+            category: 'expiry-schedule',
+            operation: 'room:alarm',
+            error,
+          });
+          throw error;
+        }
         return 'active';
       }
       storage.purgeExpired(now);

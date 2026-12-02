@@ -18,6 +18,7 @@ import {
   createBoardWriteRateLimiter,
   type BoardWriteRateLimiter,
 } from '../../rate-limit';
+import { reportOperationalFailure } from '../../operational-log';
 
 import { projectLivePublication, projectLiveSnapshot } from '../../domain/live-projection';
 import {
@@ -85,9 +86,19 @@ export class BoardRoom extends DurableObject<Cloudflare.Env> {
   }
 
   private async wipeStorage(): Promise<void> {
-    await this.ctx.storage.deleteAlarm();
-    await this.ctx.storage.deleteAll();
-    this.ops.resetSchemaState();
+    try {
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.deleteAll();
+      this.ops.resetSchemaState();
+    } catch (error) {
+      reportOperationalFailure({
+        scope: 'board',
+        category: 'expiry-cleanup',
+        operation: 'board:wipe',
+        error,
+      });
+      throw error;
+    }
   }
 
   private retireBoard(boardId: string, version: number, reason: string): Promise<void> {
@@ -104,7 +115,17 @@ export class BoardRoom extends DurableObject<Cloudflare.Env> {
   }
 
   async createBoard(record: CreateBoardRecord): Promise<RawBoardSnapshot> {
-    await this.ctx.storage.setAlarm(computeBoardExpiryAt(record.createdAt, record.retentionDays));
+    try {
+      await this.ctx.storage.setAlarm(computeBoardExpiryAt(record.createdAt, record.retentionDays));
+    } catch (error) {
+      reportOperationalFailure({
+        scope: 'board',
+        category: 'expiry-schedule',
+        operation: 'board:create',
+        error,
+      });
+      throw error;
+    }
     return this.ops.createBoard(record);
   }
 
@@ -169,8 +190,13 @@ export class BoardRoom extends DurableObject<Cloudflare.Env> {
         await this.ctx.storage.setAlarm(
           computeBoardExpiryAt(outcome.lastActiveAt, outcome.retentionDays),
         );
-      } catch {
-        console.error('Board mutation expiry scheduling failed');
+      } catch (error) {
+        reportOperationalFailure({
+          scope: 'board',
+          category: 'expiry-schedule',
+          operation: command.type,
+          error,
+        });
       }
     }
     return outcome;
@@ -200,7 +226,17 @@ export class BoardRoom extends DurableObject<Cloudflare.Env> {
     if (board.expiresAt <= Date.now()) {
       await this.retireBoard(boardId, board.version, 'Board expired');
     } else {
-      await this.ctx.storage.setAlarm(board.expiresAt);
+      try {
+        await this.ctx.storage.setAlarm(board.expiresAt);
+      } catch (error) {
+        reportOperationalFailure({
+          scope: 'board',
+          category: 'expiry-schedule',
+          operation: 'board:alarm',
+          error,
+        });
+        throw error;
+      }
     }
   }
 

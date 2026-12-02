@@ -2,6 +2,7 @@ import 'server-only';
 import { env } from 'virtual:solid-env/server';
 
 import { getCloudflareEnv } from './cloudflare-context';
+import { reportOperationalFailure } from '../operational-log';
 import {
   createCloudflareBoardRealtime,
   createCloudflareBoardStore,
@@ -41,8 +42,13 @@ export async function getBoardStore(): Promise<BoardStore> {
       process.env.VITEST ? ':memory:' : (env.DATABASE_URL ?? './data/retrocks.sqlite');
     nodeStorePromise = createNodeBoardStore(dbPath, {
       onExpired(boardId, version) {
-        void nodeRealtime.publish(boardId, { type: 'board:deleted', version }).catch(() => {
-          console.error('Board expiry live delivery failed');
+        void nodeRealtime.publish(boardId, { type: 'board:deleted', version }).catch((error) => {
+          reportOperationalFailure({
+            scope: 'board',
+            category: 'live-delivery',
+            operation: 'board:expire',
+            error,
+          });
         });
       },
     });

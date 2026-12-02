@@ -69,8 +69,23 @@ describe('PokerRoomCore', () => {
       expect(recoveringCore.liveVersion('room-1')).toBe(2);
       expect(schedule).toHaveBeenLastCalledWith('room-1', START_MS + 91 * DAY_MS);
       expect(log).toHaveBeenCalledTimes(2);
-      expect(log).toHaveBeenCalledWith('Poker Room live delivery failed', { operation: 'add-story' });
-      expect(log).toHaveBeenCalledWith('Poker Room expiry scheduling failed', { operation: 'add-story' });
+      expect(log).toHaveBeenCalledWith('Poker Room live delivery failed', {
+        scope: 'poker',
+        category: 'live-delivery',
+        operation: 'add-story',
+        errorType: 'Error',
+      });
+      expect(log).toHaveBeenCalledWith('Poker Room expiry scheduling failed', {
+        scope: 'poker',
+        category: 'expiry-schedule',
+        operation: 'add-story',
+        errorType: 'Error',
+      });
+      const logged = JSON.stringify(log.mock.calls);
+      expect(logged).not.toContain('Committed Story');
+      expect(logged).not.toContain('room-1');
+      expect(logged).not.toContain('publication detail');
+      expect(logged).not.toContain('expiry detail');
     } finally {
       log.mockRestore();
     }

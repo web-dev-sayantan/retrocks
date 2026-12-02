@@ -3,6 +3,7 @@ import 'server-only';
 import type { PokerLiveMessage } from '../../lib/poker-types';
 import { openNodeDatabase, wrapDatabaseSync } from '../adapters/node/sqlite';
 import { createNodeSseHub, createSseFrameResponse } from '../live/node-sse-hub';
+import { reportOperationalFailure } from '../operational-log';
 import {
   createPokerRoomCore,
   evaluatePokerLiveConnect,
@@ -70,8 +71,15 @@ export async function openNodePokerRooms(
       if (closed) return;
       try {
         core.purgeExpired(clock());
-      } catch {
-        // Ignore if the database was closed concurrently.
+      } catch (error) {
+        if (!closed) {
+          reportOperationalFailure({
+            scope: 'poker',
+            category: 'expiry-cleanup',
+            operation: 'room:sweep',
+            error,
+          });
+        }
       }
     }, sweepIntervalMs);
     sweepTimer.unref?.();

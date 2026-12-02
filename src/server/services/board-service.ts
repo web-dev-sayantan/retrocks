@@ -35,6 +35,7 @@ import {
   projectMutationEventsForViewer,
 } from '../domain/projection';
 import { mintFacilitatorCapability } from '../facilitator-capability';
+import { reportOperationalFailure } from '../operational-log';
 import { checkBoardCreateRateLimit } from '../rate-limit';
 import {
   ensureParticipantSession,
@@ -232,9 +233,14 @@ export async function executeBoardMutation(
       snapshot: outcome.snapshot,
       events: outcome.rawEvents,
     });
-  } catch {
+  } catch (error) {
     // The write is already committed. Returning a failed write would invite retries.
-    console.error('Board live delivery failed', { operation: command.type });
+    reportOperationalFailure({
+      scope: 'board',
+      category: 'live-delivery',
+      operation: command.type,
+      error,
+    });
   }
 
   const events: BoardEvent[] = projectMutationEventsForViewer(
@@ -292,9 +298,14 @@ async function deleteBoardById(boardId: string): Promise<BoardMutationSuccess> {
   };
   try {
     await getBoardRealtime().publish(boardId, event);
-  } catch {
+  } catch (error) {
     // Storage is already purged; returning a failed delete would invite retries.
-    console.error('Board live delivery failed', { operation: 'board:delete' });
+    reportOperationalFailure({
+      scope: 'board',
+      category: 'live-delivery',
+      operation: 'board:delete',
+      error,
+    });
   }
 
   return {
