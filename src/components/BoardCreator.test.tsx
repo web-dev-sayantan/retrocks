@@ -1,5 +1,6 @@
 import { captureArtifact, expectNoDiagnostics } from '@solidjs/diagnostics';
 import { cleanup, fireEvent, render, within } from '@solidjs/testing-library';
+import { createAgent } from '@ui-sdk/solid/agent';
 import { flush } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -33,7 +34,12 @@ describe('<BoardCreator />', () => {
     expect(getByRole('heading', { name: 'Create a board' })).toBeInTheDocument();
     expect(getByLabelText('Board title (optional)')).toHaveValue('');
     expect(getByText('Standard Retro')).toBeInTheDocument();
-    const preview = within(getByRole('complementary', { name: 'Board preview' }));
+    expect(getByRole('button', { name: 'Advanced options' })).toHaveAccessibleDescription('Private, 5 votes, 90d');
+    const boardPreview = getByRole('complementary', { name: 'Board preview' });
+    expect(boardPreview).toHaveAttribute('data-preview-private', 'true');
+    const preview = within(boardPreview);
+    expect(preview.getByText('Private Mode')).toBeVisible();
+    expect(preview.getByText('Cards stay hidden until the Facilitator reveals them.')).toBeVisible();
     for (const name of ['Went Well', 'To Improve', 'Action Items']) {
       expect(preview.getByRole('heading', { name })).toBeInTheDocument();
     }
@@ -56,9 +62,35 @@ describe('<BoardCreator />', () => {
       ],
       voteLimit: 5,
       maxVotesPerCard: null,
-      isBlurred: false,
+      isBlurred: true,
       retentionDays: 90,
     });
+  });
+
+  it('lets the Facilitator turn off Private Mode before creating the Board', async () => {
+    const onSubmit = vi.fn(async (_input: CreateBoardInput) => undefined);
+    const { getByRole } = render(() => <BoardCreator onSubmit={onSubmit} />);
+    flush();
+
+    const advanced = getByRole('button', { name: 'Advanced options' });
+    fireEvent.click(advanced);
+    flush();
+    const privacy = within(getByRole('radiogroup', { name: 'Start in Private Mode' }));
+    expect(privacy.getByRole('radio', { name: 'On' })).toBeChecked();
+    const field = createAgent().snapshot().find((entry) => entry.label === 'Start in Private Mode');
+    expect(field?.items?.map((item) => item.label)).toEqual(['On', 'Off']);
+    fireEvent.click(privacy.getByRole('radio', { name: 'Off' }));
+    flush();
+
+    expect(advanced).toHaveAccessibleDescription('5 votes, 90d');
+    const preview = getByRole('complementary', { name: 'Board preview' });
+    expect(preview).toHaveAttribute('data-preview-private', 'false');
+    expect(within(preview).queryByText('Private Mode')).toBeNull();
+    expect(within(preview).queryByText(/Cards stay hidden/)).toBeNull();
+    fireEvent.click(getByRole('button', { name: 'Create board' }));
+    flush();
+    await Promise.resolve();
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ isBlurred: false }));
   });
 
   it('previews all nine templates and submits the selected template', async () => {
@@ -161,7 +193,6 @@ describe('<BoardCreator />', () => {
     fireEvent.click(
       getByRole('radio', { name: /1 per Card/i }),
     );
-    fireEvent.click(getByRole('radio', { name: /^On$/i }));
     fireEvent.click(getByRole('radio', { name: '180 days' }));
     flush();
 

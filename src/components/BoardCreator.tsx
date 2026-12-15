@@ -206,6 +206,7 @@ function SegmentedField<T>(props: {
         {(text) => <p class="mt-0.5 text-xs text-text-muted">{text()}</p>}
       </Show>
       <SegmentedControl<string>
+        aria-label={props.legend}
         value={selectedKey()}
         onValueChange={(next) => {
           const option = props.options.find((item) => item.key === next);
@@ -327,8 +328,8 @@ const MAX_VOTES_ITEMS: readonly SegmentedOption<MaxVotesPerCardOption>[] = [
 ];
 
 const PRIVATE_MODE_ITEMS: readonly SegmentedOption<boolean>[] = [
-  { key: 'off', value: false, label: 'Off' },
   { key: 'on', value: true, label: 'On' },
+  { key: 'off', value: false, label: 'Off' },
 ];
 
 const RETENTION_ITEMS: readonly SegmentedOption<RetentionDaysOption>[] = RETENTION_DAYS_OPTIONS.map((days) => ({
@@ -372,7 +373,7 @@ export default function BoardCreator(props: BoardCreatorProps) {
   const [voteLimit, setVoteLimit] = createSignal<VoteLimitOption>(5);
   const [maxVotesPerCard, setMaxVotesPerCard] =
     createSignal<MaxVotesPerCardOption>(null);
-  const [isBlurred, setIsBlurred] = createSignal(false);
+  const [isBlurred, setIsBlurred] = createSignal(true);
   const [retentionDays, setRetentionDays] =
     createSignal<RetentionDaysOption>(90);
 

@@ -95,7 +95,7 @@ describe('BoardService (Board creation, lazy cookie minting & SSR reads)', () =>
     expect(dto.isFacilitator).toBe(true);
     expect(dto.voteLimit).toBe(5);
     expect(dto.maxVotesPerCard).toBeNull();
-    expect(dto.isBlurred).toBe(false);
+    expect(dto.isBlurred).toBe(true);
     expect(dto.retentionDays).toBe(90);
     expect(dto.columns.map((c) => c.title)).toEqual([
       'Went Well',
@@ -154,7 +154,7 @@ describe('BoardService (Board creation, lazy cookie minting & SSR reads)', () =>
           ],
           voteLimit: 10,
           maxVotesPerCard: 1,
-          isBlurred: true,
+          isBlurred: false,
           retentionDays: 180,
         }),
     );
@@ -163,7 +163,7 @@ describe('BoardService (Board creation, lazy cookie minting & SSR reads)', () =>
     expect(result.subtitle).toBe('Platform & SRE');
     expect(result.voteLimit).toBe(10);
     expect(result.maxVotesPerCard).toBe(1);
-    expect(result.isBlurred).toBe(true);
+    expect(result.isBlurred).toBe(false);
     expect(result.retentionDays).toBe(180);
     expect(result.columns).toHaveLength(3);
     expect(result.columns[2]).toMatchObject({
@@ -292,7 +292,7 @@ describe('BoardService (Card & Column authoring, permissions, limits & rate limi
 
   async function createDiscussionFixture() {
     const service = await import('./board-service');
-    const { board, facilitatorCookie } = await createTestBoard(service);
+    const { board, facilitatorCookie } = await createTestBoard(service, { isBlurred: false });
     const author = await joinAsParticipant(service, board.id);
     const reader = await joinAsParticipant(service, board.id);
     const as = <T>(cookie: string, handler: () => Promise<T>) =>
@@ -1050,11 +1050,11 @@ describe('BoardService (Card & Column authoring, permissions, limits & rate limi
 });
 
 describe('BoardService (Action Items)', () => {
-  async function createActionFixture() {
+  async function createActionFixture(input: { isBlurred?: boolean } = {}) {
     const service = await import('./board-service');
     const created = await runRequest(
       new Request('https://retrocks.app/', { method: 'POST' }),
-      () => service.createBoardForRequest({}),
+      () => service.createBoardForRequest(input),
     );
     const board = created.result;
     const facilitatorCookie = extractSessionCookie(created.response);
@@ -1101,7 +1101,7 @@ describe('BoardService (Action Items)', () => {
 
   it('auto-flags Action Column Cards and lets any Participant flag, complete, tag, and unflag a revealed Card', async () => {
     const { service, board, author, reader, as, dispatch, createCard } =
-      await createActionFixture();
+      await createActionFixture({ isBlurred: false });
 
     const autoFlagged = await createCard(
       author,
@@ -1178,20 +1178,17 @@ describe('BoardService (Action Items)', () => {
     });
   });
 
-  it('rejects Action Item changes on another Participant’s redacted Card while Private Mode is ON', async () => {
-    const { board, facilitatorCookie, author, reader, dispatch, createCard } =
+  it('redacts a new Board’s Cards and blocks Action Item changes by others until Reveal All', async () => {
+    const { service, board, facilitatorCookie, author, reader, as, dispatch, createCard } =
       await createActionFixture();
-    const card = await createCard(
-      author,
-      board.columns[0].id,
-      'Secret reflection',
-    );
-    await dispatch(facilitatorCookie, {
-      type: 'board:set-private-mode',
-      isBlurred: true,
-    });
+    expect(board.isBlurred).toBe(true);
+    const card = await createCard(author, board.columns[0].id, 'Secret reflection');
+    const read = (cookie: string) => as(cookie, () => service.getBoardForRequest(board.id));
 
     for (const cookie of [reader, facilitatorCookie]) {
+      expect((await read(cookie))?.cards[0]).toMatchObject({
+        id: card.id, redacted: true, content: '',
+      });
       for (const patch of [
         { isActionItem: true },
         { actionDone: true },
@@ -1224,6 +1221,11 @@ describe('BoardService (Action Items)', () => {
       type: 'board:set-private-mode',
       isBlurred: false,
     });
+    for (const cookie of [reader, facilitatorCookie]) {
+      expect((await read(cookie))?.cards[0]).toMatchObject({
+        id: card.id, redacted: false, content: 'Secret reflection',
+      });
+    }
     await expect(
       dispatch(reader, {
         type: 'card:set-action',
@@ -1421,7 +1423,7 @@ describe('BoardService (Locked Board lifecycle & permanent Delete)', () => {
 
     const created = await runRequest(
       new Request('https://retrocks.app/', { method: 'POST' }),
-      () => service.createBoardForRequest({}),
+      () => service.createBoardForRequest({ isBlurred: false }),
     );
     const board = created.result;
     const facilitatorCookie = extractSessionCookie(created.response);

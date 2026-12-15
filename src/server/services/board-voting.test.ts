@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 async function setup(options: Record<string, unknown> = {}) {
   const boardService = await import('./board-service');
   const origin = 'https://retrocks.app';
-  const created = await request(origin, {}, () => boardService.createBoardForRequest(options));
+  const created = await request(origin, {}, () => boardService.createBoardForRequest({ isBlurred: false, ...options }));
   const board = created.result;
   const boardUrl = `${origin}/b/${board.id}`;
   const facilitator = created.cookie;

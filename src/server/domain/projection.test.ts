@@ -154,7 +154,7 @@ describe('curated templates & Board creation schema', () => {
     expect(parsed.templateId).toBe('standard');
     expect(parsed.voteLimit).toBe(5);
     expect(parsed.maxVotesPerCard).toBeNull();
-    expect(parsed.isBlurred).toBe(false);
+    expect(parsed.isBlurred).toBe(true);
     expect(parsed.retentionDays).toBe(90);
 
     expect(() =>

@@ -42,14 +42,25 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
   const boardTitle = 'A retrospective with a deliberately long title that wraps across several lines';
   const longNote = 'Review deployment handoffs with the whole team.\n'.repeat(8).trim();
   await page.goto('/retro');
+  const preview = page.locator('[data-preview-private="true"]');
+  await preview.getByText('Private Mode', { exact: true }).waitFor();
+  await preview.getByText('Cards stay hidden until the Facilitator reveals them.').waitFor();
   await page.getByRole('textbox', { name: 'Board title (optional)' }).fill(boardTitle);
   await page.getByRole('button', { name: 'Create board', exact: true }).click();
   await page.waitForURL('**/b/*');
 
-  // Classic fallback toggle is retired; Share has primary accent emphasis and Action Items aligns cleanly
   assert.equal(await page.getByRole('button', { name: /Switch to (Classic|Folio) board layout/ }).count(), 0);
+  const privacy = page.locator('[data-board-privacy-toggle]');
   const shareButton = page.getByRole('button', { name: 'Share', exact: true });
+  await privacy.filter({ hasText: 'Reveal All' }).waitFor();
+  assert.equal(await privacy.getAttribute('data-cta-emphasis'), 'primary');
+  assert.equal(await shareButton.getAttribute('data-cta-emphasis'), 'secondary');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await privacy.click();
+  await privacy.waitFor({ state: 'hidden' });
   assert.equal(await shareButton.getAttribute('data-cta-emphasis'), 'primary');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await privacy.filter({ hasText: 'Private Mode' }).waitFor();
 
   // Online presence badge uses outlined Users icon + count with live status attribute
   const status = page.getByRole('group', { name: 'Board status' });
@@ -197,7 +208,6 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
   }
 
   // Private Mode swaps primary CTA emphasis to Reveal All and shows full card-mimicking redacted skeletons with uniform height
-  const privacy = page.locator('[data-board-privacy-toggle]');
   await privacy.click();
   await privacy.filter({ hasText: 'Reveal All' }).waitFor();
   assert.equal(await privacy.getAttribute('data-cta-emphasis'), 'primary');

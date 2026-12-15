@@ -103,7 +103,7 @@ export const CreateBoardInputSchema = v.object({
   ),
   voteLimit: v.optional(VoteLimitSchema, 5),
   maxVotesPerCard: v.optional(MaxVotesPerCardSchema, null),
-  isBlurred: v.optional(v.boolean(), false),
+  isBlurred: v.optional(v.boolean(), true),
   retentionDays: v.optional(RetentionDaysSchema, 90),
 });
 

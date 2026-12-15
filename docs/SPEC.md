@@ -97,7 +97,7 @@ Because Retrocks collects no user accounts or personal data, ownership and facil
 - **Advanced options** shows voting, Private Mode, and expiry settings on demand.
   - Votes per Participant: `3` / `5` *(default)* / `10` / `Unlimited`
   - Max Votes per Card: `Unlimited (stackable)` *(default)* / `1 per Card`
-  - Start in Private Mode: `Off` *(default)* / `On`
+  - Start in Private Mode: `On` *(default)* / `Off`
   - Auto-expiry on inactivity: `30 days` / `90 days` *(default)* / `180 days`
 - **Recent Boards (Client-Side Only):**
   - Stored strictly in `localStorage` (never transmitted to or stored on the server; stores only Board ID, title, last visited timestamp, and a non-sensitive boolean display hint — never raw tokens).
@@ -367,7 +367,7 @@ CREATE TABLE IF NOT EXISTS boards (
   facilitator_token_hash      TEXT NOT NULL,
   facilitator_token_encrypted TEXT NOT NULL,
   token_salt                  TEXT NOT NULL,
-  is_blurred                  INTEGER NOT NULL DEFAULT 0,
+  is_blurred                  INTEGER NOT NULL DEFAULT 1,
   blind_voting                INTEGER NOT NULL DEFAULT 0,
   is_locked                   INTEGER NOT NULL DEFAULT 0,
   vote_limit                  INTEGER,                -- NULL = unlimited

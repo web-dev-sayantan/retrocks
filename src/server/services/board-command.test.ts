@@ -152,7 +152,8 @@ describe('Unified Board command dispatcher', () => {
   });
 
   it('shares the Facilitator’s Spotlight and ends it when the target is no longer eligible', async () => {
-    const { board, facilitator, participant, read, dispatch, actionDispatch } = await setupBoard();
+    const { board, facilitator, participant, read, dispatch, actionDispatch } =
+      await setupBoard({ isBlurred: false });
     const [column] = board.columns;
     const createCard = async (content: string) => {
       const { result } = await dispatch(participant, { type: 'card:create', columnId: column.id, content });
@@ -195,7 +196,7 @@ describe('Unified Board command dispatcher', () => {
 
   it('persists one anonymous Ready Signal per Participant and clears signals on reveal or lock', async () => {
     const { facilitator, participant, otherParticipant, read, dispatch, actionDispatch } =
-      await setupBoard({ isBlurred: true });
+      await setupBoard();
 
     const signal = { type: 'ready:set', ready: true };
     await dispatch(participant, signal);
@@ -319,7 +320,7 @@ describe('Unified Board command dispatcher', () => {
 
   it('executes core Board and Card commands through the unified server dispatcher and action entry point', async () => {
     const { board, facilitator, participant, read, dispatch, actionDispatch } =
-      await setupBoard({ title: 'Initial Retro' });
+      await setupBoard({ title: 'Initial Retro', isBlurred: false });
 
     const created = await dispatch(participant, {
       type: 'card:create',
@@ -414,6 +415,7 @@ describe('Unified Board command dispatcher', () => {
 
   it('executes Column, Reaction, Comment, and Voting commands end-to-end', async () => {
     const { board, facilitator, participant, read, dispatch } = await setupBoard({
+      isBlurred: false,
       voteLimit: 5,
     });
 
@@ -625,7 +627,7 @@ describe('Unified Board command dispatcher', () => {
       otherParticipant,
       dispatch,
       actionDispatch,
-    } = await setupBoard();
+    } = await setupBoard({ isBlurred: false });
 
     // Create two Cards authored by `participant`
     const cardRes1 = await dispatch(participant, {

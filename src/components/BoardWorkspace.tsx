@@ -948,7 +948,8 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                       disabled={controller.isChangingPrivateMode()}
                       onClick={(event) => void togglePrivateMode({ dramatic: event.shiftKey })}
                       class={[
-                        'spring-press hidden min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-sm border px-2.5 text-[13px] leading-none font-medium transition-colors sm:inline-flex sm:min-h-9 sm:px-3',
+                        'spring-press min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-sm border px-2.5 text-[13px] leading-none font-medium transition-colors sm:min-h-9 sm:px-3',
+                        board().isBlurred ? 'inline-flex' : 'hidden sm:inline-flex',
                         'board-focus-ring disabled:cursor-not-allowed disabled:opacity-50',
                         board().isBlurred
                           ? 'border-transparent bg-accent text-accent-contrast shadow-xs hover:opacity-92 active:opacity-85'
@@ -1041,17 +1042,19 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                         </Show>
                         <Show when={isMobileBoard()}>
                           <Show when={canControlFacilitation(board())}>
-                            <MenuItem
-                              value="toggle-private-mode"
-                              aria-keyshortcuts="B"
-                              class="board-menu-item"
-                              onSelect={() => {
-                                closeBoardMenu(true);
-                                void togglePrivateMode();
-                              }}
-                            >
-                              {board().isBlurred ? 'Reveal All' : 'Private Mode'}
-                            </MenuItem>
+                            <Show when={!board().isBlurred}>
+                              <MenuItem
+                                value="toggle-private-mode"
+                                aria-keyshortcuts="B"
+                                class="board-menu-item"
+                                onSelect={() => {
+                                  closeBoardMenu(true);
+                                  void togglePrivateMode();
+                                }}
+                              >
+                                Private Mode
+                              </MenuItem>
+                            </Show>
                             <MenuItem
                               value="rename-board"
                               class="board-menu-item"

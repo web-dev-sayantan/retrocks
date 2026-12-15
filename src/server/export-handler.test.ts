@@ -129,6 +129,7 @@ describe('handleExportRequest()', () => {
         boardService.createBoardForRequest({
           title: 'Sprint 42 Retro',
           subtitle: 'Checkout Squad',
+          isBlurred: false,
         }),
     );
     const boardUrl = `${origin}/b/${board.id}`;
@@ -238,7 +239,7 @@ describe('handleExportRequest()', () => {
 
     const { result: board, cookie: facilitatorCookie } = await withSession(
       new Request(origin, { method: 'POST' }),
-      () => boardService.createBoardForRequest({ title: 'Private Export Test' }),
+      () => boardService.createBoardForRequest({ title: 'Private Export Test', isBlurred: false }),
     );
     const boardUrl = `${origin}/b/${board.id}`;
     const { cookie: participantCookie } = await withSession(
@@ -358,7 +359,7 @@ describe('handleExportRequest()', () => {
 
     const { result: board, cookie: facilitatorCookie } = await withSession(
       new Request(origin, { method: 'POST' }),
-      () => boardService.createBoardForRequest({ title: 'Blind Voting Export' }),
+      () => boardService.createBoardForRequest({ title: 'Blind Voting Export', isBlurred: false }),
     );
     const boardUrl = `${origin}/b/${board.id}`;
     const dispatch = (cookie: string, command: unknown) =>

@@ -3760,12 +3760,61 @@ describe('<BoardWorkspace />', () => {
     view.unmount();
   });
 
-  it('offers the mobile-only Board actions in More and labels the active Column panel', () => {
+  function stubMobileBoard() {
     vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
       matches: query === '(width < 40rem)',
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     })));
+  }
+
+  it('keeps Reveal All in the mobile toolbar and moves Private Mode into More after revealing', async () => {
+    stubMobileBoard();
+    try {
+      const board = makeBoardView({ isFacilitator: true, isBlurred: true });
+      const { dispatchCommand } = createFakeBoardDispatcher(board);
+      const version = board.version + 1;
+      dispatchCommand.mockResolvedValueOnce({
+        ok: true,
+        version,
+        events: [{
+          type: 'board:snapshot',
+          version,
+          serverNow: Date.now(),
+          board: { ...board, version, isBlurred: false },
+        }],
+      });
+      const view = render(() => (
+        <BoardWorkspace board={board} boardId={board.id} dispatchCommand={dispatchCommand} />
+      ));
+      flush();
+      const controls = within(view.getByRole('group', { name: 'Board controls' }));
+      const reveal = controls.getByRole('button', { name: 'Reveal All' });
+      expect(reveal).toBeVisible();
+      expect(reveal).toHaveClass('inline-flex');
+      expect(reveal).not.toHaveClass('hidden');
+      const more = controls.getByRole('button', { name: 'More board actions' });
+      fireEvent.click(more);
+      flush();
+      const menu = view.getByRole('menu', { name: 'More board actions' });
+      expect(within(menu).queryByRole('menuitem', { name: /Reveal All|Private Mode/ })).toBeNull();
+      fireEvent.keyDown(menu, { key: 'Escape' });
+      flush();
+
+      fireEvent.click(reveal);
+      await flushPromises();
+      expect(dispatchCommand).toHaveBeenCalledWith(board.id, { type: 'board:set-private-mode', isBlurred: false });
+      expect(controls.getByRole('button', { name: 'Private Mode' })).toHaveClass('hidden', 'sm:inline-flex');
+      fireEvent.click(more);
+      flush();
+      expect(view.getByRole('menuitem', { name: 'Private Mode' })).toBeVisible();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('offers the mobile-only Board actions in More and labels the active Column panel', () => {
+    stubMobileBoard();
     try {
       const board = makeBoardView();
       const view = render(() => (

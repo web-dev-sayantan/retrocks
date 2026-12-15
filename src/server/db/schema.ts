@@ -13,7 +13,7 @@ export const BOARD_SCHEMA_STATEMENTS: readonly string[] = [
     facilitator_token_hash      TEXT NOT NULL,
     facilitator_token_encrypted TEXT NOT NULL,
     token_salt                  TEXT NOT NULL,
-    is_blurred                  INTEGER NOT NULL DEFAULT 0,
+    is_blurred                  INTEGER NOT NULL DEFAULT 1,
     blind_voting                INTEGER NOT NULL DEFAULT 0,
     is_locked                   INTEGER NOT NULL DEFAULT 0,
     vote_limit                  INTEGER,
