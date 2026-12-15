@@ -282,6 +282,10 @@
   text-underline-offset: 0.22em;
 }
 
+.home-nav-link[data-pending] {
+  opacity: 0.65;
+}
+
 .home-island > button {
   @apply shrink-0 max-sm:size-11 pointer-coarse:size-11;
 }
@@ -1087,7 +1091,7 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }
