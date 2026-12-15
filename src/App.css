@@ -282,6 +282,10 @@
   text-underline-offset: 0.22em;
 }
 
+.home-nav-link[data-pending] {
+  @apply opacity-65;
+}
+
 .home-island > button {
   @apply shrink-0 max-sm:size-11 pointer-coarse:size-11;
 }
@@ -952,8 +956,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   .spring-press:active:not(:disabled) {
     scale: 1;
+  }
+
+  .segmented-thumb,
+  .spring-chevron {
+    transition: none;
   }
 
   .board-popover,
@@ -1079,17 +1092,6 @@
   .board-popover {
     background: var(--retrocks-surface);
     border-color: var(--retrocks-border);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
 }
 

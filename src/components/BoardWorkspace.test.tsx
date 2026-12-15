@@ -6657,6 +6657,50 @@ describe('<BoardWorkspace />', () => {
     }
   });
 
+  it('reports a pending download failure even when Copy as Markdown runs in between', async () => {
+    let rejectDownload!: (err: Error) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((_resolve, reject) => {
+      rejectDownload = reject;
+    })));
+    const writeText = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const board = makeBoardView({ isFacilitator: true, cards: [makeCard()] });
+    const view = render(() => (
+      <>
+        <BoardWorkspace board={board} boardId={board.id} homeHref="/" />
+        <ToastRegion />
+      </>
+    ));
+    try {
+      flush();
+      const more = view.getByRole('button', { name: 'More board actions' });
+
+      fireEvent.click(more);
+      flush();
+      fireEvent.click(within(view.getByRole('menu', { name: 'More board actions' })).getByRole('menuitem', { name: /Download CSV/i }));
+      flush();
+
+      // Start Copy as Markdown while the CSV download is still pending
+      fireEvent.click(more);
+      flush();
+      fireEvent.click(within(view.getByRole('menu', { name: 'More board actions' })).getByRole('menuitem', { name: 'Copy as Markdown' }));
+      await flushPromises();
+      expect(view.getByText('Markdown copied.', { selector: '[data-slot="toast-region"] *' })).toBeVisible();
+
+      // The pending download fails and must still update its own toast instead of being suppressed
+      rejectDownload(new Error('Network down'));
+      await flushPromises();
+      expect(view.getByText('Could not download CSV. Try again.', { selector: '[data-slot="toast-region"] *' })).toBeVisible();
+    } finally {
+      view.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps the Sticky Session Strip mounted during Spotlight Mode and scrolls search into view on /', () => {
     const card = makeCard({ id: 'card_spot', content: 'Discuss CI speed' });
     const spotlightBoard = makeBoardView({

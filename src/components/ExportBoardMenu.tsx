@@ -20,8 +20,9 @@ const downloads = [
   { label: 'JSON', format: 'json' },
 ] as const;
 
-// Shared across menu unmounts/reopens so a slow earlier export never overwrites a newer one.
-let latestExportAttempt = 0;
+// Shared across menu unmounts/reopens so a slow earlier attempt for the same toast never overwrites a newer one.
+let nextExportAttempt = 0;
+const latestExportAttempts = new Map<string, number>();
 
 export default function ExportBoardMenu(props: ExportBoardMenuProps) {
 
@@ -41,13 +42,16 @@ export default function ExportBoardMenu(props: ExportBoardMenuProps) {
   });
 
   function beginExport(toastId: string, working: string): (result: { message: string; error?: boolean }) => void {
-    const attempt = ++latestExportAttempt;
+    const attempt = ++nextExportAttempt;
+    latestExportAttempts.set(toastId, attempt);
     const boardId = props.board.id;
     props.onClose();
     toast.loading(working, { id: toastId });
     return (result) => {
-      // Only the newest attempt reports; a stale response stays silent.
-      if (attempt !== latestExportAttempt || props.board.id !== boardId) return;
+      // Only the newest attempt for this notification reports; a stale response stays silent.
+      if (latestExportAttempts.get(toastId) !== attempt) return;
+      latestExportAttempts.delete(toastId);
+      if (props.board.id !== boardId) return;
       if (result.error) {
         toast.update(toastId, { type: 'error', title: result.message });
       } else {
