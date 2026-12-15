@@ -16,16 +16,10 @@ export type BoardPolicyDenialReason =
   | 'private-mode-comment-moderation'
   | 'not-card-author'
   | 'not-comment-author'
-  | 'grouping-restricted'
-  | 'same-card'
-  | 'different-column'
-  | 'already-in-group'
-  | 'card-not-in-group'
   | 'not-action-item'
   | 'column-limit-reached'
   | 'last-column'
   | 'column-has-hidden-cards'
-  | 'card-in-group'
   | 'target-vote-limit-reached'
   | 'board-vote-limit-reached'
   | 'no-votes-to-remove'
@@ -40,7 +34,6 @@ export interface BoardPolicyContext {
   readonly isFacilitator: boolean;
   readonly isLocked: boolean;
   readonly isPrivateMode: boolean;
-  readonly allowParticipantGroup: boolean;
 }
 
 export type BoardPolicyAction =
@@ -252,154 +245,6 @@ export function decideActionItemAction(
   return ALLOWED;
 }
 
-export interface CardGroupPolicyFacts {
-  /** True when every member Card in the Card Group is authored by the actor. */
-  readonly allCardsAreMine: boolean;
-  /** Client-projected redaction flag on the Card Group, if available. */
-  readonly isRedacted?: boolean;
-}
-
-export interface MergeCardFacts extends CardPolicyFacts {
-  readonly id: string;
-  readonly columnId: string;
-  readonly groupId: string | null;
-}
-
-export interface MergeGroupFacts extends CardGroupPolicyFacts {
-  readonly id: string;
-  readonly columnId: string;
-}
-
-export type GroupPolicyAction =
-  | { readonly type: 'group:manage-access' }
-  | {
-      readonly type: 'group:rename' | 'group:move' | 'group:dissolve';
-      readonly group: CardGroupPolicyFacts;
-    }
-  | {
-      readonly type: 'group:ungroup';
-      readonly card: CardPolicyFacts;
-      /**
-       * Card Group containing `card`, or `null` when `card` is standalone.
-       * During Private Mode, the entire Card Group must pass Private Mode
-       * (matching `group:rename`, `group:move`, and `group:dissolve`).
-       */
-      readonly group: CardGroupPolicyFacts | null;
-    }
-  | {
-      readonly type: 'group:merge';
-      readonly sourceCard: MergeCardFacts;
-      /**
-       * Card Group containing `sourceCard` when `sourceCard.groupId !== null`.
-       * During Private Mode, moving a Card out of a mixed-authorship Card Group
-       * via `group:merge` must obey the same whole-Group protection as `group:ungroup`.
-       */
-      readonly sourceGroup?: CardGroupPolicyFacts | null;
-      readonly target:
-        | {
-            readonly kind: 'card';
-            readonly card: MergeCardFacts;
-            readonly group: MergeGroupFacts | null;
-          }
-        | {
-            readonly kind: 'group';
-            readonly group: MergeGroupFacts;
-          };
-    };
-
-function isGroupHiddenByPrivateMode(
-  board: Pick<BoardPolicyContext, 'isPrivateMode'>,
-  group: CardGroupPolicyFacts,
-): boolean {
-  return (board.isPrivateMode && !group.allCardsAreMine) || Boolean(group.isRedacted);
-}
-
-function checkMergeTargetGroup(
-  board: Pick<BoardPolicyContext, 'isPrivateMode'>,
-  sourceCard: MergeCardFacts,
-  targetGroup: MergeGroupFacts,
-): BoardPolicyDecision {
-  if (sourceCard.columnId !== targetGroup.columnId) {
-    return deny('different-column');
-  }
-  if (isGroupHiddenByPrivateMode(board, targetGroup)) {
-    return deny('private-mode-restricted');
-  }
-  if (sourceCard.groupId === targetGroup.id) {
-    return deny('already-in-group');
-  }
-  return ALLOWED;
-}
-
-/**
- * Evaluates Card Group access, rename, move, dissolve, ungroup, and merge
- * decisions. Enforces the unified whole-Group Private Mode rule across all
- * Card Group mutations (including `group:ungroup`).
- */
-export function decideGroupAction(
-  board: BoardPolicyContext,
-  action: GroupPolicyAction,
-): BoardPolicyDecision {
-  if (board.isLocked) return deny('board-locked');
-  if (!board.isFacilitator && !board.allowParticipantGroup) {
-    return deny('grouping-restricted');
-  }
-
-  switch (action.type) {
-    case 'group:manage-access':
-      return ALLOWED;
-
-    case 'group:rename':
-    case 'group:move':
-    case 'group:dissolve':
-      return isGroupHiddenByPrivateMode(board, action.group)
-        ? deny('private-mode-restricted')
-        : ALLOWED;
-
-    case 'group:ungroup':
-      if (action.card.isPending) return deny('card-pending');
-      if (isCardHiddenByPrivateMode(board, action.card)) {
-        return deny('private-mode-restricted');
-      }
-      if (action.group === null) return deny('card-not-in-group');
-      if (isGroupHiddenByPrivateMode(board, action.group)) {
-        return deny('private-mode-restricted');
-      }
-      return ALLOWED;
-
-    case 'group:merge': {
-      const { sourceCard, sourceGroup, target } = action;
-      if (sourceCard.isPending) return deny('card-pending');
-      if (isCardHiddenByPrivateMode(board, sourceCard)) {
-        return deny('private-mode-restricted');
-      }
-      if (
-        sourceCard.groupId !== null &&
-        sourceGroup &&
-        isGroupHiddenByPrivateMode(board, sourceGroup)
-      ) {
-        return deny('private-mode-restricted');
-      }
-
-      if (target.kind === 'card') {
-        if (target.card.isPending) return deny('card-pending');
-        if (target.card.id === sourceCard.id) return deny('same-card');
-        if (isCardHiddenByPrivateMode(board, target.card)) {
-          return deny('private-mode-restricted');
-        }
-        if (target.group !== null) {
-          return checkMergeTargetGroup(board, sourceCard, target.group);
-        }
-        return sourceCard.columnId !== target.card.columnId
-          ? deny('different-column')
-          : ALLOWED;
-      }
-
-      return checkMergeTargetGroup(board, sourceCard, target.group);
-    }
-  }
-}
-
 export interface CommentPolicyFacts {
   readonly isMine: boolean;
 }
@@ -453,59 +298,42 @@ export function decideCommentDelete(
 
 export type VoteDelta = 1 | -1;
 
-export type VoteTargetFacts =
-  | ({
-      readonly kind: 'card';
-      readonly groupId: string | null;
-      readonly myVotes: number;
-    } & CardPolicyFacts)
-  | ({
-      readonly kind: 'group';
-      /** Combined Votes cast by the actor on the Card Group (direct + member Card Votes). */
-      readonly myVotes: number;
-    } & CardGroupPolicyFacts);
+export interface VoteTargetFacts extends CardPolicyFacts {
+  readonly myVotes: number;
+}
 
 export interface VoteLimitFacts {
   readonly maxVotesPerCard: number | null;
   /**
    * Actor's remaining Board Vote balance, or `null` when the Board has no
    * Vote limit. Accepts a zero-arg getter so the server can defer querying
-   * total cast Votes until a `+1` cast passes lock, privacy, routing, and
-   * per-target cap checks.
+   * total cast Votes until a `+1` cast passes lock, privacy, and
+   * per-Card cap checks.
    */
   readonly remainingVotes: number | null | (() => number | null);
 }
 
-/**
- * Evaluates casting (`+1`) or removing (`-1`) a Vote on a standalone Card or
- * Card Group. Blind Voting is intentionally excluded: it affects aggregate
- * Vote projection and sorting only, never Vote authorization.
- */
+// Blind Voting changes Vote visibility and sorting only.
 export function decideVoteChange(
   board: Pick<BoardPolicyContext, 'isLocked' | 'isPrivateMode'>,
-  target: VoteTargetFacts,
+  card: VoteTargetFacts,
   limits: VoteLimitFacts,
   delta: VoteDelta,
 ): BoardPolicyDecision {
   if (board.isLocked) return deny('board-locked');
 
-  if (target.kind === 'card') {
-    if (target.isPending) return deny('card-pending');
-    if (isCardHiddenByPrivateMode(board, target)) {
-      return deny('private-mode-restricted');
-    }
-    if (target.groupId !== null) return deny('card-in-group');
-  } else if (isGroupHiddenByPrivateMode(board, target)) {
+  if (card.isPending) return deny('card-pending');
+  if (isCardHiddenByPrivateMode(board, card)) {
     return deny('private-mode-restricted');
   }
 
   if (delta === -1) {
-    return target.myVotes > 0 ? ALLOWED : deny('no-votes-to-remove');
+    return card.myVotes > 0 ? ALLOWED : deny('no-votes-to-remove');
   }
 
   if (
     limits.maxVotesPerCard !== null &&
-    target.myVotes >= limits.maxVotesPerCard
+    card.myVotes >= limits.maxVotesPerCard
   ) {
     return deny('target-vote-limit-reached');
   }

@@ -10,8 +10,8 @@ Collapse the Board mutation channel into a single discriminated Board command sc
 
 ## User Stories
 
-1. As a Participant, I want creating, editing, deleting, commenting on, and voting on Cards and Card Groups to behave identically after the channel consolidation, so that retrospective collaboration is uninterrupted.
-2. As a Facilitator, I want Board settings, Column management, Private Mode, Blind Voting, Locked state, Card Group merges, Action Item updates, vote resets, and Board deletion to work through the same reliable HTTP mutation seam, so that all facilitation controls remain consistent.
+1. As a Participant, I want creating, editing, deleting, commenting on, and voting on Cards to behave identically after the channel consolidation, so that retrospective collaboration is uninterrupted.
+2. As a Facilitator, I want Board settings, Column management, Private Mode, Blind Voting, Locked state, Action Item updates, vote resets, and Board deletion to work through the same reliable HTTP mutation seam, so that all facilitation controls remain consistent.
 3. As a Participant or Facilitator, I want invalid or malformed mutation payloads rejected with clear, structured domain errors, so that the Board workspace can display accurate feedback and roll back optimistic updates.
 4. As a Participant or Facilitator, I want authentication, capability-cookie verification, CSRF checks, and Viewer-specific redaction (Private Mode and Blind Voting) enforced uniformly for every Board command, so that no command can bypass access control.
 5. As a Participant, I want committed Board mutations to broadcast live updates to all connected Participants on both Cloudflare Durable Objects and Node SQLite runtimes, so that real-time synchronization remains intact.
@@ -20,9 +20,9 @@ Collapse the Board mutation channel into a single discriminated Board command sc
 
 ## Implementation Decisions
 
-- Define a single discriminated Board command Valibot schema (covering Board, Column, Card, Card Group, Comment, Action Item, Vote, Voting settings, and Board deletion variants) as the single source of truth for both runtime validation and inferred TypeScript command types.
+- Define a single discriminated Board command Valibot schema (covering Board, Column, Card, Comment, Action Item, Vote, Voting settings, and Board deletion variants) as the single source of truth for both runtime validation and inferred TypeScript command types.
 - Replace the twenty-three individual server action pass-through functions and the separate voting action module with one server mutation entry point accepting a Board identifier and a Board command, returning the existing structured mutation response shape.
-- Consolidate the three thin server request modules (Board, grouping, and voting request wrappers) and the response helper into one server command dispatcher module that validates input, enforces Facilitator/Participant authorization, generates server-side IDs for creation/merge commands, executes the mutation through the existing Board store seam, and triggers live broadcast.
+- Consolidate the Board and voting request modules and the response helper into one server command dispatcher module that validates input, enforces Facilitator/Participant authorization, generates server-side IDs for creation commands, executes the mutation through the existing Board store seam, and triggers live broadcast.
 - Handle Board deletion within the same command dispatcher (preserving its Facilitator-only authorization and terminal broadcast/cleanup semantics) or as the single lifecycle exception if its return shape differs materially.
 - Replace the twenty-five-method Board workspace actions interface on the Board controller with a single injectable command-dispatch adapter seam (preserving read/query and Co-Facilitator Link retrieval/rotation seams separately since they are not state-mutating commands).
 - Preserve ADR-0002 completely: the HTTP-write / push-read split, the dual-runtime Board store and realtime adapters, and the shared SQL Board operations core remain unchanged.

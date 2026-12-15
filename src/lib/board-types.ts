@@ -52,7 +52,6 @@ export const MAX_CARD_CONTENT_LENGTH = 1000;
 export const MAX_BOARD_TITLE_LENGTH = 120;
 export const MAX_BOARD_SUBTITLE_LENGTH = 240;
 export const MAX_COLUMN_TITLE_LENGTH = 60;
-export const MAX_GROUP_TITLE_LENGTH = 120;
 export const MAX_ACTION_OWNER_LENGTH = 40;
 
 export type BoardErrorCode =
@@ -107,7 +106,6 @@ export interface CommentViewDTO {
 export interface CardViewDTO {
   id: string;
   columnId: string;
-  groupId: string | null;
   content: string;
   redacted: boolean;
   placeholderLines?: 1 | 2 | 3;
@@ -127,17 +125,6 @@ export interface CardViewDTO {
   updatedAt: number;
 }
 
-export interface CardGroupDTO {
-  id: string;
-  columnId: string;
-  title: string;
-  redacted?: boolean;
-  cardIds: string[];
-  votes: number | null;
-  myVotes: number;
-  createdAt: number;
-}
-
 // Store adoption discipline: a pushed object becomes the backing as-is, so
 // callers hand over defensive copies — never a wire payload or another
 // store's raw, whose in-place mutation would go unnotified.
@@ -148,10 +135,6 @@ export function cloneCardView(card: CardViewDTO): CardViewDTO {
     myReactions: [...card.myReactions],
     comments: card.comments.map((comment) => ({ ...comment })),
   };
-}
-
-export function cloneCardGroup(group: CardGroupDTO): CardGroupDTO {
-  return { ...group, cardIds: [...group.cardIds] };
 }
 
 export interface TimerStateDTO {
@@ -166,7 +149,6 @@ export interface BoardSettingsDTO {
   isBlurred: boolean;
   blindVoting: boolean;
   isLocked: boolean;
-  allowParticipantGroup: boolean;
   voteLimit: number | null;
   maxVotesPerCard: number | null;
   retentionDays: number;
@@ -175,12 +157,7 @@ export interface BoardSettingsDTO {
 export interface BoardFacilitationDTO {
   myReady: boolean;
   readyCount: number | null;
-  spotlight: SpotlightTarget | null;
-}
-
-export interface SpotlightTarget {
-  type: 'card' | 'group';
-  id: string;
+  spotlight: string | null;
 }
 
 export interface BoardViewDTO {
@@ -191,7 +168,6 @@ export interface BoardViewDTO {
   isBlurred: boolean;
   blindVoting: boolean;
   isLocked: boolean;
-  allowParticipantGroup: boolean;
   voteLimit: number | null;
   maxVotesPerCard: number | null;
   remainingVotes: number | null;
@@ -203,7 +179,6 @@ export interface BoardViewDTO {
   createdAt: number;
   lastActiveAt: number;
   columns: ColumnDTO[];
-  groups: CardGroupDTO[];
   cards: CardViewDTO[];
 }
 
@@ -219,13 +194,10 @@ export type BoardEvent =
   | { type: 'columns:reordered'; version: number; columnIds: string[] }
   | { type: 'card:upserted'; version: number; card: CardViewDTO }
   | { type: 'card:deleted'; version: number; cardId: string }
-  | { type: 'group:upserted'; version: number; group: CardGroupDTO }
-  | { type: 'group:dissolved'; version: number; groupId: string }
   | {
       type: 'vote:updated';
       version: number;
-      targetType: 'card' | 'group';
-      targetId: string;
+      cardId: string;
       totalVotes: number | null;
       myVotes: number;
       remainingVotes: number | null;

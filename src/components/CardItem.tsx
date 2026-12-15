@@ -7,7 +7,6 @@ import type { BoardMutationResult } from '../lib/board-controller';
 import {
   MAX_CARD_CONTENT_LENGTH,
   type ActionItemPatch,
-  type CardGroupDTO,
   type CardViewDTO,
 } from '../lib/board-types';
 import {
@@ -20,8 +19,6 @@ import {
   canEditActionItemFollowUp,
   canInteractWithCard,
   canManageCard,
-  canUngroupCard,
-  getCardMergeTargets,
 } from '../lib/board-permissions';
 import { confirmBoardAction } from '../lib/board-confirm';
 import { createInlineEditSession, type InlineEditOutcome } from '../lib/inline-edit';
@@ -36,7 +33,6 @@ import {
   ArrowRightLeftIcon,
   FlagIcon,
   PencilIcon,
-  PlusIcon,
   TrashIcon,
 } from './Icons';
 import VoteControls from './VoteControls';
@@ -44,8 +40,6 @@ import VoteControls from './VoteControls';
 export interface CardItemProps {
   card: CardViewDTO;
   revealIndex?: number;
-  columnCards: readonly CardViewDTO[];
-  columnGroups: readonly CardGroupDTO[];
   isActionColumn?: boolean;
 }
 
@@ -58,8 +52,6 @@ export default function CardItem(props: CardItemProps) {
   const workspace = useBoardWorkspace();
   const isDeleting = () => workspace.actions.isCardPending(props.card.id, 'delete');
   const isMoving = () => workspace.actions.isCardPending(props.card.id, 'move');
-  const isGrouping = () => workspace.actions.isCardPending(props.card.id, 'group');
-  const isUngrouping = () => workspace.actions.isCardPending(props.card.id, 'ungroup');
   const isUpdatingAction = () => workspace.actions.isActionItemPending(props.card.id);
   // The optimistic store is the draft: the pending value is the checkbox value.
   const actionDone = () => props.card.actionDone;
@@ -69,8 +61,6 @@ export default function CardItem(props: CardItemProps) {
   let menuTrigger: HTMLButtonElement | undefined;
   const pendingAction = createMemo(() => {
     if (isMoving()) return 'Moving Card…';
-    if (isGrouping()) return 'Grouping Card…';
-    if (isUngrouping()) return 'Ungrouping Card…';
     if (isUpdatingAction()) return 'Updating Action Item…';
     return null;
   });
@@ -158,24 +148,7 @@ export default function CardItem(props: CardItemProps) {
 
   const canMove = createMemo(() => canManage() && otherColumns().length > 0);
 
-  const groupTargets = createMemo(() =>
-    getCardMergeTargets(
-      workspace,
-      props.card,
-      props.columnCards,
-      props.columnGroups,
-    ),
-  );
-
-  const canGroup = createMemo(
-    () => groupTargets().cards.length > 0 || groupTargets().groups.length > 0,
-  );
-
-  const canUngroup = createMemo(() =>
-    canUngroupCard(workspace, props.card, props.columnGroups, props.columnCards),
-  );
-
-  const canDrag = createMemo(() => (canMove() || canGroup()) && !cardEdit.isEditing());
+  const canDrag = createMemo(() => canMove() && !cardEdit.isEditing());
 
   const relativeTimestamp = createMemo(() =>
     formatRelativeTime(props.card.createdAt, workspace.nowMs),
@@ -246,29 +219,9 @@ export default function CardItem(props: CardItemProps) {
     );
   }
 
-  async function groupWith(
-    cardId: string,
-    targetType: 'card' | 'group',
-    targetId: string,
-  ): Promise<void> {
-    if (isGrouping()) return;
-    await settleCardAction(
-      workspace.actions.groupCard(cardId, targetType, targetId),
-      'Could not group the Card. Try again.',
-    );
-  }
-
-  async function handleUngroup(): Promise<void> {
-    if (isUngrouping()) return;
-    await settleCardAction(
-      workspace.actions.ungroupCard(props.card.id),
-      'Could not ungroup the Card. Try again.',
-    );
-  }
-
   return (
     <article
-      {...workspace.transfer.slot('card', () => ({ value: `card:${props.card.id}` }))}
+      {...workspace.transfer.slot('card', () => ({ value: props.card.id }))}
       data-card-id={props.card.id}
       data-note-editing={cardEdit.isEditing() ? '' : undefined}
       data-private-mode={props.card.redacted ? 'server-redacted-nice-try' : undefined}
@@ -288,7 +241,7 @@ export default function CardItem(props: CardItemProps) {
             canDrag(),
           'card-revealed': wasRevealed(),
         },
-        'data-drop-active:ring-2 data-drop-active:ring-focus/70 data-moving:opacity-50 data-dragging:opacity-50',
+        'data-moving:opacity-50 data-dragging:opacity-50',
       ]}
     >
       <Show
@@ -452,16 +405,14 @@ export default function CardItem(props: CardItemProps) {
             onToggleReaction={workspace.actions.toggleReaction}
           />
 
-          <Show when={props.card.groupId === null}>
-            <div class="flex shrink-0">
-              <VoteControls
-                target={props.card}
-                voting={workspace.voting}
-                isLocked={workspace.isLocked}
-                disabled={!canInteract()}
-              />
-            </div>
-          </Show>
+          <div class="flex shrink-0">
+            <VoteControls
+              card={props.card}
+              voting={workspace.voting}
+              isLocked={workspace.isLocked}
+              disabled={!canInteract()}
+            />
+          </div>
 
           <div data-print-hide="true" class="board-note-details flex shrink-0 items-center justify-end gap-0.5">
             <Show when={props.card.commentCount > 0}>
@@ -513,11 +464,11 @@ export default function CardItem(props: CardItemProps) {
                   finalFocus={cardEdit.isEditing() ? 'none' : undefined}
                   class="board-popover max-h-[min(50dvh,var(--available-height))] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-md border border-border bg-surface p-1 text-text"
                 >
-                  <Show when={workspace.startSpotlight && props.card.groupId === null && !props.card.pending}>
+                  <Show when={workspace.startSpotlight && !props.card.pending}>
                     <MenuItem
                       value="spotlight"
                       class={menuItemClass}
-                      onSelect={() => workspace.startSpotlight?.({ type: 'card', id: props.card.id })}
+                      onSelect={() => workspace.startSpotlight?.(props.card.id)}
                     >
                       Spotlight Card
                     </MenuItem>
@@ -547,38 +498,6 @@ export default function CardItem(props: CardItemProps) {
                         </For>
                       </BoardMenuContent>
                     </MenuSub>
-                  </Show>
-                  <Show when={canGroup()}>
-                    <MenuSub>
-                      <MenuSubTrigger class={menuItemClass} disabled={isGrouping()}>
-                        <PlusIcon /> Group with…
-                        <LucideIcon icon={ChevronRight} class="ml-auto size-3.5 text-text-muted" />
-                      </MenuSubTrigger>
-                      <BoardMenuContent
-                        aria-label="Group Card with"
-                        class="board-popover max-h-[min(50dvh,var(--available-height))] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-md border border-border bg-surface p-1 text-text"
-                      >
-                        <For each={groupTargets().cards}>
-                          {(target) => (
-                            <MenuItem value={`card:${target.id}`} class={menuItemClass} onSelect={() => { void groupWith(props.card.id, 'card', target.id); }}>
-                              <span class="line-clamp-2 min-w-0 wrap-anywhere">{target.content}</span>
-                            </MenuItem>
-                          )}
-                        </For>
-                        <For each={groupTargets().groups}>
-                          {(target) => (
-                            <MenuItem value={`group:${target.id}`} class={menuItemClass} onSelect={() => { void groupWith(props.card.id, 'group', target.id); }}>
-                              <span class="line-clamp-2 min-w-0 wrap-anywhere">{target.title || 'Card Group'}</span>
-                            </MenuItem>
-                          )}
-                        </For>
-                      </BoardMenuContent>
-                    </MenuSub>
-                  </Show>
-                  <Show when={canUngroup()}>
-                    <MenuItem value="ungroup" class={menuItemClass} disabled={isUngrouping()} onSelect={() => { void handleUngroup(); }}>
-                      Ungroup Card
-                    </MenuItem>
                   </Show>
                   <MenuItem
                     value="flag"

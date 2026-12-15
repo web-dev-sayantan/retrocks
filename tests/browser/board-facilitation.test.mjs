@@ -153,17 +153,13 @@ test('Spotlight follows the shared topic while Participants can browse locally',
   const composer = facilitator.getByRole('textbox', { name: 'Add card to Went Well' });
   const card = (text) => facilitator.locator('[data-card-id]').filter({ hasText: text });
   const stage = (page) => page.getByRole('region', { name: 'Spotlight', exact: true });
-  for (const note of ['Deployment worked', 'Slow reviews', 'Unclear review ownership']) {
+  for (const note of ['Deployment worked', 'Unclear review ownership']) {
     await composer.fill(note);
     await composer.press('Enter');
     await card(note).waitFor();
     await composer.and(facilitator.locator(':placeholder-shown')).waitFor();
   }
 
-  await card('Unclear review ownership').getByRole('button', { name: 'Card actions' }).click();
-  await facilitator.getByRole('menuitem', { name: 'Group with…' }).press('ArrowRight');
-  await facilitator.getByRole('menuitem', { name: 'Slow reviews', exact: true }).click();
-  await facilitator.getByRole('button', { name: 'Spotlight Card Group' }).waitFor();
   await card('Deployment worked').getByRole('button', { name: 'Card actions' }).click();
   await facilitator.getByRole('menuitem', { name: 'Spotlight Card', exact: true }).press('Enter');
   await stage(participant).getByText('Deployment worked').waitFor();
@@ -172,19 +168,22 @@ test('Spotlight follows the shared topic while Participants can browse locally',
   await stage(participant).getByRole('button', { name: 'Browse board' }).click();
   await participant.getByRole('heading', { name: 'Went Well', exact: true }).waitFor();
   await stage(facilitator).getByRole('button', { name: 'Browse board' }).click();
-  await facilitator.getByRole('button', { name: 'Spotlight Card Group' }).click();
+  await card('Unclear review ownership').getByRole('button', { name: 'Card actions' }).click();
+  await facilitator.getByRole('menuitem', { name: 'Spotlight Card', exact: true }).press('Enter');
   await stage(facilitator).getByText('Unclear review ownership').waitFor();
   await stage(participant).getByRole('button', { name: 'Return to spotlight' }).click();
-  await stage(participant).getByRole('listitem').filter({ hasText: 'Slow reviews' }).waitFor();
-  await stage(participant).getByRole('listitem').filter({ hasText: 'Unclear review ownership' }).waitFor();
+  await stage(participant).getByText('Unclear review ownership').waitFor();
   await participant.reload();
-  await stage(participant).getByRole('listitem').filter({ hasText: 'Slow reviews' }).waitFor();
+  await stage(participant).getByText('Unclear review ownership').waitFor();
 
   await stage(facilitator).getByRole('button', { name: 'End spotlight' }).click();
   await stage(participant).waitFor({ state: 'hidden' });
-  await facilitator.getByRole('button', { name: 'Spotlight Card Group' }).click();
+  await card('Unclear review ownership').getByRole('button', { name: 'Card actions' }).click();
+  await facilitator.getByRole('menuitem', { name: 'Spotlight Card', exact: true }).press('Enter');
   await stage(participant).getByText('Unclear review ownership').waitFor();
   await stage(facilitator).getByRole('button', { name: 'Browse board' }).click();
-  await facilitator.getByRole('button', { name: 'Dissolve Card Group' }).click();
+  await card('Unclear review ownership').getByRole('button', { name: 'Card actions' }).click();
+  await facilitator.getByRole('menuitem', { name: 'Delete Card' }).click();
+  await facilitator.getByRole('alertdialog').getByRole('button', { name: 'Delete Card' }).click();
   await stage(participant).waitFor({ state: 'hidden' });
 });

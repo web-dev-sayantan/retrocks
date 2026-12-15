@@ -30,13 +30,10 @@ import {
 import { COLUMN_ACCENT_STYLES } from '../lib/templates';
 import BoardMenuContent from './BoardMenuContent';
 import { useBoardWorkspace } from './BoardWorkspaceContext';
-import CardGroupItem from './CardGroupItem';
 import CardItem from './CardItem';
 import LucideIcon from './LucideIcon';
 
 export interface ColumnPanelProps {
-  /** The keyed projection's Column bucket: the Column DTO plus its complete
-   *  Card and Card Group lists, the filtered stream, and the counts. */
   view: ColumnViewProjection;
   columnIndex: number;
   hasActiveFilter: boolean;
@@ -73,7 +70,7 @@ export default function ColumnPanel(props: ColumnPanelProps) {
     () => props.columnIndex < workspace.columns.length - 1,
   );
   const deleteColumnDecision = createMemo(() =>
-    decideColumnDeletion(workspace, workspace.columns.length, props.view.cards),
+    decideColumnDeletion(workspace, workspace.columns.length, props.view.allCards),
   );
   const canDeleteColumn = () => deleteColumnDecision().allowed;
   const deleteBlockedByHiddenCards = () => {
@@ -483,10 +480,10 @@ export default function ColumnPanel(props: ColumnPanelProps) {
       {/* Column Card stream body — must stay :scope > div:last-child */}
       <div class="board-column-stream flex flex-1 flex-col gap-0 px-0 pt-1 pb-3 sm:grid print:flex">
         <Show
-          when={props.view.items.length > 0}
+          when={props.view.cards.length > 0}
           fallback={
             <Show
-              when={props.hasActiveFilter && props.view.cards.length > 0}
+              when={props.hasActiveFilter && props.view.totalCardCount > 0}
               fallback={
                 <p class="board-column-empty px-1.5 py-4 text-start text-sm text-text-muted">
                   No Cards yet
@@ -510,35 +507,13 @@ export default function ColumnPanel(props: ColumnPanelProps) {
             </Show>
           }
         >
-          <For each={props.view.items}>
-            {(item, streamIndex) => (
-              <Show
-                when={item.kind === 'group' ? item : undefined}
-                fallback={
-                  <Show when={item.kind === 'card' ? item.card : undefined}>
-                    {(card) => (
-                      <CardItem
-                        card={card()}
-                        revealIndex={props.columnIndex + streamIndex()}
-                        columnCards={props.view.cards}
-                        columnGroups={props.view.groups}
-                        isActionColumn={props.view.column.isActionColumn}
-                      />
-                    )}
-                  </Show>
-                }
-              >
-                {(group) => (
-                  <CardGroupItem
-                    group={group().group}
-                    cards={group().cards}
-                    revealIndexOffset={props.columnIndex + streamIndex()}
-                    columnCards={props.view.cards}
-                    columnGroups={props.view.groups}
-                    isActionColumn={props.view.column.isActionColumn}
-                  />
-                )}
-              </Show>
+          <For each={props.view.cards}>
+            {(card, index) => (
+              <CardItem
+                card={card}
+                revealIndex={props.columnIndex + index()}
+                isActionColumn={props.view.column.isActionColumn}
+              />
             )}
           </For>
         </Show>

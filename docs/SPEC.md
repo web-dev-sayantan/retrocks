@@ -55,19 +55,18 @@ Because Retrocks collects no user accounts or personal data, ownership and facil
 | Create comments & reactions | Yes *(revealed only)* | Yes *(revealed only)* | No | No |
 | Delete **own** comments | Yes | Yes | No | No |
 | Delete **any** comment | No | Yes *(revealed only)* | No | No |
-| Vote / unvote (within Board Vote limit) | Yes *(revealed only)* | Yes *(revealed only)* | No | No |
-| Group / merge & ungroup Cards | No *(default; configurable)* | Yes *(revealed only)* | No | No |
+| Vote / unvote within Vote limits | Yes *(own Cards only in Private Mode)* | Yes *(own Cards only in Private Mode)* | No | No |
 | Flag / unflag Action Items | Yes *(revealed only)* | Yes *(revealed only)* | No | No |
 | Toggle `actionDone` & edit `actionOwner` on existing Action Items | Yes *(revealed only)* | Yes *(revealed only)* | No | Yes |
 | Rename Board; add / edit / reorder / delete Columns | No | Yes | No | No |
 | Toggle Private Mode & Reveal All | No | Yes | No | No |
+| Start, change or end Spotlight Mode | No | Yes *(revealed only)* | No | No |
+| Set or clear own Ready Signal during Private Mode or Blind Voting | Yes | Yes | No | No |
+| Reset Ready Signals | No | Yes | No | No |
 | Control shared countdown timer | No | Yes | No | No |
 | Configure Vote limits / Blind Voting / Reset all Votes | No | Yes | No | No |
 | Lock / Unlock Board | No | Yes | No | Yes |
 | Copy or rotate Co-Facilitator Link / Delete Board permanently | No | Yes | No | Yes |
-
-> [!NOTE]
-> **Optional Egalitarian Grouping Toggle:** Facilitators can optionally enable *"Allow any Participant to group & organize Cards"* in Board Settings (`allow_participant_group`, default `false`) for smaller, high-trust teams that prefer open collaboration while keeping Facilitator controls for timer, Private Mode, and Lock.
 
 ---
 
@@ -97,7 +96,7 @@ Because Retrocks collects no user accounts or personal data, ownership and facil
   9. **Custom Board** — 1 to 10 customizable Columns (add, remove, rename, drag-reorder, choose subtle pastel accent).
 - **Advanced options** shows voting, Private Mode, and expiry settings on demand.
   - Votes per Participant: `3` / `5` *(default)* / `10` / `Unlimited`
-  - Max Votes per Card / Card Group: `Unlimited (stackable)` *(default)* / `1 per Card or Card Group`
+  - Max Votes per Card: `Unlimited (stackable)` *(default)* / `1 per Card`
   - Start in Private Mode: `Off` *(default)* / `On`
   - Auto-expiry on inactivity: `30 days` / `90 days` *(default)* / `180 days`
 - **Recent Boards (Client-Side Only):**
@@ -120,20 +119,20 @@ Because Retrocks collects no user accounts or personal data, ownership and facil
   - Subtle relative timestamp (e.g., `2m ago`) — strictly no author name or avatar.
   - Subtle `"You"` micro-indicator (visible **only** to the Card's own author) so Participants recognize their own Cards.
   - Give each Card an opaque surface, body text starting at 1 rem, and wrapping metadata for ownership, timestamps, Votes, reactions, and comment counts.
-  - **Card actions** exposes the commands available to the current Participant, including **Edit Card**, **Move to…**, **Group with…**, and **Delete Card**. Keyboard users can navigate the menu with arrow keys and return to its trigger with Escape. Editing stays inline and a failed save keeps its draft and shows the error beside it. Deletion requires inline confirmation.
-  - Drag Cards across Columns to move them or onto another Card or Card Group to group them. Manual ordering within a Column is unavailable.
+  - **Card actions** exposes the commands available to the current Participant, including **Edit Card**, **Move to…**, and **Delete Card**. Keyboard users can navigate the menu with arrow keys and return to its trigger with Escape. Editing stays inline and a failed save keeps its draft and shows the error beside it. Deletion requires inline confirmation.
+  - Drag Cards across Columns to move them. Manual ordering within a Column is unavailable.
 
 ---
 
 ### 3.3 Configurable Voting & Blind Voting
 - **Voting Mechanics:**
   - When a Vote limit is configured (e.g., 5 Votes/Participant), show the Participant’s remaining budget in the Board header just above the Columns (`3 / 5 votes left`).
-  - Clicking `+` on a standalone Card or Card Group casts a Vote (`+1`); clicking `-` (or secondary remove action) removes one of your Votes (`-1`).
-  - Supports either **stackable voting** (multiple Votes on one high-priority Card/Card Group, default) or **1-Vote-per-Card-or-Card-Group** mode, plus **Unlimited** mode (classic IdeaBoardz style).
+  - Clicking `+` on a Card casts a Vote (`+1`); clicking `-` (or secondary remove action) removes one of your Votes (`-1`).
+  - Supports either **stackable voting** (multiple Votes on one high-priority Card, default) or **1-Vote-per-Card** mode, plus **Unlimited** mode (classic IdeaBoardz style).
   - Voting on other Participants' redacted Cards while Private Mode is ON is rejected server-side.
 - **Blind Voting Option:**
   - Facilitator can toggle **Blind Voting** ON/OFF so Participants aren't anchored by early leaders.
-  - While Blind Voting is active, Participants see their own cast Vote count per Card/Card Group, while aggregate totals remain redacted (`null`) server-side until Blind Voting is turned off. **Reveal All** makes Card content available and leaves Blind Voting in effect, including the restriction on sorting by **Most Voted**.
+  - While Blind Voting is active, Participants see their own cast Vote count per Card, while aggregate totals remain redacted (`null`) server-side until Blind Voting is turned off. **Reveal All** makes Card content available and leaves Blind Voting in effect, including the restriction on sorting by **Most Voted**.
 - **Facilitator Controls:** Adjust Vote budget at any time or **Reset All Votes** (with confirmation).
 
 ---
@@ -143,7 +142,7 @@ Because Retrocks collects no user accounts or personal data, ownership and facil
 - **Zero-Peeking Server-Side Redaction (Including Facilitators):**
   - When `isBlurred = true`, the server **never transmits other Participants' Card plaintext** over HTTP or WebSockets/SSE — not even to a Facilitator.
   - Other Participants' Cards are sent with `redacted: true` and an approximate `placeholderLines` hint (`1 | 2 | 3`) so the UI renders clean, realistic frosted/blurred skeleton Cards without leaking text to DevTools.
-  - While Private Mode is ON, every Participant (including Facilitators) can freely create, view, edit, move, and delete their **own** Cards, while actions against other Participants' redacted Cards (editing, deleting, grouping, voting, reactions, comments, flagging) are **rejected server-side** until Reveal All.
+  - While Private Mode is ON, every Participant (including Facilitators) can freely create, view, edit, move, and delete their **own** Cards, while actions against other Participants' redacted Cards (editing, deleting, voting, reactions, comments, flagging) are **rejected server-side** until Reveal All.
 - **Simultaneous Reveal:**
   - Clicking **Reveal All** flips `isBlurred = false` atomically and broadcasts a fresh per-viewer snapshot to every connected client. Replace placeholders and begin reveal motion only when the snapshot supplies visible content. When a snapshot redacts a Card, remove the content and any open detail immediately.
 
@@ -162,16 +161,10 @@ Because Retrocks collects no user accounts or personal data, ownership and facil
 
 ---
 
-### 3.6 Card Grouping & Merging
-- Combine duplicate or related Cards into a **Card Group** inside a Column (disabled for redacted Cards while Private Mode is ON):
-  - **Desktop:** Drag and drop one Card onto another Card (or onto an existing Card Group).
-  - **Mobile & Keyboard:** Open **Card actions**, choose **Group with…**, and select a target Card or Card Group in the Column.
-- **Card Group Behavior & Voting Rules:**
-  - Displays an editable **Card Group Title** (e.g., `"CI Flakiness"`), Card count badge, **combined Vote total** (sum of pre-merge member Card Votes + Votes placed directly on the Card Group), and an expand/collapse toggle.
-  - **Group-Level Voting Only:** Once Cards belong to a Card Group, live voting happens **exclusively on the Card Group header** (one unified `+`/`-` control); individual member Cards do not show separate interactive vote buttons while grouped.
-  - **Grandfathering on Merge:** If `max_votes_per_card` is set (e.g., `1`) and merging combines Cards a Participant already voted on, their existing Votes are **preserved (grandfathered)** rather than silently stripped. New `+1` clicks on that Card Group are blocked while their combined Vote count on the group is `>= max_votes_per_card`. Clicking `-1` removes their direct group Vote first, then any pre-merge member-Card Vote they cast.
-  - **Auto-Dissolve & Vote Refunds:** Individual member Cards can be **Ungrouped**, or the entire Card Group can be **Dissolved**. If ungrouping or deleting a Card leaves **fewer than 2 Cards** in a Card Group, it **automatically dissolves** back into a standalone Card. When a Card Group dissolves, any Votes placed directly on the group are deleted (automatically **refunding** those Votes to each voter's remaining budget), while pre-merge Card-level Votes remain attached to their respective Cards.
-  - Dragging a Card Group to another Column moves all member Cards with it.
+### 3.6 Spotlight Mode and Ready Signals
+- A Facilitator can start Spotlight Mode on a visible Card, switch to another Card, or end it. Participants can browse the Board and return to the current Card.
+- The Board stores the selected Card ID in `facilitation.spotlight`, or `null` when inactive. Entering Private Mode, locking the Board, or deleting that Card or its Column ends Spotlight Mode.
+- During Private Mode or Blind Voting, each Participant can set or clear one anonymous Ready Signal. The Facilitator can reset all Ready Signals. Revealing Cards or Votes or locking the Board also clears them.
 
 ---
 
@@ -204,7 +197,7 @@ Because Retrocks collects no user accounts or personal data, ownership and facil
 ---
 
 ### 3.9 Sorting, Search & Filtering
-- Keep the labeled **Search** field, filters, sort, and **Clear filters** above the Columns. Search (`/` shortcut) filters visible Cards, Card Group titles, and comments as the Participant types. Private Mode placeholders stay outside search results.
+- Keep the labeled **Search** field, filters, sort, and **Clear filters** above the Columns. Search (`/` shortcut) filters visible Cards and comments as the Participant types. Private Mode placeholders stay outside search results.
 - **Sort Modes (Purely Viewer-Local — No Manual Intra-Column Ordering):**
   - `Newest` (default during writing)
   - `Oldest`
@@ -241,10 +234,10 @@ Because Retrocks collects no user accounts or personal data, ownership and facil
 - **Exports (in More):**
   - Participants and Facilitators can copy, download, and print from More by keyboard or touch, including when the Board is Locked. Copy and download show progress and any failures alongside More.
   - Exports use the server-projected viewer snapshot across all Columns. Private Mode keeps hidden Cards redacted for each viewer. Blind Voting omits aggregate Vote totals for both roles.
-  - **Markdown (`.md`)** — Copy to clipboard or download; structured by Columns, Card Groups, Vote counts, comments, and a trailing Action Items checklist.
+  - **Markdown (`.md`)** — Copy to clipboard or download; structured by Columns, Vote counts, comments, and a trailing Action Items checklist.
   - **CSV (`.csv`)** — Excel/Google Sheets ready with UTF-8 BOM and CSV formula-injection neutralization (prefixing leading `=`, `+`, `-`, `@`, `\t`, `\r`).
   - **JSON (`.json`)** — Complete structured Board snapshot.
-  - **Print / Save as PDF** opens the browser print dialog with a stacked, ink-friendly document in either theme. The document includes visible Cards, Card Groups, comments, Action Item status and owners, and the viewer’s own Votes during Blind Voting. Local search and filters stay in place when the print dialog closes.
+  - **Print / Save as PDF** opens the browser print dialog with a stacked, ink-friendly document in either theme. The document includes visible Cards, comments, Action Item status and owners, and the viewer’s own Votes during Blind Voting. Local search and filters stay in place when the print dialog closes.
 
 ---
 
@@ -262,14 +255,14 @@ Because Retrocks collects no user accounts or personal data, ownership and facil
 - **Zero-FOUC Theme Init:** Tiny inline script in [src/Document.tsx](../src/Document.tsx) applies `data-theme="dark" | "light"` from `localStorage` / `prefers-color-scheme` before first paint.
 
 ### 4.2 Mobile-First Responsive Behavior
-- **Desktop (`>= 1024px`):** Side-by-side Columns (3–4 Columns fill viewport width cleanly; 5+ Columns scroll horizontally with smooth snap), visible Card actions, drag-and-drop Card move & grouping, slide-over Card Detail Drawer.
+- **Desktop (`>= 1024px`):** Side-by-side Columns (3–4 Columns fill viewport width cleanly; 5+ Columns scroll horizontally with smooth snap), visible Card actions, drag-and-drop Card moves, slide-over Card Detail Drawer.
 - **Tablet (`640px – 1023px`):** 2-column responsive layout or horizontal snap Columns.
 - **Mobile (`< 640px`):**
   - Share and More fit on a single controls row. Give long titles and context their own full-width lines and let active states wrap.
   - Keep the sticky **Column Tab Bar** in its own horizontal scroll region. Tabs show labels, accents, and counts. Swipe the Card stream horizontally to change Columns while preserving vertical scrolling.
   - Keep **Search** visible and place the filter chips and sort selector in a **Filter & sort** disclosure. Leave the active filter, match count, and **Clear filters** visible when the disclosure closes.
   - Show a single Column with at least 44 × 44 CSS px touch targets. Keep the composer at the bottom of the visible viewport during entry, including when the software keyboard is shown.
-  - Card details open in a bottom sheet. Card and Card Group commands remain available by touch with hit areas at least 44 × 44 CSS px, including reaction choices and the tappable checkbox labels.
+  - Card details open in a bottom sheet. Card commands remain available by touch with hit areas at least 44 × 44 CSS px, including reaction choices and the tappable checkbox labels.
 
 ### 4.3 Keyboard Shortcuts & Accessibility
 - **Shortcuts (disabled when focused in an input/textarea):**
@@ -279,7 +272,7 @@ Because Retrocks collects no user accounts or personal data, ownership and facil
   - `B` — Toggle Private Mode *(Facilitator)*
   - `T` — Open Timer popover *(Facilitator)*
   - `Esc` — Close open modal/drawer/popover
-- **Accessibility:** Semantic landmarks, keyboard-operable Move & Group menus, WCAG AA contrast across light & dark palettes, ARIA live regions for timer expiry and Reveal All announcements, and `prefers-reduced-motion` support.
+- **Accessibility:** Semantic landmarks, keyboard-operable Move menus, WCAG AA contrast across light & dark palettes, ARIA live regions for timer expiry and Reveal All announcements, and `prefers-reduced-motion` support.
 
 ---
 
@@ -333,7 +326,7 @@ Two narrow server-only interfaces (`src/server/adapters/types.ts`) form the seam
 - **`src/server/adapters/cloudflare/`:**
   - Uses `import { env } from 'cloudflare:workers'` to obtain `env.BOARD_ROOM.get(env.BOARD_ROOM.idFromName(boardId))`.
   - `BoardRoom` extends `DurableObject` with **SQLite storage** (`ctx.storage.sql`), **Hibernatable WebSockets** (`ctx.acceptWebSocket` + `ws.serializeAttachment({ participantHash })`), and **DO Alarms** (`ctx.storage.setAlarm(Date.now() + retentionMs)`) for automatic expiry.
-  - Because `BoardRoom` is single-threaded per `boardId`, concurrent Votes, Card Group merges, and version increments are naturally serialized with zero race conditions.
+  - Because `BoardRoom` is single-threaded per `boardId`, concurrent Votes and version increments are naturally serialized with zero race conditions.
 - **Free Tier Friendly:** SQLite-backed Durable Objects run on the Cloudflare Workers Free Plan (100k req/day, 5 GB SQLite storage, Hibernatable WebSockets).
 
 #### Swap-In & Test Runtime: Node Server + Local SQLite + SSE
@@ -377,7 +370,6 @@ CREATE TABLE IF NOT EXISTS boards (
   is_blurred                  INTEGER NOT NULL DEFAULT 0,
   blind_voting                INTEGER NOT NULL DEFAULT 0,
   is_locked                   INTEGER NOT NULL DEFAULT 0,
-  allow_participant_group     INTEGER NOT NULL DEFAULT 0,
   vote_limit                  INTEGER,                -- NULL = unlimited
   max_votes_per_card          INTEGER,                -- NULL = unlimited (stackable)
   timer_ends_at               INTEGER,                -- UTC epoch ms when running
@@ -398,19 +390,10 @@ CREATE TABLE IF NOT EXISTS columns (
   is_action_column INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE TABLE IF NOT EXISTS card_groups (
-  id         TEXT PRIMARY KEY,
-  board_id   TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
-  column_id  TEXT NOT NULL REFERENCES columns(id) ON DELETE CASCADE,
-  title      TEXT NOT NULL DEFAULT '',
-  created_at INTEGER NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS cards (
   id                TEXT PRIMARY KEY,
   board_id          TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
   column_id         TEXT NOT NULL REFERENCES columns(id) ON DELETE CASCADE,
-  group_id          TEXT REFERENCES card_groups(id) ON DELETE SET NULL,
   content           TEXT NOT NULL,
   author_token_hash TEXT NOT NULL,
   is_action_item    INTEGER NOT NULL DEFAULT 0,
@@ -422,12 +405,11 @@ CREATE TABLE IF NOT EXISTS cards (
 
 CREATE TABLE IF NOT EXISTS votes (
   board_id         TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
-  target_type      TEXT NOT NULL CHECK (target_type IN ('card', 'group')),
-  target_id        TEXT NOT NULL,
+  card_id          TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
   voter_token_hash TEXT NOT NULL,
   count            INTEGER NOT NULL DEFAULT 1,
   updated_at       INTEGER NOT NULL,
-  PRIMARY KEY (target_type, target_id, voter_token_hash)
+  PRIMARY KEY (card_id, voter_token_hash)
 );
 
 CREATE TABLE IF NOT EXISTS reactions (
@@ -448,8 +430,18 @@ CREATE TABLE IF NOT EXISTS comments (
   created_at        INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS ready_signals (
+  board_id               TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+  participant_token_hash TEXT NOT NULL,
+  PRIMARY KEY (board_id, participant_token_hash)
+);
+
+CREATE TABLE IF NOT EXISTS board_spotlights (
+  board_id TEXT PRIMARY KEY REFERENCES boards(id) ON DELETE CASCADE,
+  card_id  TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_columns_board ON columns(board_id, position);
-CREATE INDEX IF NOT EXISTS idx_groups_board ON card_groups(board_id, column_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_cards_board ON cards(board_id, column_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_votes_board ON votes(board_id, voter_token_hash);
 CREATE INDEX IF NOT EXISTS idx_reactions_board ON reactions(board_id, card_id);
@@ -461,7 +453,7 @@ Raw database rows are **never** serialized directly to the client. Every read (S
 - Strips `facilitator_token_hash`, `facilitator_token_encrypted`, `token_salt`, `author_token_hash`, `voter_token_hash`, `reactor_token_hash`.
 - Computes viewer-scoped flags: `isMine`, `myVotes`, `myReactions`, `remainingVotes`, `isFacilitator`.
 - When `isBlurred = true` (Private Mode ON), replaces `content` and `comments` on Cards where `!isMine` with `redacted: true` and `placeholderLines: 1 | 2 | 3` — even when `isFacilitator = true`.
-- When `blindVoting = true` (Blind Voting ON), replaces aggregate `votes` totals on Cards and Card Groups with `null` while keeping `myVotes` intact.
+- When `blindVoting = true` (Blind Voting ON), replaces aggregate `votes` totals on Cards with `null` while keeping `myVotes` intact.
 
 ---
 
@@ -482,9 +474,9 @@ export type BoardEvent =
   | { type: 'columns:reordered'; version: number; columnIds: string[] }
   | { type: 'card:upserted'; version: number; card: CardViewDTO }
   | { type: 'card:deleted'; version: number; cardId: string }
-  | { type: 'group:upserted'; version: number; group: CardGroupDTO }
-  | { type: 'group:dissolved'; version: number; groupId: string }
-  | { type: 'vote:updated'; version: number; targetType: 'card' | 'group'; targetId: string; totalVotes: number | null }
+  | { type: 'facilitation:updated'; version: number; facilitation: BoardFacilitationDTO }
+  | { type: 'vote:updated'; version: number; cardId: string; totalVotes: number | null; myVotes: number; remainingVotes: number | null }
+  | { type: 'vote:balance'; version: number; remainingVotes: number | null }
   | { type: 'reaction:updated'; version: number; cardId: string; counts: Partial<Record<ReactionEmoji, number>> }
   | { type: 'comment:created'; version: number; cardId: string; comment: CommentViewDTO }
   | { type: 'comment:deleted'; version: number; cardId: string; commentId: string };
@@ -532,7 +524,6 @@ export type BoardEvent =
    - Configurable Voting (stackable / single / unlimited) + Blind Voting + Reset All Votes.
    - Zero-peeking server-side Private Mode (including Facilitator blinding & server-side action guards) + synchronized Reveal All.
    - Server-synced shared Countdown Timer with subtle Web Audio chime + mute toggle.
-   - Card Grouping (drag-to-group + mobile `"Group with..."` menu) with group-only live voting, merge grandfathering, auto-dissolve below 2 Cards, and group-Vote refund on dissolve.
    - Anonymous emoji reactions & Card Detail Drawer / Bottom Sheet with comments.
 4. **Phase 4 — Action Items, Locking, Search & Exports**
    - Action Items promotion, completion checkboxes, optional owner tag, and Action Items Drawer with Markdown checklist copy.
@@ -540,6 +531,6 @@ export type BoardEvent =
    - Client-side Search (`/`), Sort (`Newest` / `Oldest` / `Most Voted`), and Filter chips.
    - Share Modal (Participant link, on-demand + rotatable Co-Facilitator Link, client-side SVG QR code) + strict visibility-respecting Markdown, CSV, JSON, and Print/PDF exports.
 5. **Phase 5 — Verification, Polish & Deployment Readiness**
-   - Comprehensive Vitest `server` tests (permissions, Private Mode zero-peeking, Vote caps & merge grandfathering, auto-dissolve refunds, Locked rules, token rotation, exports) and `client` component tests (`@solidjs/testing-library` with `flush()`).
+   - Comprehensive Vitest `server` tests (permissions, Private Mode zero-peeking, Vote caps and refunds on Card deletion, Locked rules, token rotation, exports) and `client` component tests (`@solidjs/testing-library` with `flush()`).
    - Solid 2.0 reactivity diagnostics check (`/__solid/diagnostics`) & `pnpm lint` (`oxlint`).
    - Mobile viewport, keyboard accessibility, Cloudflare `workerd` (`pnpm dev` / `wrangler deploy` dry-run), and Node adapter build verification.

@@ -370,7 +370,7 @@ describe('BoardRoom Durable Object WebSocket hibernation hub', () => {
       await harness.room.mutateBoard(
         record.id,
         { participantHash: 'author_1', isFacilitator: false },
-        { type: 'vote:change', targetType: 'card', targetId: 'card_1', delta: 1 },
+        { type: 'vote:change', cardId: 'card_1', delta: 1 },
         t0,
       );
 

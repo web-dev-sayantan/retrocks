@@ -6,14 +6,10 @@ import {
   decideCardAction,
   decideColumnAction,
   decideCommentDelete,
-  decideGroupAction,
   isReadySignalAvailable,
   isSpotlightAvailable,
   type BoardPolicyContext,
   type BoardPolicyDenialReason,
-  type CardGroupPolicyFacts,
-  type GroupPolicyAction,
-  type MergeGroupFacts,
 } from '../../lib/board-policy';
 import {
   MAX_ACTION_OWNER_LENGTH,
@@ -22,11 +18,9 @@ import {
   MAX_COLUMNS_PER_BOARD,
   MAX_COMMENT_LENGTH,
   MAX_COMMENTS_PER_CARD,
-  MAX_GROUP_TITLE_LENGTH,
   type BoardSettingsDTO,
   type BoardTemplateId,
   type ColumnAccent,
-  type SpotlightTarget,
 } from '../../lib/board-types';
 import { applyTimerChange } from '../domain/timer';
 import {
@@ -41,7 +35,6 @@ import {
   type RawBoardMutationEvent,
   type RawBoardRow,
   type RawBoardSnapshot,
-  type RawCardGroupRow,
   type RawCardRow,
   type RawColumnRow,
   type RawCommentRow,
@@ -65,7 +58,6 @@ interface BoardDbRow extends Record<string, unknown> {
   is_blurred: number;
   blind_voting: number;
   is_locked: number;
-  allow_participant_group: number;
   vote_limit: number | null;
   max_votes_per_card: number | null;
   timer_ends_at: number | null;
@@ -86,19 +78,10 @@ interface ColumnDbRow extends Record<string, unknown> {
   is_action_column: number;
 }
 
-interface CardGroupDbRow extends Record<string, unknown> {
-  id: string;
-  board_id: string;
-  column_id: string;
-  title: string;
-  created_at: number;
-}
-
 interface CardDbRow extends Record<string, unknown> {
   id: string;
   board_id: string;
   column_id: string;
-  group_id: string | null;
   content: string;
   author_token_hash: string;
   is_action_item: number;
@@ -110,8 +93,7 @@ interface CardDbRow extends Record<string, unknown> {
 
 interface VoteDbRow extends Record<string, unknown> {
   board_id: string;
-  target_type: string;
-  target_id: string;
+  card_id: string;
   voter_token_hash: string;
   count: number;
   updated_at: number;
@@ -146,7 +128,6 @@ function mapBoardRow(row: BoardDbRow): RawBoardRow {
     isBlurred: row.is_blurred === 1,
     blindVoting: row.blind_voting === 1,
     isLocked: row.is_locked === 1,
-    allowParticipantGroup: row.allow_participant_group === 1,
     voteLimit: row.vote_limit,
     maxVotesPerCard: row.max_votes_per_card,
     timerEndsAt: row.timer_ends_at,
@@ -170,22 +151,11 @@ function mapColumnRow(row: ColumnDbRow): RawColumnRow {
   };
 }
 
-function mapGroupRow(row: CardGroupDbRow): RawCardGroupRow {
-  return {
-    id: row.id,
-    boardId: row.board_id,
-    columnId: row.column_id,
-    title: row.title,
-    createdAt: row.created_at,
-  };
-}
-
 function mapCardRow(row: CardDbRow): RawCardRow {
   return {
     id: row.id,
     boardId: row.board_id,
     columnId: row.column_id,
-    groupId: row.group_id,
     content: row.content,
     authorTokenHash: row.author_token_hash,
     isActionItem: row.is_action_item === 1,
@@ -199,8 +169,7 @@ function mapCardRow(row: CardDbRow): RawCardRow {
 function mapVoteRow(row: VoteDbRow): RawVoteRow {
   return {
     boardId: row.board_id,
-    targetType: row.target_type === 'group' ? 'group' : 'card',
-    targetId: row.target_id,
+    cardId: row.card_id,
     voterTokenHash: row.voter_token_hash,
     count: row.count,
     updatedAt: row.updated_at,
@@ -323,18 +292,6 @@ function authorizeCommandAccess(
       return decision.allowed ? null : BOARD_LOCKED_ERROR;
     }
 
-    case 'group:merge':
-    case 'group:rename':
-    case 'group:ungroup':
-    case 'group:dissolve':
-    case 'group:move': {
-      const decision = decideGroupAction(policyBoard, {
-        type: 'group:manage-access',
-      });
-      if (decision.allowed) return null;
-      return mapGroupPolicyDenial(decision.reason);
-    }
-
     case 'column:add':
     case 'column:update':
     case 'column:reorder':
@@ -385,51 +342,6 @@ function mapCardPolicyDenial(
         ok: false,
         code: 'FORBIDDEN',
         message: 'You do not have permission to perform this action.',
-      };
-  }
-}
-
-function mapGroupPolicyDenial(reason: BoardPolicyDenialReason): BoardMutationFailure {
-  switch (reason) {
-    case 'board-locked':
-      return BOARD_LOCKED_ERROR;
-    case 'grouping-restricted':
-      return {
-        ok: false,
-        code: 'FORBIDDEN',
-        message: 'Only a Facilitator can group Cards.',
-      };
-    case 'private-mode-restricted':
-      return PRIVATE_MODE_ERROR;
-    case 'same-card':
-      return {
-        ok: false,
-        code: 'VALIDATION_ERROR',
-        message: 'Choose a different Card to group with.',
-      };
-    case 'different-column':
-      return {
-        ok: false,
-        code: 'VALIDATION_ERROR',
-        message: 'Cards can only be grouped within the same Column.',
-      };
-    case 'already-in-group':
-      return {
-        ok: false,
-        code: 'VALIDATION_ERROR',
-        message: 'This Card is already in that Card Group.',
-      };
-    case 'card-not-in-group':
-      return {
-        ok: false,
-        code: 'VALIDATION_ERROR',
-        message: 'Card is not in a Card Group.',
-      };
-    default:
-      return {
-        ok: false,
-        code: 'FORBIDDEN',
-        message: 'You do not have permission to group Cards.',
       };
   }
 }
@@ -486,9 +398,36 @@ export class SqlBoardOperations {
   ensureSchema(): void {
     if (this.schemaInitialized) return;
     this.sql.exec('PRAGMA foreign_keys = ON');
-    for (const statement of BOARD_SCHEMA_STATEMENTS) {
-      this.sql.exec(statement);
-    }
+    this.sql.transaction(() => {
+      const hasColumn = (table: string, name: string) =>
+        this.sql.all<{ name: string }>(`PRAGMA table_info(${table})`).some((column) => column.name === name);
+      const migrateVotes = hasColumn('votes', 'target_type');
+      const migrateSpotlights = hasColumn('board_spotlights', 'target_type');
+      if (migrateVotes) {
+        this.sql.exec('ALTER TABLE votes RENAME TO legacy_votes');
+        this.sql.exec('DROP INDEX IF EXISTS idx_votes_board');
+      }
+      if (migrateSpotlights) {
+        this.sql.exec('ALTER TABLE board_spotlights RENAME TO legacy_board_spotlights');
+      }
+      // Even NULL values require a valid parent table when SQLite prepares a Card write.
+      if (hasColumn('cards', 'group_id')) this.sql.exec('ALTER TABLE cards DROP COLUMN group_id');
+      this.sql.exec('DROP INDEX IF EXISTS idx_groups_board');
+      this.sql.exec('DROP TABLE IF EXISTS card_groups');
+
+      for (const statement of BOARD_SCHEMA_STATEMENTS) this.sql.exec(statement);
+      if (migrateVotes) {
+        this.sql.exec(`INSERT INTO votes (board_id, card_id, voter_token_hash, count, updated_at)
+          SELECT board_id, target_id, voter_token_hash, count, updated_at
+          FROM legacy_votes WHERE target_type = 'card'`);
+        this.sql.exec('DROP TABLE legacy_votes');
+      }
+      if (migrateSpotlights) {
+        this.sql.exec(`INSERT INTO board_spotlights (board_id, card_id)
+          SELECT board_id, target_id FROM legacy_board_spotlights WHERE target_type = 'card'`);
+        this.sql.exec('DROP TABLE legacy_board_spotlights');
+      }
+    });
     this.schemaInitialized = true;
   }
 
@@ -516,11 +455,11 @@ export class SqlBoardOperations {
         `INSERT INTO boards (
           id, title, subtitle, template_id,
           facilitator_token_hash, facilitator_token_encrypted, token_salt,
-          is_blurred, blind_voting, is_locked, allow_participant_group,
+          is_blurred, blind_voting, is_locked,
           vote_limit, max_votes_per_card,
           timer_ends_at, timer_remaining_ms, timer_duration_ms,
           version, retention_days, created_at, last_active_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, NULL, NULL, NULL, 1, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, NULL, NULL, NULL, 1, ?, ?, ?)`,
         record.id,
         record.title,
         record.subtitle,
@@ -604,13 +543,6 @@ export class SqlBoardOperations {
       )
       .map(mapColumnRow);
 
-    const groups = this.sql
-      .all<CardGroupDbRow>(
-        'SELECT * FROM card_groups WHERE board_id = ? ORDER BY created_at ASC, rowid ASC',
-        boardId,
-      )
-      .map(mapGroupRow);
-
     const cards = this.sql
       .all<CardDbRow>(
         'SELECT * FROM cards WHERE board_id = ? ORDER BY created_at DESC, rowid ASC',
@@ -636,7 +568,6 @@ export class SqlBoardOperations {
     return {
       board,
       columns,
-      groups,
       cards,
       votes,
       reactions,
@@ -645,18 +576,11 @@ export class SqlBoardOperations {
         'SELECT participant_token_hash FROM ready_signals WHERE board_id = ?',
         boardId,
       ).map((row) => row.participant_token_hash),
-      spotlight: this.sql.get<SpotlightTarget & Record<string, unknown>>(
-        'SELECT target_type AS type, target_id AS id FROM board_spotlights WHERE board_id = ?',
+      spotlight: this.sql.get<{ card_id: string }>(
+        'SELECT card_id FROM board_spotlights WHERE board_id = ?',
         boardId,
-      ) ?? null,
+      )?.card_id ?? null,
     };
-  }
-
-  private hasSpotlightTarget(boardId: string, target: SpotlightTarget): boolean {
-    const query = target.type === 'card'
-      ? 'SELECT id FROM cards WHERE board_id = ? AND id = ? AND group_id IS NULL'
-      : 'SELECT id FROM card_groups WHERE board_id = ? AND id = ?';
-    return Boolean(this.sql.get(query, boardId, target.id));
   }
 
   deleteBoard(boardId: string): boolean {
@@ -745,62 +669,6 @@ export class SqlBoardOperations {
     return row.token_salt;
   }
 
-  private maybeDissolveSmallGroup(
-    boardId: string,
-    groupId: string,
-    version: number,
-    rawEvents: RawBoardMutationEvent[],
-  ): void {
-    const row = this.sql.get<{ count: number }>(
-      'SELECT COUNT(*) AS count FROM cards WHERE board_id = ? AND group_id = ?',
-      boardId,
-      groupId,
-    );
-    if ((row?.count ?? 0) < 2) {
-      this.dissolveGroup(boardId, groupId, version, rawEvents);
-    } else {
-      rawEvents.push({ type: 'group:upserted', version, groupId });
-    }
-  }
-
-  private dissolveGroup(
-    boardId: string,
-    groupId: string,
-    version: number,
-    rawEvents: RawBoardMutationEvent[],
-  ): void {
-    this.sql.run(
-      'UPDATE cards SET group_id = NULL WHERE board_id = ? AND group_id = ?',
-      boardId,
-      groupId,
-    );
-    this.sql.run(
-      `DELETE FROM votes WHERE board_id = ? AND target_type = 'group' AND target_id = ?`,
-      boardId,
-      groupId,
-    );
-    this.sql.run(
-      'DELETE FROM card_groups WHERE board_id = ? AND id = ?',
-      boardId,
-      groupId,
-    );
-    rawEvents.push({ type: 'group:dissolved', version, groupId });
-  }
-
-  private getGroupPolicyFacts(
-    boardId: string,
-    groupId: string,
-    actor: BoardMutationActor,
-  ): CardGroupPolicyFacts {
-    const otherAuthorCard = this.sql.get<{ id: string }>(
-      'SELECT id FROM cards WHERE board_id = ? AND group_id = ? AND author_token_hash != ? LIMIT 1',
-      boardId,
-      groupId,
-      actor.participantHash,
-    );
-    return { allCardsAreMine: !otherAuthorCard };
-  }
-
   mutateBoard(
     boardId: string,
     actor: BoardMutationActor,
@@ -844,7 +712,6 @@ export class SqlBoardOperations {
         isFacilitator: actor.isFacilitator,
         isLocked: board.isLocked,
         isPrivateMode: board.isBlurred,
-        allowParticipantGroup: board.allowParticipantGroup,
       };
 
       const accessFailure = authorizeCommandAccess(policyBoard, command);
@@ -876,10 +743,7 @@ export class SqlBoardOperations {
             message: 'Board not found or expired.',
           };
         }
-        if (snapshot.spotlight && (
-          !isSpotlightAvailable(snapshot.board) ||
-          !this.hasSpotlightTarget(boardId, snapshot.spotlight)
-        )) {
+        if (snapshot.spotlight && !isSpotlightAvailable(snapshot.board)) {
           clearSpotlight();
           snapshot.spotlight = null;
           publishFacilitation();
@@ -940,23 +804,24 @@ export class SqlBoardOperations {
         }
 
         case 'spotlight:set': {
-          const { target } = command;
+          const { cardId } = command;
           if (!isSpotlightAvailable(board)) return PRIVATE_MODE_ERROR;
-          if (target && !this.hasSpotlightTarget(boardId, target)) {
+          if (cardId && !this.sql.get(
+            'SELECT id FROM cards WHERE board_id = ? AND id = ?', boardId, cardId,
+          )) {
             return {
               ok: false,
               code: 'NOT_FOUND',
-              message: 'Choose a standalone Card or Card Group on this Board.',
+              message: 'Choose a Card on this Board.',
             };
           }
-          const changes = target
+          const changes = cardId
             ? this.sql.run(
-              `INSERT INTO board_spotlights (board_id, target_type, target_id) VALUES (?, ?, ?)
-               ON CONFLICT (board_id) DO UPDATE SET target_type = excluded.target_type, target_id = excluded.target_id
-               WHERE target_type != excluded.target_type OR target_id != excluded.target_id`,
+              `INSERT INTO board_spotlights (board_id, card_id) VALUES (?, ?)
+               ON CONFLICT (board_id) DO UPDATE SET card_id = excluded.card_id
+               WHERE card_id != excluded.card_id`,
               boardId,
-              target.type,
-              target.id,
+              cardId,
             ).changes
             : clearSpotlight();
           return finishFacilitationChange(changes);
@@ -981,17 +846,8 @@ export class SqlBoardOperations {
           rawEvents.push({
             type: 'vote:updated',
             version: nextVersion,
-            targetType: command.targetType,
-            targetId: command.targetId,
+            cardId: command.cardId,
           });
-          if (result.decrementedMemberCardId) {
-            rawEvents.push({
-              type: 'vote:updated',
-              version: nextVersion,
-              targetType: 'card',
-              targetId: result.decrementedMemberCardId,
-            });
-          }
           return finalize(nextVersion, now);
         }
 
@@ -1136,10 +992,10 @@ export class SqlBoardOperations {
 
           this.sql.run(
             `INSERT INTO cards (
-              id, board_id, column_id, group_id, content,
+              id, board_id, column_id, content,
               author_token_hash, is_action_item, action_done, action_owner,
               created_at, updated_at
-            ) VALUES (?, ?, ?, NULL, ?, ?, ?, 0, '', ?, ?)`,
+            ) VALUES (?, ?, ?, ?, ?, ?, 0, '', ?, ?)`,
             command.id,
             boardId,
             command.columnId,
@@ -1249,22 +1105,13 @@ export class SqlBoardOperations {
             return finalize(board.version, board.lastActiveAt);
           }
 
-          const previousGroupId = card.group_id;
           this.sql.run(
-            'UPDATE cards SET column_id = ?, group_id = NULL, updated_at = ? WHERE board_id = ? AND id = ?',
+            'UPDATE cards SET column_id = ?, updated_at = ? WHERE board_id = ? AND id = ?',
             command.targetColumnId,
             now,
             boardId,
             command.cardId,
           );
-          if (previousGroupId) {
-            this.maybeDissolveSmallGroup(
-              boardId,
-              previousGroupId,
-              nextVersion,
-              rawEvents,
-            );
-          }
           bumpBoard();
           rawEvents.push({
             type: 'card:upserted',
@@ -1295,373 +1142,20 @@ export class SqlBoardOperations {
             return mapCardPolicyDenial(decision.reason, 'delete');
           }
 
-          const previousGroupId = card.group_id;
-          this.sql.run(
-            `DELETE FROM votes WHERE board_id = ? AND target_type = 'card' AND target_id = ?`,
-            boardId,
-            command.cardId,
-          );
+          if (this.sql.run(
+            'DELETE FROM board_spotlights WHERE board_id = ? AND card_id = ?', boardId, command.cardId,
+          ).changes) publishFacilitation();
           this.sql.run(
             'DELETE FROM cards WHERE board_id = ? AND id = ?',
             boardId,
             command.cardId,
           );
-          if (previousGroupId) {
-            this.maybeDissolveSmallGroup(
-              boardId,
-              previousGroupId,
-              nextVersion,
-              rawEvents,
-            );
-          }
           bumpBoard();
           rawEvents.push({
             type: 'card:deleted',
             version: nextVersion,
             cardId: command.cardId,
           });
-          return finalize(nextVersion, now);
-        }
-
-        case 'group:merge': {
-          const source = this.sql.get<CardDbRow>(
-            'SELECT * FROM cards WHERE board_id = ? AND id = ?',
-            boardId,
-            command.cardId,
-          );
-          if (!source) {
-            return { ok: false, code: 'NOT_FOUND', message: 'Card not found.' };
-          }
-          const sourcePrivacy = decideCardAction(policyBoard, 'card:interact', {
-            isMine: source.author_token_hash === actor.participantHash,
-          });
-          if (!sourcePrivacy.allowed) {
-            return mapGroupPolicyDenial(sourcePrivacy.reason);
-          }
-
-          let targetCard: CardDbRow | null = null;
-          let group: CardGroupDbRow | null = null;
-          let mergeTarget: Extract<GroupPolicyAction, { type: 'group:merge' }>['target'];
-          if (command.targetType === 'card') {
-            const foundCard = this.sql.get<CardDbRow>(
-              'SELECT * FROM cards WHERE board_id = ? AND id = ?',
-              boardId,
-              command.targetId,
-            );
-            if (!foundCard) {
-              return { ok: false, code: 'NOT_FOUND', message: 'Target Card not found.' };
-            }
-            targetCard = foundCard;
-            let targetGroupFacts: MergeGroupFacts | null = null;
-            if (foundCard.group_id !== null) {
-              const foundGroup = this.sql.get<CardGroupDbRow>(
-                'SELECT * FROM card_groups WHERE board_id = ? AND id = ?',
-                boardId,
-                foundCard.group_id,
-              );
-              if (!foundGroup) {
-                return { ok: false, code: 'NOT_FOUND', message: 'Card Group not found.' };
-              }
-              group = foundGroup;
-              targetGroupFacts = {
-                id: foundGroup.id,
-                columnId: foundGroup.column_id,
-                ...this.getGroupPolicyFacts(boardId, foundGroup.id, actor),
-              };
-            }
-            mergeTarget = {
-              kind: 'card',
-              card: {
-                id: foundCard.id,
-                columnId: foundCard.column_id,
-                groupId: foundCard.group_id,
-                isMine: foundCard.author_token_hash === actor.participantHash,
-              },
-              group: targetGroupFacts,
-            };
-          } else {
-            const foundGroup = this.sql.get<CardGroupDbRow>(
-              'SELECT * FROM card_groups WHERE board_id = ? AND id = ?',
-              boardId,
-              command.targetId,
-            );
-            if (!foundGroup) {
-              return { ok: false, code: 'NOT_FOUND', message: 'Card Group not found.' };
-            }
-            group = foundGroup;
-            mergeTarget = {
-              kind: 'group',
-              group: {
-                id: foundGroup.id,
-                columnId: foundGroup.column_id,
-                ...this.getGroupPolicyFacts(boardId, foundGroup.id, actor),
-              },
-            };
-          }
-
-          const sourceGroup =
-            source.group_id !== null
-              ? this.getGroupPolicyFacts(boardId, source.group_id, actor)
-              : null;
-          const mergeDecision = decideGroupAction(policyBoard, {
-            type: 'group:merge',
-            sourceCard: {
-              id: source.id,
-              columnId: source.column_id,
-              groupId: source.group_id,
-              isMine: source.author_token_hash === actor.participantHash,
-            },
-            sourceGroup,
-            target: mergeTarget,
-          });
-          if (!mergeDecision.allowed) {
-            return mapGroupPolicyDenial(mergeDecision.reason);
-          }
-
-          const targetGroupId = group?.id ?? command.groupId;
-
-          if (!group && targetCard) {
-            const title = targetCard.content.trim().slice(0, MAX_GROUP_TITLE_LENGTH);
-            this.sql.run(
-              `INSERT INTO card_groups (id, board_id, column_id, title, created_at)
-               VALUES (?, ?, ?, ?, ?)`,
-              targetGroupId,
-              boardId,
-              source.column_id,
-              title,
-              now,
-            );
-          }
-
-          const previousGroupId = source.group_id;
-          const cardIdsToAssign =
-            targetCard !== null && group === null
-              ? [source.id, targetCard.id]
-              : [source.id];
-          for (const cardId of cardIdsToAssign) {
-            this.sql.run(
-              'UPDATE cards SET group_id = ?, updated_at = ? WHERE board_id = ? AND id = ?',
-              targetGroupId,
-              now,
-              boardId,
-              cardId,
-            );
-          }
-          if (previousGroupId) {
-            this.maybeDissolveSmallGroup(
-              boardId,
-              previousGroupId,
-              nextVersion,
-              rawEvents,
-            );
-          }
-
-          bumpBoard();
-          rawEvents.push({
-            type: 'group:upserted',
-            version: nextVersion,
-            groupId: targetGroupId,
-          });
-          rawEvents.push({
-            type: 'card:upserted',
-            version: nextVersion,
-            cardId: source.id,
-          });
-          if (targetCard) {
-            rawEvents.push({
-              type: 'card:upserted',
-              version: nextVersion,
-              cardId: targetCard.id,
-            });
-          }
-          return finalize(nextVersion, now);
-        }
-
-        case 'group:rename': {
-          const group = this.sql.get<CardGroupDbRow>(
-            'SELECT * FROM card_groups WHERE board_id = ? AND id = ?',
-            boardId,
-            command.groupId,
-          );
-          if (!group) {
-            return { ok: false, code: 'NOT_FOUND', message: 'Card Group not found.' };
-          }
-          const decision = decideGroupAction(policyBoard, {
-            type: 'group:rename',
-            group: this.getGroupPolicyFacts(boardId, group.id, actor),
-          });
-          if (!decision.allowed) {
-            return mapGroupPolicyDenial(decision.reason);
-          }
-
-          if (
-            command.title.length === 0 ||
-            command.title.length > MAX_GROUP_TITLE_LENGTH
-          ) {
-            return {
-              ok: false,
-              code: 'VALIDATION_ERROR',
-              message: `Card Group title must be between 1 and ${MAX_GROUP_TITLE_LENGTH} characters.`,
-            };
-          }
-
-          this.sql.run(
-            'UPDATE card_groups SET title = ? WHERE board_id = ? AND id = ?',
-            command.title,
-            boardId,
-            group.id,
-          );
-          bumpBoard();
-          rawEvents.push({
-            type: 'group:upserted',
-            version: nextVersion,
-            groupId: group.id,
-          });
-          return finalize(nextVersion, now);
-        }
-
-        case 'group:ungroup': {
-          const card = this.sql.get<CardDbRow>(
-            'SELECT * FROM cards WHERE board_id = ? AND id = ?',
-            boardId,
-            command.cardId,
-          );
-          if (!card) {
-            return { ok: false, code: 'NOT_FOUND', message: 'Card not found.' };
-          }
-
-          const previousGroupId = card.group_id;
-          const decision = decideGroupAction(policyBoard, {
-            type: 'group:ungroup',
-            card: { isMine: card.author_token_hash === actor.participantHash },
-            group:
-              previousGroupId !== null
-                ? this.getGroupPolicyFacts(boardId, previousGroupId, actor)
-                : null,
-          });
-          if (!decision.allowed) {
-            return mapGroupPolicyDenial(decision.reason);
-          }
-          if (!previousGroupId) {
-            return mapGroupPolicyDenial('card-not-in-group');
-          }
-
-          this.sql.run(
-            'UPDATE cards SET group_id = NULL, updated_at = ? WHERE board_id = ? AND id = ?',
-            now,
-            boardId,
-            card.id,
-          );
-          this.maybeDissolveSmallGroup(
-            boardId,
-            previousGroupId,
-            nextVersion,
-            rawEvents,
-          );
-          bumpBoard();
-          rawEvents.push({
-            type: 'card:upserted',
-            version: nextVersion,
-            cardId: card.id,
-          });
-          return finalize(nextVersion, now);
-        }
-
-        case 'group:dissolve': {
-          const group = this.sql.get<CardGroupDbRow>(
-            'SELECT * FROM card_groups WHERE board_id = ? AND id = ?',
-            boardId,
-            command.groupId,
-          );
-          if (!group) {
-            return { ok: false, code: 'NOT_FOUND', message: 'Card Group not found.' };
-          }
-          const decision = decideGroupAction(policyBoard, {
-            type: 'group:dissolve',
-            group: this.getGroupPolicyFacts(boardId, group.id, actor),
-          });
-          if (!decision.allowed) {
-            return mapGroupPolicyDenial(decision.reason);
-          }
-
-          this.dissolveGroup(boardId, group.id, nextVersion, rawEvents);
-          bumpBoard();
-          return finalize(nextVersion, now);
-        }
-
-        case 'group:move': {
-          const group = this.sql.get<CardGroupDbRow>(
-            'SELECT * FROM card_groups WHERE board_id = ? AND id = ?',
-            boardId,
-            command.groupId,
-          );
-          if (!group) {
-            return { ok: false, code: 'NOT_FOUND', message: 'Card Group not found.' };
-          }
-          const decision = decideGroupAction(policyBoard, {
-            type: 'group:move',
-            group: this.getGroupPolicyFacts(boardId, group.id, actor),
-          });
-          if (!decision.allowed) {
-            return mapGroupPolicyDenial(decision.reason);
-          }
-
-          const targetColumn = this.sql.get<ColumnDbRow>(
-            'SELECT * FROM columns WHERE board_id = ? AND id = ?',
-            boardId,
-            command.targetColumnId,
-          );
-          if (!targetColumn) {
-            return {
-              ok: false,
-              code: 'NOT_FOUND',
-              message: 'Target Column not found.',
-            };
-          }
-
-          if (group.column_id === command.targetColumnId) {
-            rawEvents.push({
-              type: 'group:upserted',
-              version: board.version,
-              groupId: group.id,
-            });
-            return finalize(board.version, board.lastActiveAt);
-          }
-
-          const memberIds = this.sql
-            .all<{ id: string }>(
-              'SELECT id FROM cards WHERE board_id = ? AND group_id = ?',
-              boardId,
-              group.id,
-            )
-            .map((member) => member.id);
-
-          this.sql.run(
-            'UPDATE card_groups SET column_id = ? WHERE board_id = ? AND id = ?',
-            command.targetColumnId,
-            boardId,
-            group.id,
-          );
-          this.sql.run(
-            'UPDATE cards SET column_id = ?, updated_at = ? WHERE board_id = ? AND group_id = ?',
-            command.targetColumnId,
-            now,
-            boardId,
-            group.id,
-          );
-          bumpBoard();
-          rawEvents.push({
-            type: 'group:upserted',
-            version: nextVersion,
-            groupId: group.id,
-          });
-          for (const memberId of memberIds) {
-            rawEvents.push({
-              type: 'card:upserted',
-              version: nextVersion,
-              cardId: memberId,
-            });
-          }
           return finalize(nextVersion, now);
         }
 
@@ -1984,24 +1478,11 @@ export class SqlBoardOperations {
             return mapColumnPolicyDenial(decision.reason, 'column:delete');
           }
 
-          // Clean up polymorphic votes targeting cards or groups in this Column
-          this.sql.run(
-            `DELETE FROM votes
-             WHERE board_id = ? AND target_type = 'card'
-               AND target_id IN (SELECT id FROM cards WHERE board_id = ? AND column_id = ?)`,
-            boardId,
-            boardId,
-            command.columnId,
-          );
-          this.sql.run(
-            `DELETE FROM votes
-             WHERE board_id = ? AND target_type = 'group'
-               AND target_id IN (SELECT id FROM card_groups WHERE board_id = ? AND column_id = ?)`,
-            boardId,
-            boardId,
-            command.columnId,
-          );
-
+          if (this.sql.run(
+            `DELETE FROM board_spotlights WHERE board_id = ?
+             AND card_id IN (SELECT id FROM cards WHERE column_id = ?)`,
+            boardId, command.columnId,
+          ).changes) publishFacilitation();
           this.sql.run(
             'DELETE FROM columns WHERE board_id = ? AND id = ?',
             boardId,

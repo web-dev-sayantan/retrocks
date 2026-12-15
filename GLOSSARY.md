@@ -25,19 +25,15 @@ A shareable, temporary collaborative workspace containing columns, cards, and fa
 _Avoid_: Room, session, workspace
 
 **Column**:
-A named category on a board that holds standalone cards and card groups.
+A named category on a Board that holds Cards.
 _Avoid_: List, lane, section
 
 **Card**:
 An anonymous plain-text note contributed to a column on a board.
 _Avoid_: Note, sticky, post-it, item
 
-**Card Group**:
-Two or more cards within the same column merged under an optional shared title with combined voting.
-_Avoid_: Stack, cluster, bundle
-
 **Vote**:
-A single ballot cast by a participant on a standalone card or a card group within the board's voting rules.
+A single ballot cast by a Participant on a Card within the Board’s voting rules.
 _Avoid_: Dot, upvote, like
 
 ### Facilitation & Lifecycle
@@ -59,7 +55,7 @@ A read-only board state that freezes content changes while preserving viewing, s
 _Avoid_: Archived, frozen, read-only mode
 
 **Spotlight Mode**:
-A board facilitation state in which a Facilitator directs shared team focus to a single standalone Card or Card Group at a time.
+A Board state in which the Facilitator directs shared attention to one Card at a time.
 _Avoid_: Focus mode, presentation mode, highlight mode
 
 **Ready Signal**:
@@ -67,7 +63,7 @@ An anonymous indication from a Participant that they are finished with the curre
 _Avoid_: Done check, hand raise, ready check
 
 **ELMO Pulse**:
-An anonymous "Enough, Let's Move On" signal raised by a Participant on the currently spotlighted Card or Card Group to suggest wrapping up discussion.
+An anonymous "Enough, Let's Move On" signal raised by a Participant on the currently spotlighted Card to suggest wrapping up discussion.
 _Avoid_: Nudge, time-check, move-on vote
 
 ### Pointing Poker

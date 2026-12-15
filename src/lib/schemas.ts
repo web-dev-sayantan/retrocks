@@ -10,7 +10,6 @@ import {
   MAX_COLUMNS_PER_BOARD,
   MAX_COLUMN_TITLE_LENGTH,
   MAX_COMMENT_LENGTH,
-  MAX_GROUP_TITLE_LENGTH,
   REACTION_EMOJIS,
   RETENTION_DAYS_OPTIONS,
   VOTE_LIMIT_OPTIONS,
@@ -110,16 +109,6 @@ export const CreateBoardInputSchema = v.object({
 
 export type CreateBoardInput = v.InferInput<typeof CreateBoardInputSchema>;
 
-const CardGroupTitleSchema = v.pipe(
-  v.string(),
-  v.trim(),
-  v.minLength(1, 'Card Group title cannot be empty'),
-  v.maxLength(
-    MAX_GROUP_TITLE_LENGTH,
-    `Card Group title must be ${MAX_GROUP_TITLE_LENGTH} characters or fewer`,
-  ),
-);
-
 const ActionOwnerSchema = v.pipe(
   v.string(),
   v.trim(),
@@ -197,7 +186,7 @@ export const BoardCommandSchema = v.variant('type', [
   v.object({ type: v.literal('ready:reset') }),
   v.object({
     type: v.literal('spotlight:set'),
-    target: v.nullable(v.object({ type: v.picklist(['card', 'group']), id: EntityIdSchema })),
+    cardId: v.nullable(EntityIdSchema),
   }),
   v.object({
     type: v.literal('board:rename'),
@@ -291,33 +280,8 @@ export const BoardCommandSchema = v.variant('type', [
     columnId: EntityIdSchema,
   }),
   v.object({
-    type: v.literal('group:merge'),
-    cardId: EntityIdSchema,
-    targetType: v.picklist(['card', 'group']),
-    targetId: EntityIdSchema,
-  }),
-  v.object({
-    type: v.literal('group:rename'),
-    groupId: EntityIdSchema,
-    title: CardGroupTitleSchema,
-  }),
-  v.object({
-    type: v.literal('group:ungroup'),
-    cardId: EntityIdSchema,
-  }),
-  v.object({
-    type: v.literal('group:dissolve'),
-    groupId: EntityIdSchema,
-  }),
-  v.object({
-    type: v.literal('group:move'),
-    groupId: EntityIdSchema,
-    targetColumnId: EntityIdSchema,
-  }),
-  v.object({
     type: v.literal('vote:change'),
-    targetType: v.picklist(['card', 'group']),
-    targetId: EntityIdSchema,
+    cardId: EntityIdSchema,
     delta: v.picklist([1, -1]),
   }),
   v.object({
@@ -325,7 +289,6 @@ export const BoardCommandSchema = v.variant('type', [
     voteLimit: v.optional(CustomVoteLimitSchema),
     maxVotesPerCard: v.optional(MaxVotesPerCardSchema),
     blindVoting: v.optional(v.boolean()),
-    allowParticipantGroup: v.optional(v.boolean()),
   }),
   v.object({
     type: v.literal('voting:reset'),

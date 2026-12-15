@@ -9,7 +9,7 @@ Retrocks runs primarily on Cloudflare Workers with SQLite-backed Durable Objects
 ## Considered Options
 
 - **Coupling directly to Cloudflare Durable Objects + WebSocket RPC writes**: Rejected because it locks the app to Cloudflare, forces every mutation to re-implement cookie auth and CSRF checks inside WebSocket message handlers, and prevents running fast, deterministic Vitest `server` suites in Node.
-- **External hosted database (e.g., Turso/Postgres) + separate realtime pub/sub**: Rejected because per-board SQLite Durable Objects provide zero-cost, single-threaded serialization for concurrent votes and Card Group merges on the Cloudflare Free Plan with no extra managed services.
+- **External hosted database (e.g., Turso/Postgres) + separate realtime pub/sub**: Rejected because per-board SQLite Durable Objects provide zero-cost, single-threaded serialization for concurrent Votes on the Cloudflare Free Plan with no extra managed services.
 
 ## Consequences
 

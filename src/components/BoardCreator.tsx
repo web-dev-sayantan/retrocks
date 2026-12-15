@@ -323,7 +323,7 @@ const VOTE_LIMIT_ITEMS: readonly SegmentedOption<VoteLimitOption>[] = VOTE_LIMIT
 
 const MAX_VOTES_ITEMS: readonly SegmentedOption<MaxVotesPerCardOption>[] = [
   { key: 'unlimited', value: null, label: 'Unlimited (stackable)' },
-  { key: '1', value: 1, label: '1 per Card or Card Group' },
+  { key: '1', value: 1, label: '1 per Card' },
 ];
 
 const PRIVATE_MODE_ITEMS: readonly SegmentedOption<boolean>[] = [
@@ -869,7 +869,7 @@ export default function BoardCreator(props: BoardCreatorProps) {
               />
 
               <SegmentedField
-                legend="Max Votes per Card or Card Group"
+                legend="Max Votes per Card"
                 icon={Layers}
                 options={MAX_VOTES_ITEMS}
                 value={maxVotesPerCard()}

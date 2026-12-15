@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { BoardViewDTO, CardGroupDTO, CardViewDTO, CommentViewDTO } from './board-types';
+import type { BoardViewDTO, CardViewDTO, CommentViewDTO } from './board-types';
 import {
   canAddColumn,
   canCastVote,
@@ -14,22 +14,15 @@ import {
   canEditActionItems,
   canFacilitate,
   canInteractWithCard,
-  canInteractWithGroup,
   canManageCard,
-  canManageGroup,
-  canManageGrouping,
-  canMergeCard,
   canRemoveVote,
-  canUngroupCard,
   decideColumnDeletion,
-  getCardMergeTargets,
 } from './board-permissions';
 
 function makeCard(overrides: Partial<CardViewDTO> = {}): CardViewDTO {
   return {
     id: 'card-1',
     columnId: 'col-1',
-    groupId: null,
     content: 'Card',
     redacted: false,
     isMine: true,
@@ -44,19 +37,6 @@ function makeCard(overrides: Partial<CardViewDTO> = {}): CardViewDTO {
     comments: [],
     createdAt: 0,
     updatedAt: 0,
-    ...overrides,
-  };
-}
-
-function makeGroup(overrides: Partial<CardGroupDTO> = {}): CardGroupDTO {
-  return {
-    id: 'group-1',
-    columnId: 'col-1',
-    title: 'Group',
-    cardIds: ['card-1'],
-    votes: 0,
-    myVotes: 0,
-    createdAt: 0,
     ...overrides,
   };
 }
@@ -81,7 +61,6 @@ function makeBoard(overrides: Partial<BoardViewDTO> = {}): BoardViewDTO {
     isBlurred: false,
     blindVoting: false,
     isLocked: false,
-    allowParticipantGroup: false,
     voteLimit: null,
     maxVotesPerCard: null,
     remainingVotes: null,
@@ -93,7 +72,6 @@ function makeBoard(overrides: Partial<BoardViewDTO> = {}): BoardViewDTO {
     createdAt: 0,
     lastActiveAt: 0,
     columns: [],
-    groups: [],
     cards: [],
     ...overrides,
   };
@@ -182,160 +160,6 @@ describe('board-permissions', () => {
       expect(canManageCard(board, 'real-1')).toBe(true);
       expect(canManageCard(board, 'missing-1')).toBe(false);
       expect(canManageCard(board, 'pending-1')).toBe(false);
-    });
-  });
-
-  describe('grouping gates', () => {
-    it('canManageGrouping mirrors the facilitator-or-allowParticipantGroup rule', () => {
-      expect(canManageGrouping(makeBoard())).toBe(false);
-      expect(canManageGrouping(makeBoard({ allowParticipantGroup: true }))).toBe(true);
-      expect(canManageGrouping(makeBoard({ isFacilitator: true }))).toBe(true);
-      expect(
-        canManageGrouping(makeBoard({ isFacilitator: true, allowParticipantGroup: true, isLocked: true })),
-      ).toBe(false);
-    });
-
-    it('canManageGroup combines the role gate with whole-Group Private Mode visibility', () => {
-      const mine = makeCard({ id: 'mine', isMine: true });
-      const foreign = makeCard({ id: 'foreign', isMine: false });
-      const mixed = makeGroup({ cardIds: ['mine', 'foreign'], redacted: true });
-      const unredactedMixed = makeGroup({ cardIds: ['mine', 'foreign'] });
-
-      expect(canManageGroup(makeBoard({ isFacilitator: true }), makeGroup({ cardIds: ['mine'] }), [mine])).toBe(true);
-      expect(canManageGroup(makeBoard({ isFacilitator: true, isBlurred: true }), mixed, [mine, foreign])).toBe(false);
-      expect(canManageGroup(makeBoard({ isFacilitator: true, isBlurred: true }), unredactedMixed, [mine, foreign])).toBe(false);
-      expect(
-        canManageGroup(makeBoard({ isFacilitator: true, isBlurred: true }), makeGroup({ cardIds: ['mine'] }), [mine]),
-      ).toBe(true);
-      expect(canManageGroup(makeBoard({ allowParticipantGroup: true }), makeGroup({ cardIds: ['mine'] }), [mine])).toBe(true);
-      expect(canManageGroup(makeBoard({ isLocked: true, isFacilitator: true }), makeGroup({ cardIds: ['mine'] }), [mine])).toBe(false);
-      expect(canManageGroup(makeBoard({ isFacilitator: true }), makeGroup({ redacted: true }), [mine])).toBe(false);
-    });
-
-    it('canInteractWithGroup allows Participants to vote on revealed Groups but blocks redacted or mixed Groups in Private Mode', () => {
-      const mine = makeCard({ id: 'mine', isMine: true });
-      const foreign = makeCard({ id: 'foreign', isMine: false });
-      const group = makeGroup({ cardIds: ['mine', 'foreign'] });
-
-      expect(canInteractWithGroup(makeBoard({ isFacilitator: false, allowParticipantGroup: false }), group, [mine, foreign])).toBe(true);
-      expect(canInteractWithGroup(makeBoard({ isLocked: true }), group, [mine, foreign])).toBe(false);
-      expect(canInteractWithGroup(makeBoard({ isBlurred: true }), group, [mine, foreign])).toBe(false);
-      expect(canInteractWithGroup(makeBoard({ isBlurred: true }), makeGroup({ cardIds: ['mine'] }), [mine])).toBe(true);
-      expect(canInteractWithGroup(makeBoard(), makeGroup({ cardIds: ['mine'], redacted: true }), [mine])).toBe(false);
-    });
-
-    it('canUngroupCard enforces whole-Card-Group Private Mode for both Participants and Facilitators', () => {
-      const mine = makeCard({ id: 'mine', groupId: 'group-mixed', isMine: true });
-      const foreign = makeCard({ id: 'foreign', groupId: 'group-mixed', isMine: false });
-      const mixedGroup = makeGroup({ id: 'group-mixed', cardIds: ['mine', 'foreign'] });
-
-      const ownA = makeCard({ id: 'own-a', groupId: 'group-own', isMine: true });
-      const ownB = makeCard({ id: 'own-b', groupId: 'group-own', isMine: true });
-      const ownGroup = makeGroup({ id: 'group-own', cardIds: ['own-a', 'own-b'] });
-
-      const standalone = makeCard({ id: 'standalone', groupId: null, isMine: true });
-      const pending = makeCard({ id: 'pending', groupId: 'group-own', isMine: true, pending: true });
-
-      const blurredFacilitator = makeBoard({
-        isFacilitator: true,
-        isBlurred: true,
-        groups: [mixedGroup, ownGroup],
-        cards: [mine, foreign, ownA, ownB, standalone, pending],
-      });
-
-      expect(canUngroupCard(blurredFacilitator, 'mine')).toBe(false);
-      expect(canUngroupCard(blurredFacilitator, 'own-a')).toBe(true);
-      expect(canUngroupCard(blurredFacilitator, 'standalone')).toBe(false);
-      expect(canUngroupCard(blurredFacilitator, 'pending')).toBe(false);
-
-      const blurredParticipant = makeBoard({
-        isFacilitator: false,
-        allowParticipantGroup: true,
-        isBlurred: true,
-        groups: [mixedGroup, ownGroup],
-        cards: [mine, foreign, ownA, ownB],
-      });
-      expect(canUngroupCard(blurredParticipant, 'mine')).toBe(false);
-      expect(canUngroupCard(blurredParticipant, 'own-a')).toBe(true);
-
-      // Outside Private Mode, ungrouping from a mixed Group is allowed for Facilitators and permitted Participants.
-      const revealedBoard = makeBoard({
-        isFacilitator: false,
-        allowParticipantGroup: true,
-        isBlurred: false,
-        groups: [mixedGroup],
-        cards: [mine, foreign],
-      });
-      expect(canUngroupCard(revealedBoard, 'mine')).toBe(true);
-    });
-
-    it('getCardMergeTargets and canMergeCard exclude redacted and mixed Card Groups during Private Mode', () => {
-      const myLoose = makeCard({ id: 'my-loose', columnId: 'col-1', isMine: true });
-      const myOther = makeCard({ id: 'my-other', columnId: 'col-1', isMine: true });
-      const pendingOther = makeCard({ id: 'pending-other', columnId: 'col-1', isMine: true, pending: true });
-      const foreignHidden = makeCard({ id: 'foreign-hidden', columnId: 'col-1', isMine: false, redacted: true });
-
-      const ownGroupCard = makeCard({ id: 'own-g-1', columnId: 'col-1', groupId: 'g-own', isMine: true });
-      const ownGroup = makeGroup({ id: 'g-own', columnId: 'col-1', cardIds: ['own-g-1'] });
-
-      const redactedGroupCard = makeCard({ id: 'red-g-1', columnId: 'col-1', groupId: 'g-red', isMine: false, redacted: true });
-      const redactedGroup = makeGroup({ id: 'g-red', columnId: 'col-1', cardIds: ['red-g-1'], redacted: true });
-
-      const mixedGroupForeign = makeCard({ id: 'mix-g-2', columnId: 'col-1', groupId: 'g-mix', isMine: false });
-      const mixedGroupMine = makeCard({ id: 'mix-g-1', columnId: 'col-1', groupId: 'g-mix', isMine: true });
-      const mixedGroup = makeGroup({ id: 'g-mix', columnId: 'col-1', cardIds: ['mix-g-1', 'mix-g-2'] });
-
-      const cards = [
-        myLoose,
-        myOther,
-        pendingOther,
-        foreignHidden,
-        ownGroupCard,
-        redactedGroupCard,
-        mixedGroupMine,
-        mixedGroupForeign,
-      ];
-      const groups = [ownGroup, redactedGroup, mixedGroup];
-      const blurredBoard = makeBoard({
-        isFacilitator: true,
-        isBlurred: true,
-        cards,
-        groups,
-      });
-
-      const targets = getCardMergeTargets(blurredBoard, myLoose, cards, groups);
-      expect(targets.cards.map((c) => c.id)).toEqual(['my-other']);
-      expect(targets.groups.map((g) => g.id)).toEqual(['g-own']);
-
-      expect(canMergeCard(blurredBoard, 'my-loose', 'group', 'g-own')).toBe(true);
-      expect(canMergeCard(blurredBoard, 'my-loose', 'group', 'g-red')).toBe(false);
-      expect(canMergeCard(blurredBoard, 'my-loose', 'group', 'g-mix')).toBe(false);
-      expect(canMergeCard(blurredBoard, 'my-loose', 'card', 'pending-other')).toBe(false);
-
-      // Merging own Card out of a mixed-authorship Card Group is blocked in Private Mode,
-      // while merging out of an all-mine Card Group remains allowed.
-      expect(getCardMergeTargets(blurredBoard, mixedGroupMine, cards, groups)).toEqual({
-        cards: [],
-        groups: [],
-      });
-      expect(canMergeCard(blurredBoard, 'mix-g-1', 'card', 'my-loose')).toBe(false);
-      expect(canMergeCard(blurredBoard, 'mix-g-1', 'group', 'g-own')).toBe(false);
-
-      expect(getCardMergeTargets(blurredBoard, ownGroupCard, cards, groups).cards.map((c) => c.id)).toEqual([
-        'my-loose',
-        'my-other',
-      ]);
-      expect(canMergeCard(blurredBoard, 'own-g-1', 'card', 'my-loose')).toBe(true);
-
-      // Outside Private Mode, merging out of a mixed-authorship Card Group is allowed.
-      const revealedBoard = makeBoard({
-        isFacilitator: true,
-        isBlurred: false,
-        cards,
-        groups,
-      });
-      expect(canMergeCard(revealedBoard, 'mix-g-1', 'card', 'my-loose')).toBe(true);
-      expect(canMergeCard(revealedBoard, 'mix-g-1', 'group', 'g-own')).toBe(true);
     });
   });
 
@@ -453,26 +277,21 @@ describe('board-permissions', () => {
       expect(canCastVote(blindBoardVoting, 0)).toBe(true);
     });
 
-    it('canChangeVote enforces lock, pending, grouped-Card routing, Private Mode, caps, and balance', () => {
+    it('canChangeVote enforces lock, pending, Private Mode, caps, and balance', () => {
       const standalone = makeCard({ id: 'c1', myVotes: 1 });
-      const grouped = makeCard({ id: 'c2', groupId: 'g1', myVotes: 0 });
       const pending = makeCard({ id: 'c3', pending: true, myVotes: 0 });
-      const group = makeGroup({ id: 'g1', cardIds: ['c2'], myVotes: 1 });
 
       const board = makeBoard({
         remainingVotes: 1,
         maxVotesPerCard: 1,
-        cards: [standalone, grouped, pending],
-        groups: [group],
+        cards: [standalone, pending],
       });
 
-      expect(canChangeVote(board, 'card', 'c1', 1)).toBe(false); // per-card cap reached
-      expect(canChangeVote(board, 'card', 'c1', -1)).toBe(true);
-      expect(canChangeVote(board, 'card', 'c2', 1)).toBe(false); // card is in a group
-      expect(canChangeVote(board, 'card', 'c3', 1)).toBe(false); // card is pending
-      expect(canChangeVote(board, 'group', 'g1', -1)).toBe(true);
-      expect(canChangeVote({ ...board, maxVotesPerCard: null, remainingVotes: 0 }, 'group', 'g1', 1)).toBe(false);
-      expect(canChangeVote({ ...board, isBlurred: true, cards: [makeCard({ id: 'c2', groupId: 'g1', isMine: false })] }, 'group', 'g1', -1)).toBe(false);
+      expect(canChangeVote(board, 'c1', 1)).toBe(false); // per-card cap reached
+      expect(canChangeVote(board, 'c1', -1)).toBe(true);
+      expect(canChangeVote(board, 'c3', 1)).toBe(false); // card is pending
+      expect(canChangeVote({ ...board, maxVotesPerCard: null, remainingVotes: 0 }, 'c1', 1)).toBe(false);
+      expect(canChangeVote({ ...board, isBlurred: true, cards: [makeCard({ id: 'c2', isMine: false })] }, 'c2', -1)).toBe(false);
     });
   });
 

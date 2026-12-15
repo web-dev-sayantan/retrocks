@@ -1463,21 +1463,6 @@ describe('BoardService (Locked Board lifecycle & permanent Delete)', () => {
       board.columns[0].id,
       'Pair on flaky tests',
     );
-    const secondCard = await createCard(
-      author,
-      board.columns[0].id,
-      'Split slow e2e suite',
-    );
-    const grouped = await dispatch(facilitatorCookie, {
-      type: 'group:merge',
-      cardId: secondCard.id,
-      targetType: 'card',
-      targetId: normalCard.id,
-    });
-    const groupEvent = grouped.events.find((ev) => ev.type === 'group:upserted');
-    if (groupEvent?.type !== 'group:upserted') {
-      throw new Error('Expected a Card Group');
-    }
     const comment = await dispatch(author, {
       type: 'comment:create',
       cardId: normalCard.id,
@@ -1500,8 +1485,6 @@ describe('BoardService (Locked Board lifecycle & permanent Delete)', () => {
       dispatch,
       actionCard,
       normalCard,
-      secondCard,
-      groupId: groupEvent.group.id,
       commentId: commentEvent.comment.id,
       lock,
     };
@@ -1563,7 +1546,6 @@ describe('BoardService (Locked Board lifecycle & permanent Delete)', () => {
       dispatch,
       actionCard,
       normalCard,
-      groupId,
       commentId,
       lock,
     } = await createLifecycleFixture();
@@ -1575,7 +1557,7 @@ describe('BoardService (Locked Board lifecycle & permanent Delete)', () => {
       { type: 'card:update', cardId: normalCard.id, content: 'Blocked edit' },
       { type: 'card:move', cardId: normalCard.id, targetColumnId: board.columns[1].id },
       { type: 'card:delete', cardId: normalCard.id },
-      { type: 'vote:change', targetType: 'card', targetId: normalCard.id, delta: 1 },
+      { type: 'vote:change', cardId: normalCard.id, delta: 1 },
       { type: 'voting:configure', voteLimit: 3 },
       { type: 'voting:reset' },
       { type: 'board:rename', title: 'Blocked rename' },
@@ -1606,7 +1588,7 @@ describe('BoardService (Locked Board lifecycle & permanent Delete)', () => {
       { type: 'card:update', cardId: normalCard.id, content: 'Facilitator blocked edit' },
       { type: 'card:move', cardId: normalCard.id, targetColumnId: board.columns[1].id },
       { type: 'card:delete', cardId: normalCard.id },
-      { type: 'vote:change', targetType: 'card', targetId: normalCard.id, delta: 1 },
+      { type: 'vote:change', cardId: normalCard.id, delta: 1 },
       { type: 'voting:configure', voteLimit: 3 },
       { type: 'voting:reset' },
       { type: 'board:rename', title: 'Facilitator blocked rename' },
@@ -1621,10 +1603,6 @@ describe('BoardService (Locked Board lifecycle & permanent Delete)', () => {
       { type: 'comment:delete', cardId: normalCard.id, commentId },
       { type: 'card:set-action', cardId: actionCard.id, isActionItem: false },
       { type: 'card:set-action', cardId: normalCard.id, isActionItem: true },
-      { type: 'group:rename', groupId, title: 'Blocked group rename' },
-      { type: 'group:ungroup', cardId: normalCard.id },
-      { type: 'group:dissolve', groupId },
-      { type: 'group:move', groupId, targetColumnId: board.columns[1].id },
       { type: 'card:set-action', cardId: normalCard.id, actionDone: true },
     ];
 
@@ -1744,8 +1722,7 @@ describe('BoardService (Locked Board lifecycle & permanent Delete)', () => {
       () =>
         actions.dispatchBoardCommand(board.id, {
           type: 'vote:change',
-          targetType: 'card',
-          targetId: normalCard.id,
+          cardId: normalCard.id,
           delta: 1,
         }),
     );

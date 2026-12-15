@@ -2,7 +2,6 @@ import {
   ArrowRightLeft,
   Flag,
   Pencil,
-  Plus,
   Trash2,
   X,
 } from 'lucide';
@@ -10,10 +9,6 @@ import LucideIcon from './LucideIcon';
 
 interface IconProps {
   class?: string;
-}
-
-export function PlusIcon(props: IconProps) {
-  return <LucideIcon icon={Plus} class={props.class ?? 'size-4'} />;
 }
 
 export function PencilIcon(props: IconProps) {

@@ -141,9 +141,9 @@ function seedBoardFixture(
       const authorHash = `viewer_hash_${c % seedActorCount}`;
       sql.runner.run(
         `INSERT INTO cards (
-          id, board_id, column_id, group_id, content, author_token_hash,
+          id, board_id, column_id, content, author_token_hash,
           is_action_item, action_done, action_owner, created_at, updated_at
-        ) VALUES (?, ?, ?, NULL, ?, ?, 0, 0, '', ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, 0, 0, '', ?, ?)`,
         cardId,
         boardId,
         colId,
@@ -183,8 +183,8 @@ function seedBoardFixture(
       const cardId = `card_${v % cardCount}`;
       const voterHash = `voter_seed_${Math.floor(v / cardCount)}_${v % seedActorCount}`;
       sql.runner.run(
-        `INSERT OR REPLACE INTO votes (board_id, target_type, target_id, voter_token_hash, count, updated_at)
-         VALUES (?, 'card', ?, ?, 1, ?)`,
+        `INSERT OR REPLACE INTO votes (board_id, card_id, voter_token_hash, count, updated_at)
+         VALUES (?, ?, ?, 1, ?)`,
         boardId,
         cardId,
         voterHash,
@@ -220,8 +220,7 @@ function buildCommand(
     case 'vote:change':
       return {
         type: 'vote:change',
-        targetType: 'card',
-        targetId: targetCardId,
+        cardId: targetCardId,
         delta: iteration % 2 === 0 ? 1 : -1,
       };
     case 'comment:create':

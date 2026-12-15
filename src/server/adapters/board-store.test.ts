@@ -12,6 +12,8 @@ import {
 } from '../rate-limit';
 import { runWithCloudflareEnv } from './cloudflare-context';
 import { createCloudflareBoardStore } from './cloudflare/cloudflare-board-store';
+import { SqlBoardOperations } from '../db/sql-board-operations';
+import { openNodeDatabase, wrapDatabaseSync } from './node/sqlite';
 import { createNodeBoardStore } from './node/sqlite-board-store';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -52,7 +54,63 @@ function makeCreateRecord(overrides?: Partial<CreateBoardRecord>): CreateBoardRe
 }
 
 describe('NodeBoardStore (node:sqlite)', () => {
-  it('creates all 7 schema tables, persists a Board + Columns, and reads them back', async () => {
+  it('upgrades legacy SQLite Boards and preserves Card Votes and Spotlight Mode across reopens', async () => {
+    const db = await openNodeDatabase(':memory:');
+    try {
+      const sql = wrapDatabaseSync(db);
+      const record = makeCreateRecord({ isBlurred: false });
+      const actor = { participantHash: 'voter', isFacilitator: true };
+      const initial = new SqlBoardOperations(sql);
+      initial.createBoard(record);
+      initial.mutateBoard(record.id, actor, {
+        type: 'card:create', id: 'existing', columnId: 'col_a', content: 'Keep me',
+      }, record.createdAt);
+      sql.exec(`
+        CREATE TABLE card_groups (id TEXT PRIMARY KEY, board_id TEXT, column_id TEXT, created_at INTEGER);
+        CREATE INDEX idx_groups_board ON card_groups(board_id, column_id, created_at);
+        ALTER TABLE boards ADD COLUMN allow_participant_group INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE cards ADD COLUMN group_id TEXT REFERENCES card_groups(id) ON DELETE SET NULL;
+        DROP TABLE votes;
+        CREATE TABLE votes (
+          board_id TEXT REFERENCES boards(id) ON DELETE CASCADE,
+          target_type TEXT, target_id TEXT, voter_token_hash TEXT, count INTEGER, updated_at INTEGER,
+          PRIMARY KEY (target_type, target_id, voter_token_hash)
+        );
+        CREATE INDEX idx_votes_board ON votes(board_id, voter_token_hash);
+        DROP TABLE board_spotlights;
+        CREATE TABLE board_spotlights (
+          board_id TEXT PRIMARY KEY REFERENCES boards(id) ON DELETE CASCADE,
+          target_type TEXT, target_id TEXT
+        );
+        INSERT INTO votes SELECT id, 'card', 'existing', 'voter', 1, 42 FROM boards;
+        INSERT INTO board_spotlights SELECT id, 'card', 'existing' FROM boards;
+      `);
+
+      new SqlBoardOperations(sql).ensureSchema();
+      const reopened = new SqlBoardOperations(sql);
+      const snapshot = reopened.getBoardSnapshot(record.id, record.createdAt);
+      expect(snapshot?.votes).toEqual([{
+        boardId: record.id, cardId: 'existing', voterTokenHash: 'voter', count: 1, updatedAt: 42,
+      }]);
+      expect(snapshot?.spotlight).toBe('existing');
+      expect(sql.all('PRAGMA table_info(card_groups)')).toEqual([]);
+      expect(sql.all('PRAGMA index_list(votes)')).toContainEqual(expect.objectContaining({ name: 'idx_votes_board' }));
+      expect(reopened.mutateBoard(record.id, actor, {
+        type: 'card:create', id: 'new', columnId: 'col_a', content: 'After upgrade',
+      }, record.createdAt)).toMatchObject({ ok: true });
+      expect(reopened.mutateBoard(record.id, actor, {
+        type: 'card:delete', cardId: 'existing',
+      }, record.createdAt)).toMatchObject({
+        ok: true, snapshot: { votes: [], spotlight: null },
+        rawEvents: expect.arrayContaining([expect.objectContaining({ type: 'facilitation:updated' })]),
+      });
+      expect(sql.all('PRAGMA foreign_key_check')).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('persists a Board + Columns, and reads them back', async () => {
     const store = await createNodeBoardStore(':memory:');
     const record = makeCreateRecord();
 
@@ -165,7 +223,7 @@ describe('NodeBoardStore (node:sqlite)', () => {
       await store.mutateBoard(
         expiredRecord.id,
         { participantHash: 'author_1', isFacilitator: true },
-        { type: 'vote:change', targetType: 'card', targetId: 'card_exp_1', delta: 1 },
+        { type: 'vote:change', cardId: 'card_exp_1', delta: 1 },
         currentTime,
       );
       await store.mutateBoard(

@@ -77,7 +77,6 @@ function makeSnapshot(version: number, connectionId?: string): BoardLiveMessage 
     isBlurred: false,
     blindVoting: false,
     isLocked: false,
-    allowParticipantGroup: false,
     voteLimit: null,
     maxVotesPerCard: null,
     remainingVotes: null,
@@ -89,7 +88,6 @@ function makeSnapshot(version: number, connectionId?: string): BoardLiveMessage 
     createdAt: 1,
     lastActiveAt: 1,
     columns: [],
-    groups: [],
     cards: [],
   };
   return {

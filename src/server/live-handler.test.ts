@@ -322,7 +322,7 @@ it('redacts Blind Voting totals in HTTP and both live streams, then reveals and 
     const cardEvent = created.events[0];
     if (cardEvent.type !== 'card:upserted') throw new Error('Expected a new Card');
 
-    const voteCommand = { type: 'vote:change', targetType: 'card', targetId: cardEvent.card.id, delta: 1 } as const;
+    const voteCommand = { type: 'vote:change', cardId: cardEvent.card.id, delta: 1 } as const;
     await write(participantCookie!, () => dispatchBoardCommandForRequest(board.id, voteCommand));
     await write(participantCookie!, () => dispatchBoardCommandForRequest(board.id, voteCommand));
 

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardCommandDispatcher } from '../lib/board-controller';
 import type { BoardLiveMessage } from '../lib/board-live-protocol';
 import { createFakeBoardDispatcher, makeBoardView, makeCard } from '../lib/board-fixtures';
-import type { BoardMutationResponse, BoardViewDTO, CardGroupDTO } from '../lib/board-types';
+import type { BoardMutationResponse, BoardViewDTO } from '../lib/board-types';
 import { logPrivacyColophon } from '../lib/easter-eggs';
 import type { LiveTransport } from '../lib/live-stream';
 import { readRecentBoards, recordRecentBoard } from '../lib/recent-boards';
@@ -115,8 +115,7 @@ describe('<BoardWorkspace />', () => {
         events: [{
           type: 'vote:updated',
           version: 2,
-          targetType: 'card',
-          targetId: card.id,
+          cardId: card.id,
           totalVotes: 7,
           myVotes: 4,
           remainingVotes: null,
@@ -128,8 +127,7 @@ describe('<BoardWorkspace />', () => {
         events: [{
           type: 'vote:updated',
           version: 3,
-          targetType: 'card',
-          targetId: card.id,
+          cardId: card.id,
           totalVotes: 6,
           myVotes: 3,
           remainingVotes: null,
@@ -153,7 +151,7 @@ describe('<BoardWorkspace />', () => {
     expect(getByTitle('6 total Votes · 3 yours')).toBeInTheDocument();
     expect(dispatchCommand).toHaveBeenLastCalledWith(board.id, {
       type: 'vote:change',
-      targetType: 'card', targetId: card.id, delta: -1,
+      cardId: card.id, delta: -1,
     });
   });
 
@@ -259,7 +257,7 @@ describe('<BoardWorkspace />', () => {
   });
 
   it('preserves the open Voting Settings draft and takes a new baseline on reopening', async () => {
-    const initial = makeBoardView({ voteLimit: 5, allowParticipantGroup: false });
+    const initial = makeBoardView({ voteLimit: 5 });
     const [board, setBoard] = createSignal(initial);
     const { dispatchCommand } = createFakeBoardDispatcher(initial);
     const view = render(() => (
@@ -267,14 +265,14 @@ describe('<BoardWorkspace />', () => {
     ));
     openBoardSettings(view);
     const dialog = () => within(view.getByRole('dialog', { name: 'Board Settings' }));
-    const grouping = dialog().getByRole('checkbox', { name: 'Allow Participants to group Cards' });
-    fireEvent.click(grouping);
+    const blindVoting = dialog().getByRole('checkbox', { name: 'Blind Voting' });
+    fireEvent.click(blindVoting);
     flush();
 
     const updated = { ...initial, version: initial.version + 1, voteLimit: 10 };
     setBoard(updated);
     flush();
-    expect(grouping).toBeChecked();
+    expect(blindVoting).toBeChecked();
     expect(dialog().getByRole('combobox', { name: 'Vote limit' })).toHaveTextContent('5');
     dispatchCommand.mockResolvedValueOnce({
       ok: true,
@@ -283,19 +281,19 @@ describe('<BoardWorkspace />', () => {
         type: 'board:snapshot',
         version: updated.version + 1,
         serverNow: Date.now(),
-        board: { ...updated, version: updated.version + 1, allowParticipantGroup: true },
+        board: { ...updated, version: updated.version + 1, blindVoting: true },
       }],
     });
     fireEvent.click(dialog().getByRole('button', { name: 'Save Settings' }));
     await flushPromises();
     expect(dispatchCommand).toHaveBeenCalledWith(initial.id, {
       type: 'voting:configure',
-      allowParticipantGroup: true,
+      blindVoting: true,
     });
 
     openBoardSettings(view);
     expect(dialog().getByRole('combobox', { name: 'Vote limit' })).toHaveTextContent('10');
-    expect(dialog().getByRole('checkbox', { name: 'Allow Participants to group Cards' })).toBeChecked();
+    expect(dialog().getByRole('checkbox', { name: 'Blind Voting' })).toBeChecked();
   });
 
   it('shows anonymous discussion in a Card detail, and applies reactions and comments from the live stream', async () => {
@@ -1178,13 +1176,9 @@ describe('<BoardWorkspace />', () => {
 
   it('shows failed Card mutations beside their controls and leaves them available to retry', async () => {
     const card = makeCard({ content: 'My card', isMine: true });
-    const target = makeCard({ id: 'target', content: 'Group target' });
-    const board = makeBoardView({ cards: [card, target], allowParticipantGroup: true });
+    const board = makeBoardView({ cards: [card] });
     const { dispatchCommand } = createFakeBoardDispatcher(board);
     dispatchCommand.mockRejectedValueOnce(new Error('Disconnected'));
-    dispatchCommand.mockResolvedValueOnce({
-      ok: false, code: 'VALIDATION_ERROR', message: 'Grouping failed.',
-    });
     dispatchCommand.mockRejectedValueOnce(new Error('Disconnected'));
     const view = render(() => (
       <>
@@ -1208,14 +1202,6 @@ describe('<BoardWorkspace />', () => {
     expect(view.getAllByRole('alert')).toHaveLength(1);
     expect(mine.getByRole('alert')).toHaveTextContent('Could not move the Card.');
     expect(trigger).toHaveFocus();
-
-    fireEvent.click(trigger);
-    flush();
-    select('Group with…');
-    select('Group target');
-    await flushPromises();
-    expect(view.getAllByRole('alert')).toHaveLength(1);
-    expect(mine.getByRole('alert')).toHaveTextContent('Grouping failed.');
 
     // A failed delete stays confirmable for a retry through the shared dialog.
     fireEvent.click(trigger);
@@ -1403,10 +1389,9 @@ describe('<BoardWorkspace />', () => {
     });
   });
 
-  it('navigates the Card "Move to…" and "Group with…" submenus by keyboard (#49)', async () => {
+  it('navigates the Card "Move to…" submenu by keyboard (#49)', async () => {
     const mine = makeCard({ id: 'card_sub', content: 'Submenu card', isMine: true });
-    const pair = makeCard({ id: 'card_sub2', content: 'Groupable pair', isMine: true });
-    const board = makeBoardView({ cards: [mine, pair], allowParticipantGroup: true });
+    const board = makeBoardView({ cards: [mine] });
     const { dispatchCommand } = createFakeBoardDispatcher(board);
     const view = render(() => <BoardWorkspace board={board} boardId={board.id} dispatchCommand={dispatchCommand} />);
     flush();
@@ -1459,22 +1444,6 @@ describe('<BoardWorkspace />', () => {
     flush();
     expect(card.queryByRole('menu')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
-
-    // The Group submenu shares the same contract, and choosing a target works.
-    fireEvent.click(trigger);
-    flush();
-    fireEvent.click(card.getByRole('menuitem', { name: 'Group with…' }));
-    flush();
-    fireEvent.click(
-      within(card.getByRole('menu', { name: 'Group Card with' })).getByRole('menuitem', { name: /Groupable pair/ }),
-    );
-    await flushPromises();
-    expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'group:merge',
-      cardId: 'card_sub',
-      targetType: 'card',
-      targetId: 'card_sub2',
-    });
   });
 
   it('moves a Card to another Column by pointer drag through createTransfer', async () => {
@@ -1643,49 +1612,7 @@ describe('<BoardWorkspace />', () => {
       .toHaveTextContent('The first Card could not be moved.'));
   });
 
-  it('does not report an error when a grouped Card is released over its own Group', async () => {
-    const member = makeCard({
-      id: 'card_member',
-      columnId: 'col_1',
-      content: 'Existing member',
-      groupId: 'group_keep',
-      isMine: true,
-    });
-    const board = makeBoardView({
-      isFacilitator: true,
-      cards: [member],
-      groups: [{
-        id: 'group_keep',
-        columnId: 'col_1',
-        title: 'Keep going',
-        cardIds: ['card_member'],
-        votes: 0,
-        myVotes: 0,
-        createdAt: 1_760_000_005_000,
-      }],
-      allowParticipantGroup: true,
-    });
-    const { dispatchCommand } = createFakeBoardDispatcher(board);
-    const view = render(() => (
-      <BoardWorkspace board={board} boardId={board.id} homeHref="/" dispatchCommand={dispatchCommand} />
-    ));
-    flush();
-
-    const column = view.getByRole('region', { name: 'Went Well' });
-    const group = within(column).getByText('Keep going').closest('article')!;
-    const card = within(column).getByText('Existing member').closest('article')!;
-    stubRect(column, [0, 0, 300, 600]);
-    stubRect(group, [10, 60, 290, 560]);
-    stubRect(card, [20, 120, 280, 200]);
-
-    pointerDrag(card, [{ x: 100, y: 160 }, { x: 105, y: 100 }]);
-    await flushPromises();
-
-    expect(dispatchCommand).not.toHaveBeenCalled();
-    expect(view.queryByRole('button', { name: 'Dismiss error' })).not.toBeInTheDocument();
-  });
-
-  it('silently cancels a same-Column drop that cannot group', async () => {
+  it('silently cancels a same-Column drop', async () => {
     const mine = makeCard({
       id: 'card_mine',
       columnId: 'col_1',
@@ -1701,7 +1628,6 @@ describe('<BoardWorkspace />', () => {
     const board = makeBoardView({
       cards: [mine, other],
       isFacilitator: false,
-      allowParticipantGroup: false,
     });
     const { dispatchCommand } = createFakeBoardDispatcher(board);
     const view = render(() => (
@@ -1721,186 +1647,6 @@ describe('<BoardWorkspace />', () => {
 
     expect(dispatchCommand).not.toHaveBeenCalled();
     expect(view.queryByRole('button', { name: 'Dismiss error' })).not.toBeInTheDocument();
-  });
-
-  it('groups Cards when one is dropped onto another Card or onto a Card Group', async () => {
-    const loose = makeCard({
-      id: 'card_loose',
-      columnId: 'col_1',
-      content: 'Drag onto card',
-      isMine: true,
-    });
-    const neighbour = makeCard({
-      id: 'card_other',
-      columnId: 'col_1',
-      content: 'Plain neighbour',
-      isMine: false,
-    });
-    const member = makeCard({
-      id: 'card_member',
-      columnId: 'col_1',
-      content: 'Existing member',
-      groupId: 'group_keep',
-      isMine: true,
-    });
-    const group: CardGroupDTO = {
-      id: 'group_keep',
-      columnId: 'col_1',
-      title: 'Keep going',
-      cardIds: ['card_member'],
-      votes: 0,
-      myVotes: 0,
-      createdAt: 1_760_000_005_000,
-    };
-    const board = makeBoardView({
-      isFacilitator: true,
-      cards: [loose, neighbour, member],
-      groups: [group],
-    });
-    const { dispatchCommand } = createFakeBoardDispatcher(board);
-
-    const { getByRole } = render(() => (
-      <BoardWorkspace
-        board={board}
-        boardId={board.id}
-        homeHref="/"
-        dispatchCommand={dispatchCommand}
-      />
-    ));
-    flush();
-
-    const wentWell = getByRole('region', { name: 'Went Well' });
-    const looseEl = within(wentWell).getByText('Drag onto card').closest('article') as HTMLElement;
-    const neighbourEl = within(wentWell).getByText('Plain neighbour').closest('article') as HTMLElement;
-    const groupEl = within(wentWell).getByText('Keep going').closest('article') as HTMLElement;
-    stubRect(wentWell, [0, 0, 300, 600]);
-    stubRect(looseEl, [10, 60, 290, 160]);
-    stubRect(neighbourEl, [10, 180, 290, 280]);
-    stubRect(groupEl, [10, 300, 290, 560]);
-
-    pointerDrag(looseEl, [
-      { x: 50, y: 100 },
-      { x: 150, y: 230 },
-    ]);
-    await flushPromises();
-    expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'group:merge',
-      cardId: 'card_loose',
-      targetType: 'card',
-      targetId: 'card_other',
-    });
-
-    // The applied mutation regroups the stream, so re-stub the moved card.
-    const movedLoose = within(wentWell).getByText('Drag onto card').closest('article') as HTMLElement;
-    stubRect(movedLoose, [10, 60, 290, 160]);
-    pointerDrag(movedLoose, [
-      { x: 50, y: 100 },
-      { x: 150, y: 480 },
-    ]);
-    await flushPromises();
-    expect(dispatchCommand).toHaveBeenLastCalledWith(board.id, {
-      type: 'group:merge',
-      cardId: 'card_loose',
-      targetType: 'group',
-      targetId: 'group_keep',
-    });
-  });
-
-  it('does not report an error when a Card Group is released over itself', async () => {
-    const group: CardGroupDTO = {
-      id: 'group_keep',
-      columnId: 'col_1',
-      title: 'Keep going',
-      cardIds: ['card_g1', 'card_g2'],
-      votes: 0,
-      myVotes: 0,
-      createdAt: 1_760_000_002_000,
-    };
-    const board = makeBoardView({
-      isFacilitator: true,
-      groups: [group],
-      cards: [
-        makeCard({ id: 'card_g1', columnId: 'col_1', content: 'First member', groupId: 'group_keep', isMine: true }),
-        makeCard({ id: 'card_g2', columnId: 'col_1', content: 'Second member', groupId: 'group_keep', isMine: true }),
-      ],
-    });
-    const { dispatchCommand } = createFakeBoardDispatcher(board);
-    const view = render(() => (
-      <BoardWorkspace board={board} boardId={board.id} homeHref="/" dispatchCommand={dispatchCommand} />
-    ));
-    flush();
-
-    const column = view.getByRole('region', { name: 'Went Well' });
-    const groupEl = within(column).getByText('Keep going').closest('article') as HTMLElement;
-    const headerEl = groupEl.querySelector('[data-slot="board-transfer-group-members"]') as HTMLElement;
-    stubRect(column, [0, 0, 300, 600]);
-    stubRect(groupEl, [10, 60, 290, 400]);
-
-    pointerDrag(headerEl, [{ x: 150, y: 100 }, { x: 155, y: 105 }]);
-    await flushPromises();
-
-    expect(dispatchCommand).not.toHaveBeenCalled();
-    expect(view.queryByRole('button', { name: 'Dismiss error' })).not.toBeInTheDocument();
-  });
-
-  it('moves a whole Card Group to another Column by dragging its header', async () => {
-    const group: CardGroupDTO = {
-      id: 'group_move',
-      columnId: 'col_1',
-      title: 'CI stability',
-      cardIds: ['card_g1', 'card_g2'],
-      votes: 0,
-      myVotes: 0,
-      createdAt: 1_760_000_002_000,
-    };
-    const board = makeBoardView({
-      isFacilitator: true,
-      groups: [group],
-      cards: [
-        makeCard({ id: 'card_g1', columnId: 'col_1', content: 'CI flakiness', groupId: 'group_move', isMine: true }),
-        makeCard({ id: 'card_g2', columnId: 'col_1', content: 'Flaky CI checks', groupId: 'group_move', isMine: true }),
-        makeCard({ id: 'card_dest', columnId: 'col_2', content: 'Destination note', isMine: true }),
-      ],
-    });
-    const { dispatchCommand } = createFakeBoardDispatcher(board);
-
-    const view = render(() => (
-      <BoardWorkspace
-        board={board}
-        boardId={board.id}
-        homeHref="/"
-        dispatchCommand={dispatchCommand}
-      />
-    ));
-    flush();
-
-    const wentWell = view.getByRole('region', { name: 'Went Well' });
-    const toImprove = view.getByRole('region', { name: 'To Improve' });
-    const groupEl = within(wentWell).getByText('CI stability').closest('article') as HTMLElement;
-    const headerEl = groupEl.querySelector('[data-slot="board-transfer-group-members"]') as HTMLElement;
-    const destinationCard = within(toImprove).getByText('Destination note').closest('article') as HTMLElement;
-    stubRect(wentWell, [0, 0, 300, 600]);
-    stubRect(toImprove, [320, 0, 620, 600]);
-    stubRect(groupEl, [10, 60, 290, 400]);
-    stubRect(destinationCard, [330, 60, 610, 160]);
-
-    // Releasing over the populated Column's Card must still resolve to its Column.
-    pointerDrag(headerEl, [
-      { x: 150, y: 100 },
-      { x: 420, y: 100 },
-    ]);
-    await flushPromises();
-
-    expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'group:move',
-      groupId: 'group_move',
-      targetColumnId: 'col_2',
-    });
-    expect(view.queryByRole('button', { name: 'Dismiss error' })).not.toBeInTheDocument();
-    // Every member Card travels with its Group.
-    const movedGroup = within(toImprove).getByText('CI stability').closest('article')!;
-    expect(within(movedGroup).getByText('CI flakiness')).toBeInTheDocument();
-    expect(within(movedGroup).getByText('Flaky CI checks')).toBeInTheDocument();
   });
 
   it('rejects dropping a Card onto a redacted Card in Private Mode', async () => {
@@ -1947,7 +1693,6 @@ describe('<BoardWorkspace />', () => {
     ]);
     await flushPromises();
 
-    expect(dispatchCommand).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ type: 'group:merge' }));
     expect(dispatchCommand).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ type: 'card:move' }));
     expect(hiddenEl.getAttribute('data-drop-active')).toBeNull();
   });
@@ -2868,303 +2613,6 @@ describe('<BoardWorkspace />', () => {
     expectNoDiagnostics(artifact);
   });
 
-  it('groups Cards from the "Group with..." menu and votes only on the Card Group header', async () => {
-    const first = makeCard({
-      id: 'card_1',
-      content: 'CI flakiness',
-      votes: 2,
-      myVotes: 1,
-    });
-    const second = makeCard({
-      id: 'card_2',
-      content: 'Flaky CI checks',
-      isMine: false,
-      votes: 1,
-    });
-    const board = makeBoardView({ cards: [first, second], isFacilitator: true });
-    const { dispatchCommand } = createFakeBoardDispatcher(board);
-    const { getByRole, queryByLabelText } = render(() => (
-      <BoardWorkspace board={board} boardId={board.id} dispatchCommand={dispatchCommand} />
-    ));
-    flush();
-
-    const wentWell = getByRole('region', { name: 'Went Well' });
-    const firstCard = within(within(wentWell).getByText(first.content).closest('article')!);
-    fireEvent.click(firstCard.getByRole('button', { name: 'Card actions' }));
-    flush();
-    fireEvent.click(firstCard.getByRole('menuitem', { name: 'Group with…' }));
-    flush();
-    fireEvent.click(
-      within(wentWell).getByRole('menuitem', { name: /Flaky CI checks/ }),
-    );
-    await flushPromises();
-
-    expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'group:merge',
-      cardId: 'card_1',
-      targetType: 'card',
-      targetId: 'card_2',
-    });
-    expect(within(wentWell).getByLabelText('2 cards')).toBeInTheDocument();
-    expect(
-      within(wentWell).getByTitle('3 total Votes · 1 yours'),
-    ).toBeInTheDocument();
-    expect(
-      within(wentWell).getAllByRole('button', { name: 'Cast Vote' }),
-    ).toHaveLength(1);
-
-    fireEvent.click(
-      within(wentWell).getByRole('button', { name: 'Cast Vote' }),
-    );
-    await flushPromises();
-    expect(dispatchCommand).toHaveBeenCalledWith(
-      board.id,
-      expect.objectContaining({
-        type: 'vote:change',
-        targetType: 'group',
-        delta: 1,
-      }),
-    );
-
-    fireEvent.click(
-      within(wentWell).getByRole('button', {
-        name: 'Collapse Card Group',
-      }),
-    );
-    flush();
-    expect(
-      within(wentWell).queryByText('CI flakiness'),
-    ).not.toBeInTheDocument();
-    fireEvent.click(
-      within(wentWell).getByRole('button', {
-        name: 'Expand Card Group',
-      }),
-    );
-    flush();
-    expect(within(wentWell).getByText('CI flakiness')).toBeInTheDocument();
-
-    const groupedFirstCard = within(within(wentWell).getByText(first.content).closest('article')!);
-    fireEvent.click(groupedFirstCard.getByRole('button', { name: 'Card actions' }));
-    flush();
-    fireEvent.click(groupedFirstCard.getByRole('menuitem', { name: 'Ungroup Card' }));
-    await flushPromises();
-
-    expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'group:ungroup',
-      cardId: 'card_1',
-    });
-    expect(queryByLabelText('2 cards')).not.toBeInTheDocument();
-    expect(
-      within(wentWell).getAllByRole('button', { name: 'Cast Vote' }),
-    ).toHaveLength(2);
-  });
-
-  it('shows group management only when Participants may group, then renames, moves, and dissolves', async () => {
-    const group: CardGroupDTO = {
-      id: 'group_1',
-      columnId: 'col_1',
-      title: 'CI stability',
-      cardIds: ['card_1', 'card_2'],
-      votes: 3,
-      myVotes: 1,
-      createdAt: 1_760_000_002_000,
-    };
-    const cards = [
-      makeCard({
-        id: 'card_1',
-        columnId: 'col_1',
-        content: 'CI flakiness',
-        groupId: 'group_1',
-        votes: 1,
-        myVotes: 1,
-      }),
-      makeCard({
-        id: 'card_2',
-        columnId: 'col_1',
-        content: 'Flaky CI checks',
-        groupId: 'group_1',
-        votes: 2,
-      }),
-    ];
-    const participantBoard = makeBoardView({
-      cards,
-      groups: [group],
-      isFacilitator: false,
-      allowParticipantGroup: false,
-    });
-    const participant = createFakeBoardDispatcher(participantBoard);
-    const firstRender = render(() => (
-      <BoardWorkspace
-        board={participantBoard}
-        boardId={participantBoard.id}
-        dispatchCommand={participant.dispatchCommand}
-      />
-    ));
-    flush();
-    const participantColumn = firstRender.getByRole('region', {
-      name: 'Went Well',
-    });
-    expect(
-      within(participantColumn).queryByRole('button', {
-        name: 'Rename Card Group',
-      }),
-    ).not.toBeInTheDocument();
-    const memberCard = within(within(participantColumn).getByText(cards[0].content).closest('article')!);
-    fireEvent.click(memberCard.getByRole('button', { name: 'Card actions' }));
-    flush();
-    expect(memberCard.queryByRole('menuitem', { name: 'Ungroup Card' })).not.toBeInTheDocument();
-    cleanup();
-
-    const board = makeBoardView({
-      cards,
-      groups: [group],
-      isFacilitator: false,
-      allowParticipantGroup: true,
-    });
-    const { dispatchCommand } = createFakeBoardDispatcher(board);
-    const { getByRole, getByLabelText, queryByText } = render(() => (
-      <BoardWorkspace board={board} boardId={board.id} dispatchCommand={dispatchCommand} />
-    ));
-    flush();
-    const wentWell = getByRole('region', { name: 'Went Well' });
-
-    fireEvent.click(
-      within(wentWell).getByRole('button', { name: 'Rename Card Group' }),
-    );
-    flush();
-    const titleInput = getByLabelText('Card Group title');
-    fireEvent.input(titleInput, { target: { value: 'CI reliability' } });
-    flush();
-    fireEvent.click(
-      getByRole('button', { name: 'Save Card Group title' }),
-    );
-    await flushPromises();
-    expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'group:rename',
-      groupId: 'group_1',
-      title: 'CI reliability',
-    });
-    expect(within(wentWell).getByText('CI reliability')).toBeInTheDocument();
-
-    const moveGroup = within(wentWell).getByRole('button', { name: 'Move Card Group to...' });
-    let rejectMove!: (response: BoardMutationResponse) => void;
-    dispatchCommand.mockImplementationOnce(() => new Promise((resolve) => { rejectMove = resolve; }));
-    fireEvent.click(moveGroup);
-    flush();
-    fireEvent.click(within(wentWell).getByRole('menuitem', { name: /To Improve/i }));
-    flush();
-    expect(moveGroup).toBeDisabled();
-    const pendingMove = within(wentWell).getByRole('status');
-    expect(pendingMove).toHaveTextContent('Moving Card Group…');
-    expect(pendingMove).toHaveClass('sr-only');
-    rejectMove({ ok: false, code: 'VALIDATION_ERROR', message: 'Move was rejected.' });
-    await flushPromises();
-    expect(within(wentWell).getByRole('alert')).toHaveTextContent('Move was rejected.');
-    expect(moveGroup).toBeEnabled();
-    expect(moveGroup).toHaveFocus();
-
-    fireEvent.click(moveGroup);
-    flush();
-    fireEvent.click(
-      within(wentWell).getByRole('menuitem', { name: /To Improve/i }),
-    );
-    await flushPromises();
-    expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'group:move',
-      groupId: 'group_1',
-      targetColumnId: 'col_2',
-    });
-    const toImprove = getByRole('region', { name: 'To Improve' });
-    expect(within(toImprove).getByText('CI reliability')).toBeInTheDocument();
-
-    fireEvent.click(
-      within(toImprove).getByRole('button', {
-        name: 'Dissolve Card Group',
-      }),
-    );
-    await flushPromises();
-    expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'group:dissolve',
-      groupId: 'group_1',
-    });
-    expect(queryByText('CI reliability')).not.toBeInTheDocument();
-  });
-
-  it('navigates the floating Card Group move menu with the keyboard and restores focus on Escape and failed moves', async () => {
-    const board = makeBoardView({
-      cards: [
-        makeCard({ id: 'card_1', groupId: 'group_1' }),
-        makeCard({ id: 'card_2', groupId: 'group_1' }),
-      ],
-      groups: [{
-        id: 'group_1',
-        columnId: 'col_1',
-        title: 'CI stability',
-        cardIds: ['card_1', 'card_2'],
-        votes: 0,
-        myVotes: 0,
-        createdAt: Date.now(),
-      }],
-    });
-    const { dispatchCommand } = createFakeBoardDispatcher(board);
-
-    dispatchCommand.mockResolvedValueOnce({
-      ok: false,
-      code: 'VALIDATION_ERROR',
-      message: 'Could not move the Card Group.',
-    });
-
-    const { artifact } = await captureArtifact(async () => {
-      const view = render(() => <BoardWorkspace board={board} boardId={board.id} dispatchCommand={dispatchCommand} />);
-      try {
-        flush();
-        const trigger = view.getByRole('button', { name: 'Move Card Group to...' });
-        trigger.focus();
-        fireEvent.keyDown(trigger, { key: 'ArrowDown' });
-        flush();
-
-        const menu = view.getByRole('menu', { name: 'Move Card Group to Column' });
-        expect(menu).toHaveAttribute('popover');
-        expect(menu).toHaveAttribute('data-board-overlay', 'true');
-        const first = within(menu).getByRole('menuitem', { name: 'To Improve' });
-        const last = within(menu).getByRole('menuitem', { name: 'Action Items' });
-        await waitFor(() => expect(first).toHaveFocus());
-
-        fireEvent.keyDown(first, { key: 'ArrowDown' });
-        expect(last).toHaveFocus();
-        fireEvent.keyDown(last, { key: 'ArrowUp' });
-        expect(first).toHaveFocus();
-        fireEvent.keyDown(first, { key: 'Escape' });
-        flush();
-
-        expect(trigger).toHaveFocus();
-        expect(trigger).toHaveAttribute('aria-expanded', 'false');
-        expect(view.queryByRole('menu', { name: 'Move Card Group to Column' })).not.toBeInTheDocument();
-        expect(dispatchCommand).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ type: 'group:move' }));
-
-        fireEvent.keyDown(trigger, { key: 'ArrowDown' });
-        flush();
-        const target = view.getByRole('menuitem', { name: 'To Improve' });
-        await waitFor(() => expect(target).toHaveFocus());
-        const focus = vi.spyOn(trigger, 'focus');
-        fireEvent.keyDown(target, { key: 'Enter' });
-        flush();
-        expect(trigger).toBeDisabled();
-        await flushPromises();
-        expect(trigger).toBeEnabled();
-        expect(trigger).toHaveFocus();
-        expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
-        expect(view.getAllByRole('alert')).toHaveLength(1);
-        expect(view.getByRole('alert')).toHaveTextContent('Could not move the Card Group.');
-        focus.mockRestore();
-      } finally {
-        view.unmount();
-      }
-    }, { scenario: 'card-group-move-menu-keyboard' });
-
-    expectNoDiagnostics(artifact);
-  });
-
   it('opens the Export menu, copies Markdown, exposes download links, prints, and closes on Escape/outside click', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
@@ -3364,24 +2812,14 @@ describe('<BoardWorkspace />', () => {
         isBlurred: true,
         blindVoting: true,
         isLocked: true,
-        groups: [{
-          id: 'group_mixed',
-          columnId: 'col_2',
-          title: 'Hidden group title',
-          redacted: true,
-          cardIds: ['mine', 'theirs'],
-          votes: 7,
-          myVotes: 0,
-          createdAt: 1,
-        }],
         cards: [
           makeCard({
-            id: 'mine', columnId: 'col_2', groupId: 'group_mixed',
-            content: 'Visible group member', isActionItem: true, actionOwner: 'Platform',
+            id: 'mine', columnId: 'col_2',
+            content: 'Visible Action Item', isActionItem: true, actionOwner: 'Platform',
             votes: null,
           }),
           makeCard({
-            id: 'theirs', columnId: 'col_2', groupId: 'group_mixed',
+            id: 'theirs', columnId: 'col_2',
             content: 'Hidden Card content', redacted: true, isMine: false, votes: null,
           }),
           makeCard({ id: 'standalone', content: 'Visible standalone Card', myVotes: 1, votes: 7 }),
@@ -3391,7 +2829,7 @@ describe('<BoardWorkspace />', () => {
         <BoardWorkspace board={board} boardId={board.id} homeHref="/" />
       ));
       flush();
-      const search = getByRole('searchbox', { name: 'Search Cards, Card Groups, and comments' });
+      const search = getByRole('searchbox', { name: 'Search Cards and comments' });
       fireEvent.input(search, { target: { value: 'Visible standalone Card' } });
       flush();
 
@@ -3403,12 +2841,11 @@ describe('<BoardWorkspace />', () => {
       const output = getByLabelText('Printable Board');
       expect(output).toHaveTextContent('Sprint 42 Retro');
       expect(output).toHaveTextContent('To Improve');
-      expect(output).toHaveTextContent('Visible group member');
+      expect(output).toHaveTextContent('Visible Action Item');
       expect(output).toHaveTextContent('Platform');
       expect(output).toHaveTextContent('Visible standalone Card');
       expect(output).toHaveTextContent('1 of your Votes');
       expect(output).toHaveTextContent('[Hidden in Private Mode]');
-      expect(output).not.toHaveTextContent('Hidden group title');
       expect(output).not.toHaveTextContent('Hidden Card content');
       expect(output).not.toHaveTextContent('7 Votes');
 
@@ -3579,7 +3016,7 @@ describe('<BoardWorkspace />', () => {
     expectNoDiagnostics(artifact);
   });
 
-  it('filters Cards, Card Group titles, and live comments locally with match counts and never matches redacted Cards', () => {
+  it('filters Cards and live comments locally with match counts and never matches redacted Cards', () => {
     const streams: Array<EventTarget & { receive: (msg: BoardLiveMessage) => void }> = [];
     vi.stubGlobal(
       'EventSource',
@@ -3596,18 +3033,8 @@ describe('<BoardWorkspace />', () => {
       },
     );
 
-    const group: CardGroupDTO = {
-      id: 'group_ci',
-      columnId: 'col_1',
-      title: 'Pipeline Stability',
-      cardIds: ['c_g1', 'c_g2'],
-      votes: 3,
-      myVotes: 0,
-      createdAt: 2_000,
-    };
     const board = makeBoardView({
       isBlurred: true,
-      groups: [group],
       cards: [
         makeCard({ id: 'c_1', columnId: 'col_1', content: 'Fast checkout deploy', isMine: true, createdAt: 3_000 }),
         makeCard({
@@ -3621,8 +3048,8 @@ describe('<BoardWorkspace />', () => {
           commentCount: 1,
           createdAt: 1_000,
         }),
-        makeCard({ id: 'c_g1', columnId: 'col_1', groupId: 'group_ci', content: 'Flaky e2e test', isMine: true, createdAt: 1_800 }),
-        makeCard({ id: 'c_g2', columnId: 'col_1', groupId: 'group_ci', content: 'Retries saved build', isMine: true, createdAt: 1_900 }),
+        makeCard({ id: 'c_g1', columnId: 'col_1', content: 'Flaky e2e test', isMine: true, createdAt: 1_800 }),
+        makeCard({ id: 'c_g2', columnId: 'col_1', content: 'Retries saved build', isMine: true, createdAt: 1_900 }),
         makeCard({
           id: 'c_hidden',
           columnId: 'col_2',
@@ -3646,7 +3073,7 @@ describe('<BoardWorkspace />', () => {
       streams[0].receive({ type: 'board:snapshot', version: 1, serverNow: 100, board });
 
       const search = view.getByRole('searchbox', {
-        name: /Search Cards, Card Groups, and comments/i,
+        name: /Search Cards and comments/i,
       }) as HTMLInputElement;
 
       // Search by comment text
@@ -3656,13 +3083,6 @@ describe('<BoardWorkspace />', () => {
       expect(view.getByText('Database schema review')).toBeInTheDocument();
       expect(view.queryByText('Fast checkout deploy')).not.toBeInTheDocument();
       expect(view.queryByLabelText('Hidden Card in Private Mode')).not.toBeInTheDocument();
-
-      // Search by Card Group title
-      fireEvent.input(search, { target: { value: 'Pipeline Stability' } });
-      flush();
-      expect(view.getByText('2 matches (2 of 5 cards)')).toBeInTheDocument();
-      expect(view.getByText('Flaky e2e test')).toBeInTheDocument();
-      expect(view.getByText('Retries saved build')).toBeInTheDocument();
 
       // Live comment:created updates search matches immediately
       fireEvent.input(search, { target: { value: 'canary' } });
@@ -3733,7 +3153,7 @@ describe('<BoardWorkspace />', () => {
     }
   });
 
-  it('switches viewer-local Sort modes (Newest, Oldest, Most Voted) across Cards and Card Groups and falls back cleanly during Blind Voting', () => {
+  it('switches viewer-local Sort modes (Newest, Oldest, Most Voted) across Cards and falls back cleanly during Blind Voting', () => {
     const streams: Array<EventTarget & { receive: (msg: BoardLiveMessage) => void }> = [];
     vi.stubGlobal(
       'EventSource',
@@ -3750,22 +3170,11 @@ describe('<BoardWorkspace />', () => {
       },
     );
 
-    const group: CardGroupDTO = {
-      id: 'group_mid',
-      columnId: 'col_1',
-      title: 'Deploy friction',
-      cardIds: ['c_g1', 'c_g2'],
-      votes: 5,
-      myVotes: 0,
-      createdAt: 2_000,
-    };
     const board = makeBoardView({
-      groups: [group],
       cards: [
         makeCard({ id: 'c_old', columnId: 'col_1', content: 'Oldest highest voted', votes: 9, createdAt: 1_000 }),
         makeCard({ id: 'c_new', columnId: 'col_1', content: 'Newest lowest voted', votes: 1, createdAt: 3_000 }),
-        makeCard({ id: 'c_g1', columnId: 'col_1', groupId: 'group_mid', content: 'Slow build', createdAt: 1_200 }),
-        makeCard({ id: 'c_g2', columnId: 'col_1', groupId: 'group_mid', content: 'Flaky staging', createdAt: 1_400 }),
+        makeCard({ id: 'c_mid', columnId: 'col_1', content: 'Slow build', votes: 5, createdAt: 1_200 }),
       ],
     });
     const { dispatchCommand } = createFakeBoardDispatcher(board);
@@ -3781,15 +3190,13 @@ describe('<BoardWorkspace />', () => {
         const col = view.getByRole('region', { name: 'Went Well' });
         const stream = col.querySelector(':scope > div:last-child')!;
         return [...stream.children].map((el) => {
-          const groupId = el.getAttribute('data-group-id');
-          if (groupId) return `group:${groupId}`;
           return `card:${el.getAttribute('data-card-id')}`;
         });
       };
 
       const sortSelect = view.getByRole('combobox', { name: 'Sort cards' });
       expect(within(sortSelect).getByText('Newest')).toBeInTheDocument();
-      expect(getTopLevelStreamIds()).toEqual(['card:c_new', 'group:group_mid', 'card:c_old']);
+      expect(getTopLevelStreamIds()).toEqual(['card:c_new', 'card:c_mid', 'card:c_old']);
 
       function pickSortOption(name: RegExp) {
         fireEvent.click(sortSelect);
@@ -3800,11 +3207,11 @@ describe('<BoardWorkspace />', () => {
 
       // Switch to Oldest
       pickSortOption(/Oldest/);
-      expect(getTopLevelStreamIds()).toEqual(['card:c_old', 'group:group_mid', 'card:c_new']);
+      expect(getTopLevelStreamIds()).toEqual(['card:c_old', 'card:c_mid', 'card:c_new']);
 
-      // Switch to Most Voted -> interleaves Cards and Card Groups by total Votes descending
+      // Switch to Most Voted -> orders Cards by total Votes descending
       pickSortOption(/Most Voted/);
-      expect(getTopLevelStreamIds()).toEqual(['card:c_old', 'group:group_mid', 'card:c_new']);
+      expect(getTopLevelStreamIds()).toEqual(['card:c_old', 'card:c_mid', 'card:c_new']);
 
       // Enable Blind Voting via live snapshot -> Most Voted disabled & falls back cleanly to Newest
       streams[0].receive({
@@ -3815,7 +3222,6 @@ describe('<BoardWorkspace />', () => {
           ...board,
           version: 2,
           blindVoting: true,
-          groups: [{ ...group, votes: null }],
           cards: board.cards.map((card) => ({ ...card, votes: null, })),
         },
       });
@@ -3831,7 +3237,7 @@ describe('<BoardWorkspace />', () => {
       expect(
         view.getByText('Most Voted paused during Blind Voting'),
       ).toBeInTheDocument();
-      expect(getTopLevelStreamIds()).toEqual(['card:c_new', 'group:group_mid', 'card:c_old']);
+      expect(getTopLevelStreamIds()).toEqual(['card:c_new', 'card:c_mid', 'card:c_old']);
 
       // Purely local: zero server writes
       expect(dispatchCommand).not.toHaveBeenCalled();
@@ -3856,7 +3262,7 @@ describe('<BoardWorkspace />', () => {
     ));
     flush();
 
-    const search = view.getByRole('searchbox', { name: 'Search Cards, Card Groups, and comments' });
+    const search = view.getByRole('searchbox', { name: 'Search Cards and comments' });
     const disclosure = view.getByRole('button', { name: 'Filter & sort' });
     expect(disclosure).toHaveAttribute('aria-expanded', 'false');
 
@@ -3893,27 +3299,17 @@ describe('<BoardWorkspace />', () => {
   });
 
   it('composes Quick Filter chips (All, Mine, Voted, Action Items) with Search and Sort and renders distinct empty-filter states', () => {
-    const groupVoted: CardGroupDTO = {
-      id: 'group_voted',
-      columnId: 'col_1',
-      title: 'Release cadence',
-      cardIds: ['c_gv1', 'c_gv2'],
-      votes: 4,
-      myVotes: 1,
-      createdAt: 2_500,
-    };
     const board = makeBoardView({
       columns: [
         { id: 'col_1', title: 'Went Well', accent: 'sage', position: 0, isActionColumn: false, cardCount: 4 },
         { id: 'col_2', title: 'To Improve', accent: 'rose', position: 1, isActionColumn: false, cardCount: 1 },
         { id: 'col_3', title: 'Action Items', accent: 'sky', position: 2, isActionColumn: true, cardCount: 0 },
       ],
-      groups: [groupVoted],
       cards: [
         makeCard({ id: 'c_mine', columnId: 'col_1', content: 'My solo card', isMine: true, myVotes: 0, isActionItem: false, createdAt: 1_000 }),
         makeCard({ id: 'c_action', columnId: 'col_1', content: 'Document on-call playbook', isMine: false, myVotes: 2, isActionItem: true, votes: 7, createdAt: 2_000 }),
-        makeCard({ id: 'c_gv1', columnId: 'col_1', groupId: 'group_voted', content: 'Weekly train', isMine: false, myVotes: 0, isActionItem: false, createdAt: 1_500 }),
-        makeCard({ id: 'c_gv2', columnId: 'col_1', groupId: 'group_voted', content: 'Automated changelog', isMine: true, myVotes: 0, isActionItem: true, createdAt: 1_600 }),
+        makeCard({ id: 'c_gv1', columnId: 'col_1', content: 'Weekly train', isMine: false, myVotes: 1, isActionItem: false, createdAt: 1_500 }),
+        makeCard({ id: 'c_gv2', columnId: 'col_1', content: 'Automated changelog', isMine: true, myVotes: 1, isActionItem: true, createdAt: 1_600 }),
         makeCard({ id: 'c_col2', columnId: 'col_2', content: 'Teammate note', isMine: false, myVotes: 0, isActionItem: false, createdAt: 1_700 }),
       ],
     });
@@ -3934,7 +3330,6 @@ describe('<BoardWorkspace />', () => {
     expect(within(toImprove).getByText('1 card')).toBeInTheDocument();
     expect(within(actionItemsCol).getByText('0 cards')).toBeInTheDocument();
 
-    // Filter: Mine -> shows my standalone card + group containing my card; col_2 shows distinct empty-filter state while empty col_3 still says "No Cards yet"
     fireEvent.click(filterGroup.getByRole('radio', { name: 'Mine' }));
     flush();
     expect(filterGroup.getByRole('radio', { name: 'Mine' })).toHaveAttribute('aria-checked', 'true');
@@ -3950,7 +3345,6 @@ describe('<BoardWorkspace />', () => {
     expect(within(toImprove).getByText('No matching Cards in this Column')).toBeInTheDocument();
     expect(within(actionItemsCol).getByText('No Cards yet')).toBeInTheDocument();
 
-    // Filter: Voted -> shows standalone voted Card and Card Group with group.myVotes > 0
     fireEvent.click(filterGroup.getByRole('radio', { name: 'Voted' }));
     flush();
     expect(view.getByText('3 of 5 cards')).toBeInTheDocument();
@@ -3967,7 +3361,7 @@ describe('<BoardWorkspace />', () => {
     expect(view.getByText('Automated changelog')).toBeInTheDocument();
 
     const search = view.getByRole('searchbox', {
-      name: /Search Cards, Card Groups, and comments/i,
+      name: /Search Cards and comments/i,
     });
     fireEvent.input(search, { target: { value: 'playbook' } });
     flush();
@@ -4031,7 +3425,7 @@ describe('<BoardWorkspace />', () => {
 
           // "/" focuses search bar and prevents default
           const searchInput = view.getByRole('searchbox', {
-            name: /Search Cards, Card Groups, and comments/i,
+            name: /Search Cards and comments/i,
           }) as HTMLInputElement;
           const slashEvent = new KeyboardEvent('keydown', {
             key: '/',
@@ -4184,7 +3578,7 @@ describe('<BoardWorkspace />', () => {
     expect(shortcuts.list().map((entry) => entry.keys)).toEqual(['/', 'a']);
 
     const searchInput = view.getByRole('searchbox', {
-      name: /Search Cards, Card Groups, and comments/i,
+      name: /Search Cards and comments/i,
     });
     fireEvent.keyDown(document.body, { key: '/' });
     flush();
@@ -4242,53 +3636,6 @@ describe('<BoardWorkspace />', () => {
         }
       },
       { scenario: 'board-route-soft-navigation-mount' },
-    );
-    expectNoDiagnostics(artifact);
-  });
-
-  it('renders a redacted Private Mode Card Group with hidden header and no vote/manage controls', async () => {
-    const board = makeBoardView({
-      isBlurred: true,
-      isFacilitator: true,
-      groups: [
-        {
-          id: 'group_redacted',
-          columnId: 'col_1',
-          title: '',
-          redacted: true,
-          cardIds: ['card_r1', 'card_r2'],
-          votes: null,
-          myVotes: 0,
-          createdAt: Date.now() - 10_000,
-        },
-      ],
-      cards: [
-        makeCard({ id: 'card_r1', groupId: 'group_redacted', content: '', redacted: true, isMine: false, placeholderLines: 1 }),
-        makeCard({ id: 'card_r2', groupId: 'group_redacted', content: '', redacted: true, isMine: false, placeholderLines: 2 }),
-      ],
-    });
-    const { artifact } = await captureArtifact(
-      () => {
-        const view = render(() => (
-          <BoardWorkspace board={board} boardId={board.id} />
-        ));
-        try {
-          flush();
-          const groupEl = view.container.querySelector('[data-group-id="group_redacted"]') as HTMLElement;
-          expect(groupEl).not.toBeNull();
-          const groupHeader = groupEl.firstElementChild as HTMLElement;
-          expect(within(groupHeader).getByText('Hidden until Reveal All')).toBeInTheDocument();
-          const group = within(groupEl);
-          expect(group.queryByRole('button', { name: /Rename Card Group/i })).not.toBeInTheDocument();
-          expect(group.queryByRole('button', { name: /Move Card Group/i })).not.toBeInTheDocument();
-          expect(group.queryByRole('button', { name: /Dissolve Card Group/i })).not.toBeInTheDocument();
-          expect(group.queryByRole('button', { name: 'Cast Vote' })).not.toBeInTheDocument();
-          expect(groupEl.querySelectorAll('[data-card-id]')).toHaveLength(2);
-        } finally {
-          view.unmount();
-        }
-      },
-      { scenario: 'redacted-card-group-ui' },
     );
     expectNoDiagnostics(artifact);
   });
@@ -5057,18 +4404,11 @@ describe('<BoardWorkspace />', () => {
     }
   });
 
-  it('edits an individual Card on double-click of its text area (standalone or grouped) while ignoring links, non-text areas, and non-editable Cards', async () => {
+  it('edits an individual Card on double-click of its text area while ignoring links, non-text areas, and non-editable Cards', async () => {
     const myCard = makeCard({
       id: 'card_mine',
       columnId: 'col_1',
       content: 'Check https://example.com/docs for details',
-      isMine: true,
-    });
-    const groupedCard = makeCard({
-      id: 'card_grouped',
-      columnId: 'col_1',
-      groupId: 'group_1',
-      content: 'Grouped retro note',
       isMine: true,
     });
     const otherCard = makeCard({
@@ -5079,18 +4419,7 @@ describe('<BoardWorkspace />', () => {
     });
     const board = makeBoardView({
       isFacilitator: false,
-      groups: [
-        {
-          id: 'group_1',
-          columnId: 'col_1',
-          title: 'Release',
-          cardIds: ['card_grouped'],
-          votes: 0,
-          myVotes: 0,
-          createdAt: Date.now() - 60_000,
-        },
-      ],
-      cards: [myCard, groupedCard, otherCard],
+      cards: [myCard, otherCard],
     });
     const { dispatchCommand } = createFakeBoardDispatcher(board);
 
@@ -5139,17 +4468,6 @@ describe('<BoardWorkspace />', () => {
       content: 'Updated via double-click',
     });
     expect(within(wentWell).getByText('Updated via double-click')).toBeInTheDocument();
-
-    // Double-clicking an individual card inside a Card Group enters edit mode
-    const groupedArticle = within(wentWell).getByText('Grouped retro note').closest('article')!;
-    fireEvent.dblClick(within(groupedArticle).getByText('Grouped retro note'));
-    flush();
-    const groupedEditBox = within(groupedArticle).getByRole('textbox', { name: 'Edit card text' });
-    expect(groupedEditBox).toHaveFocus();
-    expect(groupedEditBox).toHaveValue('Grouped retro note');
-    fireEvent.keyDown(groupedEditBox, { key: 'Escape' });
-    flush();
-    expect(within(groupedArticle).queryByRole('textbox', { name: 'Edit card text' })).toBeNull();
   });
 
   it('edits a Card on touch double-tap of its text area and ignores slow taps, drags, or locked boards', () => {
@@ -5235,7 +4553,7 @@ describe('<BoardWorkspace />', () => {
           expect(accentBar.className).toContain('h-0.5');
           expect(accentBar.className).toContain('bg-col-sage');
 
-          // Stream container stays :scope > div:last-child for top-level Cards/Groups
+          // Stream container stays :scope > div:last-child for top-level Cards
           const stream = wentWell.querySelector(':scope > div:last-child')!;
           expect(stream.querySelector('[data-card-id="card_1"]')).toBeInTheDocument();
           // Action Item outside a dedicated Action Column shows an inline Flag indicator next to Open
@@ -5821,48 +5139,6 @@ describe('<BoardWorkspace />', () => {
     expect(within(wentWell).getByRole('button', { name: 'Wins' })).toHaveFocus();
   });
 
-  it('saves the Card Group title on blur and returns focus to the group title button', async () => {
-    const group: CardGroupDTO = {
-      id: 'group_1',
-      columnId: 'col_1',
-      title: 'CI stability',
-      cardIds: ['card_1', 'card_2'],
-      votes: 3,
-      myVotes: 1,
-      createdAt: 1_760_000_002_000,
-    };
-    const cards = [
-      makeCard({ id: 'card_1', columnId: 'col_1', content: 'CI flakiness', groupId: 'group_1', votes: 1 }),
-      makeCard({ id: 'card_2', columnId: 'col_1', content: 'Flaky CI checks', groupId: 'group_1', isMine: true }),
-    ];
-    const board = makeBoardView({ cards, groups: [group], isFacilitator: true });
-    const { dispatchCommand } = createFakeBoardDispatcher(board);
-    const view = render(() => (
-      <BoardWorkspace board={board} boardId={board.id} homeHref="/" dispatchCommand={dispatchCommand} />
-    ));
-    flush();
-
-    const wentWell = view.getByRole('region', { name: 'Went Well' });
-    fireEvent.click(within(wentWell).getByRole('button', { name: 'CI stability — Edit Card Group title' }));
-    flush();
-    const groupInput = view.getByRole('textbox', { name: 'Card Group title' });
-    expect(groupInput).toHaveFocus();
-    expect(groupInput).toHaveValue('CI stability');
-    expect(groupInput).toHaveProperty('selectionStart', 0);
-    expect(groupInput).toHaveProperty('selectionEnd', 12);
-    fireEvent.input(groupInput, { target: { value: 'CI wins' } });
-    flush();
-    fireEvent.focusOut(groupInput);
-    await flushPromises();
-
-    expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'group:rename',
-      groupId: 'group_1', title: 'CI wins'
-    });
-    expect(view.queryByRole('textbox', { name: 'Card Group title' })).toBeNull();
-    expect(within(wentWell).getByRole('button', { name: 'CI wins — Edit Card Group title' })).toHaveFocus();
-  });
-
   it('saves the Card text on blur and returns focus to the Card actions trigger', async () => {
     const board = makeBoardView({ cards: [makeCard({ id: 'blur_card', content: 'Old note' })], isFacilitator: true });
     const { dispatchCommand } = createFakeBoardDispatcher(board);
@@ -6184,43 +5460,10 @@ describe('<BoardWorkspace />', () => {
     expect(missingView.queryByText('Claiming Facilitator access…')).not.toBeInTheDocument();
   });
 
-  it('renders a single inline alert with the server reason on failed Card ungroup and Action Item updates without triggering the global banner', async () => {
-    const groupedCard = makeCard({
-      id: 'card_grouped',
-      columnId: 'col_1',
-      groupId: 'group_1',
-      content: 'Grouped note',
-      isMine: true,
-    });
-    const peerCard = makeCard({
-      id: 'card_peer',
-      columnId: 'col_1',
-      groupId: 'group_1',
-      content: 'Peer note',
-      isMine: true,
-    });
-    const board = makeBoardView({
-      isFacilitator: true,
-      groups: [
-        {
-          id: 'group_1',
-          columnId: 'col_1',
-          title: 'Cluster',
-          cardIds: ['card_grouped', 'card_peer'],
-          votes: 0,
-          myVotes: 0,
-          createdAt: Date.now(),
-        },
-      ],
-      cards: [groupedCard, peerCard],
-    });
+  it('renders a single inline alert with the server reason on failed Action Item updates without triggering the global banner', async () => {
+    const board = makeBoardView({ cards: [makeCard({ content: 'My note' })] });
     const { dispatchCommand } = createFakeBoardDispatcher(board);
     dispatchCommand
-      .mockResolvedValueOnce({
-        ok: false,
-        code: 'VALIDATION_ERROR',
-        message: 'Card Group changed while ungrouping.',
-      })
       .mockResolvedValueOnce({
         ok: false,
         code: 'FORBIDDEN',
@@ -6232,15 +5475,8 @@ describe('<BoardWorkspace />', () => {
     ));
     flush();
 
-    const cardEl = view.getByText('Grouped note').closest('article')!;
+    const cardEl = view.getByText('My note').closest('article')!;
     const cardScope = within(cardEl);
-    fireEvent.click(cardScope.getByRole('button', { name: 'Card actions' }));
-    flush();
-    fireEvent.click(cardScope.getByRole('menuitem', { name: 'Ungroup Card' }));
-    await flushPromises();
-    expect(view.getAllByRole('alert')).toHaveLength(1);
-    expect(cardScope.getByRole('alert')).toHaveTextContent('Card Group changed while ungrouping.');
-
     fireEvent.click(cardScope.getByRole('button', { name: 'Card actions' }));
     flush();
     fireEvent.click(cardScope.getByRole('menuitem', { name: 'Flag as Action Item' }));

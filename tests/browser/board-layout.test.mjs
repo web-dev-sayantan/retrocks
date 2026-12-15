@@ -160,7 +160,7 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
     assert.deepEqual(await geometry(titleRow, filter, shortCard), before);
   }
 
-  // Column & Card Group inline title edits stay zero-layout-shift
+  // Column inline title edits stay zero-layout-shift
   const columnName = page.getByRole('button', { name: 'Went Well', exact: true });
   const columnEditor = page.getByRole('textbox', { name: 'Column title', exact: true });
   const columnOptions = page.getByRole('button', { name: 'Column options for Went Well', exact: true });
@@ -194,28 +194,6 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
       await opener.and(page.locator(':focus')).waitFor();
       assert.deepEqual(await settledViewportPosition(shortCard), beforeCol, 'Cancelling Column rename preserves Card and viewport position');
     }
-  }
-
-  await shortCard.getByRole('button', { name: 'Card actions' }).click();
-  await page.getByRole('menuitem', { name: /Group with/ }).press('ArrowRight');
-  await page.getByRole('menuitem', { name: /Review deployment/ }).click();
-  const group = page.locator('[data-group-id]');
-  await group.waitFor();
-  const groupEditor = group.getByRole('textbox', { name: 'Card Group title', exact: true });
-  for (const width of [390, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    const groupedPositions = await geometry(group, shortCard, longCard);
-    await group.getByRole('button', { name: /Edit Card Group title/ }).click();
-    await groupEditor.waitFor();
-    await assertAlignedRenameControls(
-      groupEditor,
-      group.getByRole('button', { name: 'Save Card Group title', exact: true }),
-      group.getByRole('button', { name: 'Cancel Card Group rename', exact: true }),
-    );
-    assert.deepEqual(await geometry(group, shortCard, longCard), groupedPositions);
-    await groupEditor.press('Escape');
-    await groupEditor.waitFor({ state: 'hidden' });
-    assert.deepEqual(await geometry(group, shortCard, longCard), groupedPositions);
   }
 
   // Private Mode swaps primary CTA emphasis to Reveal All and shows full card-mimicking redacted skeletons with uniform height
@@ -260,7 +238,7 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
     await dialog.getByRole('button', { name: 'Add column', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
   }
-  const [groupRow, reactedRow, actionRow] = await geometry(group, improveCard, actionCard);
-  assert.deepEqual(groupRow, reactedRow, 'Horizontal scrolling Columns align a Card Group with its row');
-  assert.deepEqual(groupRow, actionRow, 'Horizontal scrolling Columns align Action Items with their row');
+  const [cardRow, reactedRow, actionRow] = await geometry(longCard, improveCard, actionCard);
+  assert.deepEqual(cardRow, reactedRow, 'Horizontal scrolling Columns align a Card with its row');
+  assert.deepEqual(cardRow, actionRow, 'Horizontal scrolling Columns align Action Items with their row');
 });

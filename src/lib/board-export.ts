@@ -30,7 +30,6 @@ export interface BoardExportJson {
     isBlurred: boolean;
     blindVoting: boolean;
     isLocked: boolean;
-    allowParticipantGroup: boolean;
     voteLimit: number | null;
     maxVotesPerCard: number | null;
     version: number;
@@ -46,18 +45,9 @@ export interface BoardExportJson {
     isActionColumn: boolean;
     cardCount: number;
   }>;
-  groups: Array<{
-    id: string;
-    columnId: string;
-    title: string;
-    redacted: boolean;
-    cardIds: string[];
-    votes: number | null;
-  }>;
   cards: Array<{
     id: string;
     columnId: string;
-    groupId: string | null;
     content: string;
     redacted: boolean;
     isActionItem: boolean;
@@ -111,13 +101,11 @@ export function buildExportUrl(boardId: string, format: ExportFormat): string {
 }
 
 type ExportCard = BoardExportJson['cards'][number];
-type ExportGroup = BoardExportJson['groups'][number];
 
 function prepareExportCard(card: CardViewDTO, blindVoting: boolean): ExportCard {
   return {
     id: card.id,
     columnId: card.columnId,
-    groupId: card.groupId,
     content: card.redacted ? REDACTED_CARD_PLACEHOLDER : card.content,
     redacted: card.redacted,
     isActionItem: !card.redacted && card.isActionItem,
@@ -137,23 +125,7 @@ function prepareExportCard(card: CardViewDTO, blindVoting: boolean): ExportCard 
 
 export function prepareBoardExport(board: BoardViewDTO) {
   const cards = board.cards.map((card) => prepareExportCard(card, board.blindVoting));
-  const cardsByGroup = Map.groupBy(cards, (card) => card.groupId);
   const cardsByColumn = Map.groupBy(cards, (card) => card.columnId);
-  const ownGroupVotes = new Map<string, number>();
-  const groups: ExportGroup[] = board.groups.map((group) => {
-    const members = cardsByGroup.get(group.id) ?? [];
-    const redacted = Boolean(group.redacted) || members.some((card) => card.redacted);
-    if (!redacted) ownGroupVotes.set(group.id, group.myVotes);
-    return {
-      id: group.id,
-      columnId: group.columnId,
-      title: redacted ? '' : group.title,
-      redacted,
-      cardIds: [...group.cardIds],
-      votes: board.blindVoting || redacted ? null : group.votes,
-    };
-  });
-  const groupsByColumn = Map.groupBy(groups, (group) => group.columnId);
   const actionItems: BoardExportJson['actionItems'] = [];
   const columns = [...board.columns].sort((a, b) => a.position - b.position).map((column) => {
     const columnCards = cardsByColumn.get(column.id) ?? [];
@@ -178,12 +150,7 @@ export function prepareBoardExport(board: BoardViewDTO) {
         isActionColumn: column.isActionColumn,
         cardCount: column.cardCount,
       },
-      cards: columnCards.filter((card) => card.groupId === null),
-      groups: (groupsByColumn.get(column.id) ?? []).flatMap((group) => {
-        const members = (cardsByGroup.get(group.id) ?? []).filter((card) => card.columnId === column.id);
-        const heading = group.redacted ? REDACTED_CARD_PLACEHOLDER : group.title.trim() || 'Card Group';
-        return members.length ? [{ group, heading, cards: members }] : [];
-      }),
+      cards: columnCards,
     };
   });
 
@@ -196,7 +163,6 @@ export function prepareBoardExport(board: BoardViewDTO) {
       isBlurred: board.isBlurred,
       blindVoting: board.blindVoting,
       isLocked: board.isLocked,
-      allowParticipantGroup: board.allowParticipantGroup,
       voteLimit: board.voteLimit,
       maxVotesPerCard: board.maxVotesPerCard,
       version: board.version,
@@ -205,11 +171,9 @@ export function prepareBoardExport(board: BoardViewDTO) {
       lastActiveAt: board.lastActiveAt,
     },
     columns,
-    groups,
     cards,
     actionItems,
     ownCardVotes: new Map(board.cards.filter((card) => !card.redacted).map((card) => [card.id, card.myVotes])),
-    ownGroupVotes,
   };
 }
 
@@ -242,38 +206,26 @@ export function formatBoardMarkdown(board: BoardViewDTO): string {
     lines.push(subtitle);
   }
 
-  for (const { column, groups, cards } of document.columns) {
+  for (const { column, cards } of document.columns) {
     lines.push('');
     lines.push(`## ${column.title}`);
 
-    if (groups.length === 0 && cards.length === 0) {
+    if (cards.length === 0) {
       lines.push('');
       lines.push('_No Cards_');
       continue;
     }
 
-    for (const { group, heading, cards: memberCards } of groups) {
-      lines.push('');
-      lines.push(`### ${heading}${formatVotesSuffix(group.votes)}`);
-      lines.push('');
-      for (const card of memberCards) {
-        lines.push(formatIndentedBullet(card.content, '- ', '  '));
-        appendCardCommentsMarkdown(lines, card);
-      }
-    }
-
-    if (cards.length > 0) {
-      lines.push('');
-      for (const card of cards) {
-        const contentLines = card.content.replace(/\r\n?/g, '\n').split('\n');
-        const firstLine = `${contentLines[0]}${formatVotesSuffix(card.votes)}`;
-        const formatted = [
-          `- ${firstLine}`,
-          ...contentLines.slice(1).map((line) => `  ${line}`),
-        ].join('\n');
-        lines.push(formatted);
-        appendCardCommentsMarkdown(lines, card);
-      }
+    lines.push('');
+    for (const card of cards) {
+      const contentLines = card.content.replace(/\r\n?/g, '\n').split('\n');
+      const firstLine = `${contentLines[0]}${formatVotesSuffix(card.votes)}`;
+      const formatted = [
+        `- ${firstLine}`,
+        ...contentLines.slice(1).map((line) => `  ${line}`),
+      ].join('\n');
+      lines.push(formatted);
+      appendCardCommentsMarkdown(lines, card);
     }
   }
 
@@ -315,7 +267,6 @@ function formatReactionsSummary(reactions: CardViewDTO['reactions']): string {
 export function formatBoardCsv(board: BoardViewDTO): string {
   const header = [
     'Column',
-    'Group',
     'Card',
     'Redacted',
     'Votes',
@@ -330,19 +281,18 @@ export function formatBoardCsv(board: BoardViewDTO): string {
   const rows: string[][] = [header];
   const document = prepareBoardExport(board);
 
-  function appendCard(columnTitle: string, groupTitle: string, card: ExportCard, votes: number | null): void {
+  function appendCard(columnTitle: string, card: ExportCard): void {
     const createdAt = new Date(card.createdAt).toISOString();
     if (card.redacted) {
-      rows.push([columnTitle, groupTitle, card.content, 'Yes', '', '', '', '', '', '', createdAt]);
+      rows.push([columnTitle, card.content, 'Yes', '', '', '', '', '', '', createdAt]);
       return;
     }
 
     rows.push([
       columnTitle,
-      groupTitle,
       card.content,
       'No',
-      votes === null ? '' : String(votes),
+      card.votes === null ? '' : String(card.votes),
       card.isActionItem ? 'Yes' : 'No',
       card.isActionItem ? (card.actionDone ? 'Done' : 'Open') : '',
       card.isActionItem ? card.actionOwner : '',
@@ -352,11 +302,8 @@ export function formatBoardCsv(board: BoardViewDTO): string {
     ]);
   }
 
-  for (const { column, groups, cards } of document.columns) {
-    for (const { group, heading, cards: members } of groups) {
-      for (const card of members) appendCard(column.title, heading, card, group.votes);
-    }
-    for (const card of cards) appendCard(column.title, '', card, card.votes);
+  for (const { column, cards } of document.columns) {
+    for (const card of cards) appendCard(column.title, card);
   }
 
   const csvBody = rows
@@ -375,7 +322,6 @@ export function buildBoardExportJson(
     exportedAt,
     board: document.board,
     columns: document.columns.map(({ column }) => column),
-    groups: document.groups,
     cards: document.cards,
     actionItems: document.actionItems,
   };

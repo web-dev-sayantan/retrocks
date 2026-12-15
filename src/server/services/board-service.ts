@@ -327,8 +327,6 @@ function toStoreMutationCommand(
       return { ...command, id: generateEntityId() };
     case 'column:add':
       return { ...command, id: generateEntityId() };
-    case 'group:merge':
-      return { ...command, groupId: generateEntityId() };
     case 'board:rename':
     case 'timer:update':
     case 'board:set-private-mode':
@@ -342,10 +340,6 @@ function toStoreMutationCommand(
     case 'column:update':
     case 'column:reorder':
     case 'column:delete':
-    case 'group:rename':
-    case 'group:ungroup':
-    case 'group:dissolve':
-    case 'group:move':
     case 'vote:change':
     case 'voting:configure':
     case 'voting:reset':

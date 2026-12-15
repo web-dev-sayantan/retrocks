@@ -25,12 +25,7 @@ function makeColumnView(
     id: column.id,
     column: { ...column, cardCount: cards.length },
     cards,
-    groups: [],
-    items: cards.map((card) => ({
-      kind: 'card' as const,
-      key: `card:${card.id}`,
-      card,
-    })),
+    allCards: cards,
     visibleCardCount: cards.length,
     totalCardCount: cards.length,
   };
@@ -87,7 +82,7 @@ describe('<ColumnPanel />', () => {
 
     // Nested Card Vote and detail drawer delegate through workspace context
     fireEvent.click(getByRole('button', { name: 'Cast Vote' }));
-    expect(onVote).toHaveBeenCalledWith('card', 'card_1', 1);
+    expect(onVote).toHaveBeenCalledWith('card_1', 1);
 
     const detailTrigger = getByRole('button', { name: 'Open Card details' });
     fireEvent.click(detailTrigger);

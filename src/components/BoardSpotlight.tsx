@@ -1,4 +1,4 @@
-import { For, Show, createMemo } from 'solid-js';
+import { Show, createMemo } from 'solid-js';
 
 import type { BoardViewDTO } from '../lib/board-types';
 
@@ -11,20 +11,14 @@ export default function BoardSpotlight(props: {
   onToggleFollowing: () => void;
   onEnd: () => void;
 }) {
-  const group = createMemo(() => {
-    const target = props.board.facilitation.spotlight;
-    if (target?.type !== 'group') return undefined;
-    return props.board.groups.find((group) => group.id === target.id && !group.redacted);
-  });
-  const cards = createMemo(() => {
-    const target = props.board.facilitation.spotlight;
-    if (!target) return [];
-    const ids = target.type === 'card' ? [target.id] : group()?.cardIds ?? [];
-    return props.board.cards.filter((card) => !card.redacted && ids.includes(card.id));
+  const card = createMemo(() => {
+    const cardId = props.board.facilitation.spotlight;
+    if (cardId === null) return undefined;
+    return props.board.cards.find((item) => item.id === cardId && !item.redacted);
   });
 
   return (
-    <Show when={props.board.facilitation.spotlight}>
+    <Show when={card()}>
       <section aria-label="Spotlight" class="mb-5 rounded-lg border border-border bg-surface px-4 py-4 sm:px-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h2 class="text-base font-semibold text-text">Spotlight</h2>
@@ -40,14 +34,7 @@ export default function BoardSpotlight(props: {
           </div>
         </div>
         <Show when={props.following}>
-          <Show when={group()}>
-            {(topic) => <h3 class="mt-5 text-lg font-semibold wrap-anywhere text-text">{topic().title || 'Card Group'}</h3>}
-          </Show>
-          <ul class="mt-3 max-w-3xl divide-y divide-border">
-            <For each={cards()}>
-              {(card) => <li class="py-3 text-base leading-relaxed whitespace-pre-wrap wrap-anywhere text-text">{card.content}</li>}
-            </For>
-          </ul>
+          <p class="mt-3 max-w-3xl py-3 text-base leading-relaxed whitespace-pre-wrap wrap-anywhere text-text">{card()?.content}</p>
         </Show>
       </section>
     </Show>

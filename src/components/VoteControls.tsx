@@ -13,14 +13,13 @@ const buttonClass = [
 ];
 
 export default function VoteControls(props: {
-  target: Pick<CardViewDTO, 'id' | 'myVotes' | 'votes'>;
-  targetType?: 'card' | 'group';
+  card: Pick<CardViewDTO, 'id' | 'myVotes' | 'votes'>;
   voting: WorkspaceVoting;
   isLocked: boolean;
   disabled?: boolean;
 }) {
-  const myVotes = createMemo(() => latest(() => props.target.myVotes));
-  const votes = createMemo(() => latest(() => props.target.votes));
+  const myVotes = createMemo(() => latest(() => props.card.myVotes));
+  const votes = createMemo(() => latest(() => props.card.votes));
   const canCast = createMemo(() => canCastVote(props.voting, myVotes()));
   const canRemove = createMemo(() => canRemoveVote(myVotes()));
 
@@ -43,7 +42,7 @@ export default function VoteControls(props: {
           class={buttonClass}
           aria-label="Remove Vote"
           disabled={props.disabled || props.voting.pending || !canRemove()}
-          onClick={() => props.voting.onChange(props.targetType ?? 'card', props.target.id, -1)}
+          onClick={() => props.voting.onChange(props.card.id, -1)}
         >
           <LucideIcon icon={Minus} class="size-3.5" strokeWidth={2} />
         </button>
@@ -64,7 +63,7 @@ export default function VoteControls(props: {
           class={buttonClass}
           aria-label="Cast Vote"
           disabled={props.disabled || props.voting.pending || !canCast()}
-          onClick={() => props.voting.onChange(props.targetType ?? 'card', props.target.id, 1)}
+          onClick={() => props.voting.onChange(props.card.id, 1)}
         >
           <LucideIcon icon={Plus} class="size-3.5" strokeWidth={2} />
         </button>

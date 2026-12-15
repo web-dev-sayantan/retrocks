@@ -6,18 +6,13 @@ import {
   decideCardAction,
   decideColumnAction,
   decideCommentDelete,
-  decideGroupAction,
   decideVoteChange,
   type BoardPolicyAction,
-  type BoardPolicyContext,
   type BoardPolicyDecision,
   type CardPolicyAction,
   type CardPolicyFacts,
   type ColumnPolicyAction,
   type CommentDeleteMode,
-  type GroupPolicyAction,
-  type MergeCardFacts,
-  type MergeGroupFacts,
   type VoteDelta,
   type VoteLimitFacts,
   type VoteTargetFacts,
@@ -421,441 +416,6 @@ describe('board-policy', () => {
     });
   });
 
-  describe('Card Group decisions', () => {
-    const makeBoard = (overrides: Partial<BoardPolicyContext> = {}): BoardPolicyContext => ({
-      isFacilitator: false,
-      isLocked: false,
-      isPrivateMode: false,
-      allowParticipantGroup: false,
-      ...overrides,
-    });
-
-    const accessCases: readonly {
-      isFacilitator: boolean;
-      allowParticipantGroup: boolean;
-      isLocked: boolean;
-      expected: BoardPolicyDecision;
-    }[] = [
-      { isFacilitator: false, allowParticipantGroup: false, isLocked: false, expected: deny('grouping-restricted') },
-      { isFacilitator: false, allowParticipantGroup: true, isLocked: false, expected: ALLOW },
-      { isFacilitator: true, allowParticipantGroup: false, isLocked: false, expected: ALLOW },
-      { isFacilitator: true, allowParticipantGroup: true, isLocked: false, expected: ALLOW },
-      { isFacilitator: false, allowParticipantGroup: false, isLocked: true, expected: deny('board-locked') },
-      { isFacilitator: false, allowParticipantGroup: true, isLocked: true, expected: deny('board-locked') },
-      { isFacilitator: true, allowParticipantGroup: true, isLocked: true, expected: deny('board-locked') },
-    ];
-
-    it.each(accessCases)(
-      'group:manage-access (facilitator=$isFacilitator, allowParticipantGroup=$allowParticipantGroup, locked=$isLocked) -> $expected',
-      ({ isFacilitator, allowParticipantGroup, isLocked, expected }) => {
-        expect(
-          decideGroupAction(
-            makeBoard({ isFacilitator, allowParticipantGroup, isLocked }),
-            { type: 'group:manage-access' },
-          ),
-        ).toEqual(expected);
-      },
-    );
-
-    const groupManageCases: readonly {
-      type: 'group:rename' | 'group:move' | 'group:dissolve';
-      board: BoardPolicyContext;
-      allCardsAreMine: boolean;
-      isRedacted?: boolean;
-      expected: BoardPolicyDecision;
-    }[] = (['group:rename', 'group:move', 'group:dissolve'] as const).flatMap((type) => [
-      { type, board: makeBoard({ isFacilitator: true }), allCardsAreMine: false, expected: ALLOW },
-      { type, board: makeBoard({ allowParticipantGroup: true }), allCardsAreMine: false, expected: ALLOW },
-      { type, board: makeBoard(), allCardsAreMine: true, expected: deny('grouping-restricted') },
-      // Private Mode blocks mixed-authorship Card Groups even for Facilitators
-      { type, board: makeBoard({ isFacilitator: true, isPrivateMode: true }), allCardsAreMine: true, expected: ALLOW },
-      { type, board: makeBoard({ isFacilitator: true, isPrivateMode: true }), allCardsAreMine: false, expected: deny('private-mode-restricted') },
-      { type, board: makeBoard({ allowParticipantGroup: true, isPrivateMode: true }), allCardsAreMine: true, expected: ALLOW },
-      { type, board: makeBoard({ allowParticipantGroup: true, isPrivateMode: true }), allCardsAreMine: false, expected: deny('private-mode-restricted') },
-      // Redacted Card Group fallback
-      { type, board: makeBoard({ isFacilitator: true }), allCardsAreMine: true, isRedacted: true, expected: deny('private-mode-restricted') },
-      // Precedence: board-locked > grouping-restricted > private-mode-restricted
-      { type, board: makeBoard({ isPrivateMode: true }), allCardsAreMine: false, expected: deny('grouping-restricted') },
-      { type, board: makeBoard({ isLocked: true, isPrivateMode: true }), allCardsAreMine: false, expected: deny('board-locked') },
-    ]);
-
-    it.each(groupManageCases)(
-      '$type (facilitator=$board.isFacilitator, allowPart=$board.allowParticipantGroup, locked=$board.isLocked, private=$board.isPrivateMode, allMine=$allCardsAreMine, redacted=$isRedacted) -> $expected',
-      ({ type, board, allCardsAreMine, isRedacted, expected }) => {
-        expect(
-          decideGroupAction(board, { type, group: { allCardsAreMine, isRedacted } }),
-        ).toEqual(expected);
-      },
-    );
-
-    const ungroupCases: readonly {
-      label: string;
-      board: BoardPolicyContext;
-      action: Extract<GroupPolicyAction, { type: 'group:ungroup' }>;
-      expected: BoardPolicyDecision;
-    }[] = [
-      {
-        label: 'unlocked Facilitator ungroups any Card outside Private Mode',
-        board: makeBoard({ isFacilitator: true }),
-        action: { type: 'group:ungroup', card: { isMine: false }, group: { allCardsAreMine: false } },
-        expected: ALLOW,
-      },
-      {
-        label: 'unlocked Participant with allowParticipantGroup ungroups outside Private Mode',
-        board: makeBoard({ allowParticipantGroup: true }),
-        action: { type: 'group:ungroup', card: { isMine: false }, group: { allCardsAreMine: false } },
-        expected: ALLOW,
-      },
-      {
-        label: 'unlocked Participant without allowParticipantGroup is denied',
-        board: makeBoard({ allowParticipantGroup: false }),
-        action: { type: 'group:ungroup', card: { isMine: true }, group: { allCardsAreMine: true } },
-        expected: deny('grouping-restricted'),
-      },
-      {
-        label: 'Private Mode: ungrouping own Card from an all-mine Card Group is allowed for Facilitator',
-        board: makeBoard({ isFacilitator: true, isPrivateMode: true }),
-        action: { type: 'group:ungroup', card: { isMine: true }, group: { allCardsAreMine: true } },
-        expected: ALLOW,
-      },
-      {
-        label: 'Private Mode: ungrouping own Card from an all-mine Card Group is allowed for Participant with allowParticipantGroup',
-        board: makeBoard({ allowParticipantGroup: true, isPrivateMode: true }),
-        action: { type: 'group:ungroup', card: { isMine: true }, group: { allCardsAreMine: true } },
-        expected: ALLOW,
-      },
-      {
-        label: 'Private Mode unified whole-Group rule: Participant cannot ungroup own Card from mixed-authorship Card Group',
-        board: makeBoard({ allowParticipantGroup: true, isPrivateMode: true }),
-        action: { type: 'group:ungroup', card: { isMine: true }, group: { allCardsAreMine: false } },
-        expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'Private Mode unified whole-Group rule: Facilitator cannot ungroup own Card from mixed-authorship Card Group',
-        board: makeBoard({ isFacilitator: true, isPrivateMode: true }),
-        action: { type: 'group:ungroup', card: { isMine: true }, group: { allCardsAreMine: false } },
-        expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'Private Mode: redacted Card Group blocks ungrouping even when card.isMine is true',
-        board: makeBoard({ isFacilitator: true }),
-        action: { type: 'group:ungroup', card: { isMine: true }, group: { allCardsAreMine: true, isRedacted: true } },
-        expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'Private Mode: hidden standalone Card fails with private-mode-restricted before card-not-in-group',
-        board: makeBoard({ isFacilitator: true, isPrivateMode: true }),
-        action: { type: 'group:ungroup', card: { isMine: false }, group: null },
-        expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'revealed standalone Card fails with card-not-in-group',
-        board: makeBoard({ isFacilitator: true, isPrivateMode: true }),
-        action: { type: 'group:ungroup', card: { isMine: true }, group: null },
-        expected: deny('card-not-in-group'),
-      },
-      {
-        label: 'pending optimistic Card cannot be ungrouped',
-        board: makeBoard({ isFacilitator: true }),
-        action: { type: 'group:ungroup', card: { isMine: true, isPending: true }, group: { allCardsAreMine: true } },
-        expected: deny('card-pending'),
-      },
-      {
-        label: 'Locked Board precedes grouping-restricted and card checks',
-        board: makeBoard({ isLocked: true }),
-        action: { type: 'group:ungroup', card: { isMine: false, isPending: true }, group: null },
-        expected: deny('board-locked'),
-      },
-    ];
-
-    it.each(ungroupCases)('group:ungroup — $label -> $expected', ({ board, action, expected }) => {
-      expect(decideGroupAction(board, action)).toEqual(expected);
-    });
-
-    const sourceCard = (overrides: Partial<MergeCardFacts> = {}): MergeCardFacts => ({
-      id: 'card-a',
-      columnId: 'col-1',
-      groupId: null,
-      isMine: true,
-      ...overrides,
-    });
-
-    const targetCard = (overrides: Partial<MergeCardFacts> = {}): MergeCardFacts => ({
-      id: 'card-b',
-      columnId: 'col-1',
-      groupId: null,
-      isMine: false,
-      ...overrides,
-    });
-
-    const targetGroup = (overrides: Partial<MergeGroupFacts> = {}): MergeGroupFacts => ({
-      id: 'group-1',
-      columnId: 'col-1',
-      allCardsAreMine: true,
-      ...overrides,
-    });
-
-    const mergeCases: readonly {
-      label: string;
-      board: BoardPolicyContext;
-      action: Extract<GroupPolicyAction, { type: 'group:merge' }>;
-      expected: BoardPolicyDecision;
-    }[] = [
-      // Target Card merges
-      {
-        label: 'Facilitator merges two revealed standalone Cards in same Column',
-        board: makeBoard({ isFacilitator: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard(),
-          target: { kind: 'card', card: targetCard(), group: null },
-        },
-        expected: ALLOW,
-      },
-      {
-        label: 'Participant with allowParticipantGroup merges two revealed standalone Cards',
-        board: makeBoard({ allowParticipantGroup: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard(),
-          target: { kind: 'card', card: targetCard(), group: null },
-        },
-        expected: ALLOW,
-      },
-      {
-        label: 'Participant without allowParticipantGroup cannot merge',
-        board: makeBoard(),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard(),
-          target: { kind: 'card', card: targetCard({ isMine: true }), group: null },
-        },
-        expected: deny('grouping-restricted'),
-      },
-      {
-        label: 'Locked Board blocks merge before role check',
-        board: makeBoard({ isLocked: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard(),
-          target: { kind: 'card', card: targetCard(), group: null },
-        },
-        expected: deny('board-locked'),
-      },
-      {
-        label: 'cannot merge a Card with itself',
-        board: makeBoard({ isFacilitator: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ id: 'card-a' }),
-          target: { kind: 'card', card: targetCard({ id: 'card-a', isMine: true }), group: null },
-        },
-        expected: deny('same-card'),
-      },
-      {
-        label: 'cannot merge Cards from different Columns',
-        board: makeBoard({ isFacilitator: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ columnId: 'col-1' }),
-          target: { kind: 'card', card: targetCard({ columnId: 'col-2' }), group: null },
-        },
-        expected: deny('different-column'),
-      },
-      {
-        label: 'cannot merge pending source Card',
-        board: makeBoard({ isFacilitator: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ isPending: true }),
-          target: { kind: 'card', card: targetCard(), group: null },
-        },
-        expected: deny('card-pending'),
-      },
-      {
-        label: 'cannot merge into pending target Card',
-        board: makeBoard({ isFacilitator: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard(),
-          target: { kind: 'card', card: targetCard({ isPending: true }), group: null },
-        },
-        expected: deny('card-pending'),
-      },
-      {
-        label: 'Private Mode blocks merging hidden source Card even for Facilitator',
-        board: makeBoard({ isFacilitator: true, isPrivateMode: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ isMine: false }),
-          target: { kind: 'card', card: targetCard({ isMine: true }), group: null },
-        },
-        expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'Private Mode blocks merging into hidden target Card even for Facilitator',
-        board: makeBoard({ isFacilitator: true, isPrivateMode: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ isMine: true }),
-          target: { kind: 'card', card: targetCard({ isMine: false }), group: null },
-        },
-        expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'Private Mode allows merging two of actor own Cards',
-        board: makeBoard({ isFacilitator: true, isPrivateMode: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ isMine: true }),
-          target: { kind: 'card', card: targetCard({ isMine: true }), group: null },
-        },
-        expected: ALLOW,
-      },
-      {
-        label: 'Private Mode blocks merging into target Card whose Card Group contains another Participant Card',
-        board: makeBoard({ isFacilitator: true, isPrivateMode: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ isMine: true }),
-          target: {
-            kind: 'card',
-            card: targetCard({ isMine: true, groupId: 'group-1' }),
-            group: targetGroup({ id: 'group-1', allCardsAreMine: false }),
-          },
-        },
-        expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'cannot merge into target Card already in the same Card Group',
-        board: makeBoard({ isFacilitator: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ groupId: 'group-1' }),
-          target: {
-            kind: 'card',
-            card: targetCard({ groupId: 'group-1' }),
-            group: targetGroup({ id: 'group-1' }),
-          },
-        },
-        expected: deny('already-in-group'),
-      },
-
-      // Target Card Group merges (including Card "Group with..." submenu filtering)
-      {
-        label: 'Facilitator merges own Card into all-mine Card Group in Private Mode',
-        board: makeBoard({ isFacilitator: true, isPrivateMode: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ isMine: true }),
-          target: { kind: 'group', group: targetGroup({ allCardsAreMine: true }) },
-        },
-        expected: ALLOW,
-      },
-      {
-        label: 'Private Mode blocks merging into mixed-authorship Card Group',
-        board: makeBoard({ isFacilitator: true, isPrivateMode: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ isMine: true }),
-          target: { kind: 'group', group: targetGroup({ allCardsAreMine: false }) },
-        },
-        expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'redacted Card Group target is rejected (filters out redacted groups in submenu)',
-        board: makeBoard({ isFacilitator: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ isMine: true }),
-          target: { kind: 'group', group: targetGroup({ allCardsAreMine: true, isRedacted: true }) },
-        },
-        expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'cannot merge Card into Card Group in a different Column (precedes group privacy)',
-        board: makeBoard({ isFacilitator: true, isPrivateMode: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ columnId: 'col-1', isMine: true }),
-          target: { kind: 'group', group: targetGroup({ columnId: 'col-2', allCardsAreMine: false }) },
-        },
-        expected: deny('different-column'),
-      },
-      {
-        label: 'cannot merge Card into Card Group it already belongs to',
-        board: makeBoard({ isFacilitator: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ groupId: 'group-1' }),
-          target: { kind: 'group', group: targetGroup({ id: 'group-1' }) },
-        },
-        expected: deny('already-in-group'),
-      },
-
-      // Source Card Group Private Mode protection (prevents bypassing group:ungroup via group:merge)
-      {
-        label: 'Private Mode blocks Participant from merging own Card out of mixed-authorship Card Group into standalone Card',
-        board: makeBoard({ allowParticipantGroup: true, isPrivateMode: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ groupId: 'group-mixed', isMine: true }),
-          sourceGroup: { allCardsAreMine: false },
-          target: { kind: 'card', card: targetCard({ isMine: true }), group: null },
-        },
-        expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'Private Mode blocks Facilitator from merging own Card out of mixed-authorship Card Group into all-mine Card Group',
-        board: makeBoard({ isFacilitator: true, isPrivateMode: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ groupId: 'group-mixed', isMine: true }),
-          sourceGroup: { allCardsAreMine: false },
-          target: { kind: 'group', group: targetGroup({ id: 'group-own', allCardsAreMine: true }) },
-        },
-        expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'redacted source Card Group blocks merging own Card out of it',
-        board: makeBoard({ isFacilitator: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ groupId: 'group-redacted', isMine: true }),
-          sourceGroup: { allCardsAreMine: true, isRedacted: true },
-          target: { kind: 'card', card: targetCard({ isMine: true }), group: null },
-        },
-        expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'Private Mode allows merging own Card out of all-mine Card Group into own standalone Card',
-        board: makeBoard({ allowParticipantGroup: true, isPrivateMode: true }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ groupId: 'group-own', isMine: true }),
-          sourceGroup: { allCardsAreMine: true },
-          target: { kind: 'card', card: targetCard({ isMine: true }), group: null },
-        },
-        expected: ALLOW,
-      },
-      {
-        label: 'outside Private Mode, merging own Card out of mixed-authorship Card Group is allowed',
-        board: makeBoard({ allowParticipantGroup: true, isPrivateMode: false }),
-        action: {
-          type: 'group:merge',
-          sourceCard: sourceCard({ groupId: 'group-mixed', isMine: true }),
-          sourceGroup: { allCardsAreMine: false },
-          target: { kind: 'card', card: targetCard({ isMine: false }), group: null },
-        },
-        expected: ALLOW,
-      },
-    ];
-
-    it.each(mergeCases)('group:merge — $label -> $expected', ({ board, action, expected }) => {
-      expect(decideGroupAction(board, action)).toEqual(expected);
-    });
-  });
-
   describe('Comment deletion decisions', () => {
     const cases: readonly {
       label: string;
@@ -991,20 +551,9 @@ describe('board-policy', () => {
 
   describe('Vote decisions', () => {
     const cardTarget = (
-      overrides: Partial<Extract<VoteTargetFacts, { kind: 'card' }>> = {},
-    ): Extract<VoteTargetFacts, { kind: 'card' }> => ({
-      kind: 'card',
+      overrides: Partial<VoteTargetFacts> = {},
+    ): VoteTargetFacts => ({
       isMine: false,
-      groupId: null,
-      myVotes: 0,
-      ...overrides,
-    });
-
-    const groupTarget = (
-      overrides: Partial<Extract<VoteTargetFacts, { kind: 'group' }>> = {},
-    ): Extract<VoteTargetFacts, { kind: 'group' }> => ({
-      kind: 'group',
-      allCardsAreMine: false,
       myVotes: 0,
       ...overrides,
     });
@@ -1024,74 +573,68 @@ describe('board-policy', () => {
       delta: VoteDelta;
       expected: BoardPolicyDecision;
     }[] = [
-      // Standalone Card casting (+1)
+      // Casting a Vote (+1)
       {
-        label: 'standalone Card +1 with unlimited Votes',
+        label: 'Card +1 with unlimited Votes',
         isLocked: false, isPrivateMode: false, target: cardTarget(), voting: limits(), delta: 1, expected: ALLOW,
       },
       {
-        label: 'standalone Card +1 within per-Card cap and Board balance',
+        label: 'Card +1 within per-Card cap and Board balance',
         isLocked: false, isPrivateMode: false, target: cardTarget({ myVotes: 0 }),
         voting: limits({ maxVotesPerCard: 1, remainingVotes: 1 }), delta: 1, expected: ALLOW,
       },
       {
-        label: 'standalone Card +1 blocked when per-Card cap reached',
+        label: 'Card +1 blocked when per-Card cap reached',
         isLocked: false, isPrivateMode: false, target: cardTarget({ myVotes: 1 }),
         voting: limits({ maxVotesPerCard: 1, remainingVotes: 5 }), delta: 1, expected: deny('target-vote-limit-reached'),
       },
       {
-        label: 'standalone Card +1 blocked when grandfathered Votes exceed lowered per-Card cap',
+        label: 'Card +1 blocked when grandfathered Votes exceed lowered per-Card cap',
         isLocked: false, isPrivateMode: false, target: cardTarget({ myVotes: 2 }),
         voting: limits({ maxVotesPerCard: 1, remainingVotes: 5 }), delta: 1, expected: deny('target-vote-limit-reached'),
       },
       {
-        label: 'standalone Card +1 checks per-Card cap before Board Vote balance',
+        label: 'Card +1 checks per-Card cap before Board Vote balance',
         isLocked: false, isPrivateMode: false, target: cardTarget({ myVotes: 1 }),
         voting: limits({ maxVotesPerCard: 1, remainingVotes: 0 }), delta: 1, expected: deny('target-vote-limit-reached'),
       },
       {
-        label: 'standalone Card +1 blocked when Board Vote balance is 0',
+        label: 'Card +1 blocked when Board Vote balance is 0',
         isLocked: false, isPrivateMode: false, target: cardTarget({ myVotes: 0 }),
         voting: limits({ maxVotesPerCard: null, remainingVotes: 0 }), delta: 1, expected: deny('board-vote-limit-reached'),
       },
       {
-        label: 'standalone Card +1 blocked when lowered Board voteLimit makes remainingVotes negative',
+        label: 'Card +1 blocked when lowered Board voteLimit makes remainingVotes negative',
         isLocked: false, isPrivateMode: false, target: cardTarget({ myVotes: 0 }),
         voting: limits({ maxVotesPerCard: null, remainingVotes: -2 }), delta: 1, expected: deny('board-vote-limit-reached'),
       },
 
-      // Standalone Card removal (-1)
+      // Removing a Vote (-1)
       {
-        label: 'standalone Card -1 allowed when actor has cast Votes even if Board balance is 0 and grandfathered over cap',
+        label: 'Card -1 allowed when actor has cast Votes even if Board balance is 0 and grandfathered over cap',
         isLocked: false, isPrivateMode: false, target: cardTarget({ myVotes: 2 }),
         voting: limits({ maxVotesPerCard: 1, remainingVotes: 0 }), delta: -1, expected: ALLOW,
       },
       {
-        label: 'standalone Card -1 denied when actor has 0 Votes on this Card',
+        label: 'Card -1 denied when actor has 0 Votes on this Card',
         isLocked: false, isPrivateMode: false, target: cardTarget({ myVotes: 0 }),
         voting: limits(), delta: -1, expected: deny('no-votes-to-remove'),
       },
 
-      // Standalone Card privacy, grouped-Card routing, pending, and Locked precedence
       {
-        label: 'Private Mode allows voting on own standalone Card',
+        label: 'Private Mode allows voting on own Card',
         isLocked: false, isPrivateMode: true, target: cardTarget({ isMine: true }),
         voting: limits(), delta: 1, expected: ALLOW,
       },
       {
-        label: 'Private Mode blocks voting on another Participant Card before grouped-Card routing',
-        isLocked: false, isPrivateMode: true, target: cardTarget({ isMine: false, groupId: 'g-1' }),
+        label: 'Private Mode blocks voting on another Participant Card',
+        isLocked: false, isPrivateMode: true, target: cardTarget({ isMine: false }),
         voting: limits(), delta: 1, expected: deny('private-mode-restricted'),
       },
       {
         label: 'redacted Card blocks voting',
         isLocked: false, isPrivateMode: false, target: cardTarget({ isMine: true, isRedacted: true }),
         voting: limits(), delta: 1, expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'revealed grouped Card redirects Votes to its Card Group',
-        isLocked: false, isPrivateMode: false, target: cardTarget({ groupId: 'g-1', myVotes: 1 }),
-        voting: limits(), delta: -1, expected: deny('card-in-group'),
       },
       {
         label: 'pending optimistic Card blocks voting (+1 and -1)',
@@ -1102,53 +645,6 @@ describe('board-policy', () => {
         label: 'Locked Board blocks Card voting before pending and Private Mode',
         isLocked: true, isPrivateMode: true, target: cardTarget({ isMine: false, isPending: true }),
         voting: limits(), delta: 1, expected: deny('board-locked'),
-      },
-
-      // Card Group voting (+1 and -1)
-      {
-        label: 'Card Group +1 allowed outside Private Mode',
-        isLocked: false, isPrivateMode: false, target: groupTarget({ allCardsAreMine: false, myVotes: 0 }),
-        voting: limits({ maxVotesPerCard: 1, remainingVotes: 3 }), delta: 1, expected: ALLOW,
-      },
-      {
-        label: 'Card Group +1 blocked when combined Votes reach maxVotesPerCard',
-        isLocked: false, isPrivateMode: false, target: groupTarget({ myVotes: 1 }),
-        voting: limits({ maxVotesPerCard: 1, remainingVotes: 3 }), delta: 1, expected: deny('target-vote-limit-reached'),
-      },
-      {
-        label: 'Card Group +1 blocked when remaining Board Votes is 0',
-        isLocked: false, isPrivateMode: false, target: groupTarget({ myVotes: 0 }),
-        voting: limits({ maxVotesPerCard: null, remainingVotes: 0 }), delta: 1, expected: deny('board-vote-limit-reached'),
-      },
-      {
-        label: 'Card Group -1 allowed when actor has combined Votes (direct or member)',
-        isLocked: false, isPrivateMode: false, target: groupTarget({ myVotes: 1 }),
-        voting: limits({ maxVotesPerCard: 1, remainingVotes: 0 }), delta: -1, expected: ALLOW,
-      },
-      {
-        label: 'Card Group -1 denied when actor has 0 combined Votes',
-        isLocked: false, isPrivateMode: false, target: groupTarget({ myVotes: 0 }),
-        voting: limits(), delta: -1, expected: deny('no-votes-to-remove'),
-      },
-      {
-        label: 'Private Mode allows voting on all-mine Card Group',
-        isLocked: false, isPrivateMode: true, target: groupTarget({ allCardsAreMine: true }),
-        voting: limits(), delta: 1, expected: ALLOW,
-      },
-      {
-        label: 'Private Mode blocks voting on mixed-authorship Card Group',
-        isLocked: false, isPrivateMode: true, target: groupTarget({ allCardsAreMine: false }),
-        voting: limits(), delta: 1, expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'redacted Card Group blocks voting',
-        isLocked: false, isPrivateMode: false, target: groupTarget({ allCardsAreMine: true, isRedacted: true }),
-        voting: limits(), delta: 1, expected: deny('private-mode-restricted'),
-      },
-      {
-        label: 'Locked Board blocks Card Group voting before Private Mode',
-        isLocked: true, isPrivateMode: true, target: groupTarget({ allCardsAreMine: false }),
-        voting: limits(), delta: -1, expected: deny('board-locked'),
       },
     ];
 
@@ -1165,7 +661,7 @@ describe('board-policy', () => {
       ).toEqual(expected);
     });
 
-    it('resolves lazy remainingVotes callback only on +1 after lock, privacy, routing, and per-target cap pass', () => {
+    it('resolves lazy remainingVotes callback only on +1 after lock, privacy, and per-Card cap pass', () => {
       const getRemaining = vi.fn(() => 0);
 
       // Not called on -1
@@ -1201,18 +697,7 @@ describe('board-policy', () => {
       ).toEqual(deny('private-mode-restricted'));
       expect(getRemaining).not.toHaveBeenCalled();
 
-      // Not called when grouped Card redirects to Group
-      expect(
-        decideVoteChange(
-          { isLocked: false, isPrivateMode: false },
-          cardTarget({ groupId: 'g-1' }),
-          { maxVotesPerCard: null, remainingVotes: getRemaining },
-          1,
-        ),
-      ).toEqual(deny('card-in-group'));
-      expect(getRemaining).not.toHaveBeenCalled();
-
-      // Not called when per-target cap already denies
+      // Not called when per-Card cap already denies
       expect(
         decideVoteChange(
           { isLocked: false, isPrivateMode: false },

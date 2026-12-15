@@ -5,7 +5,7 @@
 ## Delivered
 
 - [BoardCommandSchema](../../src/lib/schemas.ts) defines the discriminated command variants and the inferred `BoardCommand` input type. The Board ID is a separate argument.
-- [dispatchBoardCommand](../../src/lib/board-actions.ts) is the single HTTP entry point for existing Board mutations. [The server dispatcher](../../src/server/services/board-service.ts) validates the ID and the command, generates server-side IDs for creation and merge commands, and delegates to the Board store. Board deletion travels through the same entry point and uses a dedicated implementation for authorization, storage removal, and the terminal event.
+- [dispatchBoardCommand](../../src/lib/board-actions.ts) is the single HTTP entry point for existing Board mutations. [The server dispatcher](../../src/server/services/board-service.ts) validates the ID and the command, generates server-side IDs for creation commands, and delegates to the Board store. Board deletion travels through the same entry point and uses a dedicated implementation for authorization, storage removal, and the terminal event.
 - The [Board controller](../../src/lib/board-controller.ts) takes one injected `dispatchCommand(boardId, command)`. Its named workspace methods construct commands and use a common guarded mutation flow for optimistic updates, rollback, and versioned responses. The old per-operation forwarding modules have been removed. Reads and Co-Facilitator Link operations retain their own interfaces.
 - [Server dispatcher tests](../../src/server/services/board-command.test.ts) and [controller tests](../../src/lib/board-controller.test.tsx) exercise the dispatched commands and their observable effects.
 
