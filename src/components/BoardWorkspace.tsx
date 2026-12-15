@@ -23,11 +23,8 @@ import {
   Check,
   Columns3,
   Ellipsis,
-  Eye,
-  EyeOff,
   Flag,
   Plus,
-  Vote,
   X,
 } from 'lucide';
 import {
@@ -51,7 +48,7 @@ import {
   canControlFacilitation,
   canFacilitate,
 } from '../lib/board-permissions';
-import { canControlSpotlight } from '../lib/board-policy';
+import { canControlSpotlight, isReadySignalAvailable } from '../lib/board-policy';
 import {
   createBoardController,
   type BoardCommandDispatcher,
@@ -93,7 +90,7 @@ import ActionItemsDrawer from './ActionItemsDrawer';
 import BoardFilterBar from './BoardFilterBar';
 import BoardMenuContent from './BoardMenuContent';
 import BoardSpotlight from './BoardSpotlight';
-import BoardStatus, { BoardModeAnnouncements } from './BoardStatus';
+import BoardSessionStrip, { BoardModeAnnouncements } from './BoardSessionStrip';
 import BoardVotingSettings from './BoardVotingSettings';
 import {
   BoardWorkspaceContext,
@@ -101,8 +98,6 @@ import {
 } from './BoardWorkspaceContext';
 import CardDetailDrawer from './CardDetailDrawer';
 import ColumnPanel from './ColumnPanel';
-import CopyBoardMarkdownButton from './CopyBoardMarkdownButton';
-import CountdownTimer, { StickyTimerBadge } from './CountdownTimer';
 import ExportBoardMenu from './ExportBoardMenu';
 import { CloseIcon } from './Icons';
 import LucideIcon from './LucideIcon';
@@ -284,6 +279,9 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
     );
     mastheadObserver.observe(el);
   }
+
+  const [sessionStripHeight, setSessionStripHeight] = createSignal(0);
+
   onSettled(() => () => {
     mastheadObserver?.disconnect();
     mastheadObserver = undefined;
@@ -581,6 +579,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
     () => (controller.board() && !isFollowingSpotlight() ? '/' : null),
     () => {
       if (searchInputEl?.isConnected) {
+        searchInputEl.scrollIntoView?.({ block: 'nearest' });
         searchInputEl.focus();
         searchInputEl.select();
       }
@@ -839,18 +838,27 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
             return canControlSpotlight(board()) ? startSpotlight : undefined;
           },
         };
-        const hasStickyFacilitationSignals = () =>
+        const hasStickySessionContent = () =>
+          canControlFacilitation(board()) ||
           board().timer.durationMs !== null ||
           board().voteLimit !== null ||
-          board().isBlurred;
-        const showMobileStickyStatus = () =>
-          isMastheadOutOfView() && hasStickyFacilitationSignals();
+          board().isBlurred ||
+          board().blindVoting ||
+          board().isLocked ||
+          isReadySignalAvailable(board());
 
         return (
           <BoardWorkspaceContext value={workspaceContext}>
             <Title>{`${board().title} — Retrocks`}</Title>
             <div
               ref={() => logPrivacyColophon()}
+              style={{
+                '--board-session-strip-height': !hasStickySessionContent()
+                  ? '0px'
+                  : sessionStripHeight() > 0
+                    ? `${sessionStripHeight()}px`
+                    : undefined,
+              }}
               class="board-workspace flex min-h-dvh flex-col bg-canvas"
               data-board-print-ready={isPrinting() ? "" : undefined}
               data-dramatic-reveal={isDramaticReveal() ? 'true' : undefined}
@@ -860,7 +868,132 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
           </Show>
           <BoardModeAnnouncements board={board()} />
           <header ref={attachMastheadObserver} role="banner" class="board-masthead">
-            <WorkspaceMastheadRow homeHref={props.homeHref}>
+            <WorkspaceMastheadRow
+              homeHref={props.homeHref}
+              actions={
+                <>
+                  <button
+                    ref={actionItemsHeaderEntry}
+                    type="button"
+                    aria-keyshortcuts="A"
+                    aria-haspopup="dialog"
+                    aria-expanded={isActionItemsOpen() ? 'true' : 'false'}
+                    aria-label={`Action Items ${openActionItemCount()} open`}
+                    title="Action Items (A)"
+                    onClick={(event) => {
+                      event.currentTarget.focus();
+                      openActionItems();
+                    }}
+                    class={[
+                      'spring-press inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border border-transparent bg-transparent px-2 text-[13px] leading-none font-medium text-text transition-colors sm:min-h-9 sm:min-w-0 sm:px-2.5',
+                      'hover:bg-surface-subtle active:bg-surface-subtle',
+                      'board-focus-ring',
+                    ]}
+                  >
+                    <span aria-hidden="true" class="board-action-items-mark inline-flex items-center gap-1.5">
+                      <LucideIcon icon={Flag} class="size-3.5 shrink-0 text-text-muted" strokeWidth={1.9} />
+                      <span class="board-action-items-count text-xs font-semibold tabular-nums">
+                        {openActionItemCount()}
+                      </span>
+                    </span>
+                  </button>
+
+                  <Show when={board().id} keyed>
+                    {(boardId) => (
+                      <ShareBoard
+                        boardId={boardId}
+                        isFacilitator={board().isFacilitator}
+                        variant="masthead"
+                      />
+                    )}
+                  </Show>
+
+                  <div class="hidden sm:inline-flex">
+                    <ThemeToggle variant="masthead" />
+                  </div>
+
+                  <Menu open={boardMenuOpen()} onOpenChange={setBoardMenuOpen} modal={false}>
+                    <MenuTrigger
+                      ref={boardMenuTriggerEl}
+                      aria-label="More board actions"
+                      title="More board actions"
+                      class="spring-press board-focus-ring inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-transparent bg-transparent text-text-muted transition-colors hover:bg-surface-subtle hover:text-text active:bg-surface-subtle sm:min-h-9 sm:min-w-9"
+                    >
+                      <LucideIcon icon={Ellipsis} class="size-4 shrink-0" strokeWidth={1.9} />
+                    </MenuTrigger>
+
+                    <BoardMenuContent
+                      sideOffset={8}
+                      finalFocus={isRenamingBoard() ? 'none' : undefined}
+                      aria-label="More board actions"
+                      class="board-popover max-h-[min(60dvh,28rem)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto rounded-md p-1"
+                    >
+                      <MenuItem
+                        value="toggle-theme"
+                        closeOnSelect={false}
+                        onSelect={toggleTheme}
+                        render={(itemProps) => <ThemeToggle menuItem menuItemProps={itemProps} />}
+                      />
+                      <Show when={canFacilitate(board())}>
+                        <MenuItem
+                          value="board-settings"
+                          aria-haspopup="dialog"
+                          class="board-menu-item"
+                          onSelect={() => {
+                            closeBoardMenu(true);
+                            setIsBoardSettingsOpen(true);
+                          }}
+                        >
+                          Board Settings
+                        </MenuItem>
+                      </Show>
+                      <Show when={isMobileBoard()}>
+                        <Show when={canControlFacilitation(board())}>
+                          <Show when={!board().isBlurred}>
+                            <MenuItem
+                              value="toggle-private-mode"
+                              aria-keyshortcuts="B"
+                              class="board-menu-item"
+                              onSelect={() => {
+                                closeBoardMenu(true);
+                                void togglePrivateMode();
+                              }}
+                            >
+                              Private Mode
+                            </MenuItem>
+                          </Show>
+                          <MenuItem
+                            value="rename-board"
+                            class="board-menu-item"
+                            closeOnSelect={false}
+                            onSelect={() => {
+                              closeBoardMenu(false);
+                              boardTitleEdit.start();
+                            }}
+                          >
+                            Rename Board
+                          </MenuItem>
+                        </Show>
+                        <Show when={canAddColumn()}>
+                          <MenuItem
+                            value="add-column"
+                            class="board-menu-item"
+                            onSelect={openAddColumn}
+                          >
+                            <span class="inline-flex items-center gap-2"><LucideIcon icon={Plus} class="size-3.5" strokeWidth={2} /> Add column</span>
+                          </MenuItem>
+                        </Show>
+                      </Show>
+                      <MenuSeparator class="my-1 border-t border-border/75" />
+                      <ExportBoardMenu
+                        board={board()}
+                        onClose={() => closeBoardMenu(true)}
+                      />
+                    </BoardMenuContent>
+                  </Menu>
+                </>
+              }
+            >
               <div
                 data-renaming={isRenamingBoard() ? '' : undefined}
                 class="board-masthead-title board-display-title relative col-span-2 mt-1.5 mb-1.5 grid grid-cols-[minmax(0,1fr)] font-normal [--board-rename-size:max(2.75rem,calc(1lh_+_2px))] sm:mt-4 sm:mb-3"
@@ -926,190 +1059,21 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
               </div>
 
               <Show when={board().subtitle.length > 0}>
-                <p class="board-masthead-subtitle col-span-2 pb-1.5 max-w-[65ch] wrap-anywhere text-sm leading-snug text-text-muted sm:pb-2.5">
+                <p class="board-masthead-subtitle col-span-2 pb-2 max-w-[65ch] wrap-anywhere text-sm leading-snug text-text-muted sm:pb-3">
                   {board().subtitle}
                 </p>
               </Show>
             </WorkspaceMastheadRow>
-
-            <div class="board-masthead-toolbar board-container flex flex-wrap items-center justify-between gap-x-5 gap-y-2 pt-1 pb-2.5 sm:pt-1.5 sm:pb-3.5">
-              <div role="group" aria-label="Board controls" class="board-masthead-controls flex min-w-0 items-center">
-                <div class="board-masthead-actions flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
-                  <div data-print-hide="true">
-                    <Show when={board().id} keyed>
-                      {(_boardId) => (
-                        <CountdownTimer
-                          timer={board().timer}
-                          clock={controller.timerClock()}
-                          canControl={canControlFacilitation(board())}
-                          onChange={controller.changeCountdown}
-                        />
-                      )}
-                    </Show>
-                  </div>
-
-                  <Show when={canControlFacilitation(board())}>
-                    <button
-                      type="button"
-                      data-print-hide="true"
-                      data-board-privacy-toggle=""
-                      data-cta-emphasis={board().isBlurred ? 'primary' : 'secondary'}
-                      aria-keyshortcuts="B"
-                      title={board().isBlurred ? 'Reveal All (B)' : 'Enable Private Mode (B)'}
-                      disabled={controller.isChangingPrivateMode()}
-                      onClick={(event) => void togglePrivateMode({ dramatic: event.shiftKey })}
-                      class={[
-                        'spring-press hidden min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-sm border px-2.5 text-[13px] leading-none font-medium transition-colors sm:inline-flex sm:min-h-9 sm:px-3',
-                        'board-focus-ring disabled:cursor-not-allowed disabled:opacity-50',
-                        board().isBlurred
-                          ? 'border-transparent bg-accent text-accent-contrast shadow-xs hover:opacity-92 active:opacity-85'
-                          : 'border-border/80 bg-surface/75 text-text hover:bg-surface-subtle active:bg-surface-subtle',
-                      ]}
-                    >
-                      <Show
-                        when={board().isBlurred}
-                        fallback={<LucideIcon icon={EyeOff} class="size-3.5 shrink-0 text-text-muted" strokeWidth={1.9} />}
-                      >
-                        <LucideIcon icon={Eye} class="size-3.5 shrink-0" strokeWidth={1.9} />
-                      </Show>
-                      <span>{board().isBlurred ? 'Reveal All' : 'Private Mode'}</span>
-                    </button>
-                  </Show>
-
-                  <div data-print-hide="true" class="board-masthead-action-group flex shrink-0 items-center gap-1.5 sm:gap-2">
-                    <button
-                      ref={actionItemsHeaderEntry}
-                      type="button"
-                      aria-keyshortcuts="A"
-                      aria-haspopup="dialog"
-                      aria-expanded={isActionItemsOpen() ? 'true' : 'false'}
-                      aria-label={`Action Items ${openActionItemCount()} open`}
-                      title="Action Items (A)"
-                      onClick={(event) => {
-                        event.currentTarget.focus();
-                        openActionItems();
-                      }}
-                      class={[
-                        'spring-press inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border border-border/80 bg-surface/75 px-2.5 text-[13px] leading-none font-medium text-text transition-colors sm:min-h-9 sm:min-w-0 sm:px-2.5',
-                        'hover:bg-surface-subtle active:bg-surface-subtle',
-                        'board-focus-ring',
-                      ]}
-                    >
-                      <span aria-hidden="true" class="board-action-items-mark inline-flex items-center gap-1.5">
-                        <LucideIcon icon={Flag} class="size-3.5 shrink-0 text-text-muted" strokeWidth={1.9} />
-                        <span class="board-action-items-count text-xs font-semibold tabular-nums">
-                          {openActionItemCount()}
-                        </span>
-                      </span>
-                    </button>
-
-                    <Show when={board().id} keyed>
-                      {(boardId) => (
-                        <ShareBoard
-                          boardId={boardId}
-                          isFacilitator={board().isFacilitator}
-                          emphasis={board().isBlurred ? 'secondary' : 'primary'}
-                        />
-                      )}
-                    </Show>
-
-                    <CopyBoardMarkdownButton board={board()} />
-
-                    <Menu open={boardMenuOpen()} onOpenChange={setBoardMenuOpen} modal={false}>
-                      <MenuTrigger
-                        ref={boardMenuTriggerEl}
-                        aria-label="More board actions"
-                        title="More board actions"
-                        class="spring-press board-focus-ring inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-border/80 bg-surface/75 text-text-muted transition-colors hover:bg-surface-subtle hover:text-text active:bg-surface-subtle sm:min-h-9 sm:min-w-9"
-                      >
-                        <LucideIcon icon={Ellipsis} class="size-4 shrink-0" strokeWidth={1.9} />
-                      </MenuTrigger>
-
-                      <BoardMenuContent
-                        sideOffset={8}
-                        finalFocus={isRenamingBoard() ? 'none' : undefined}
-                        aria-label="More board actions"
-                        class="board-popover max-h-[min(60dvh,28rem)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto rounded-md p-1"
-                      >
-                        <MenuItem
-                          value="toggle-theme"
-                          closeOnSelect={false}
-                          onSelect={toggleTheme}
-                          render={(itemProps) => <ThemeToggle menuItem menuItemProps={itemProps} />}
-                        />
-                        <Show when={canFacilitate(board())}>
-                          <MenuItem
-                            value="board-settings"
-                            aria-haspopup="dialog"
-                            class="board-menu-item"
-                            onSelect={() => {
-                              closeBoardMenu(true);
-                              setIsBoardSettingsOpen(true);
-                            }}
-                          >
-                            Board Settings
-                          </MenuItem>
-                        </Show>
-                        <Show when={isMobileBoard()}>
-                          <Show when={canControlFacilitation(board())}>
-                            <MenuItem
-                              value="toggle-private-mode"
-                              aria-keyshortcuts="B"
-                              class="board-menu-item"
-                              onSelect={() => {
-                                closeBoardMenu(true);
-                                void togglePrivateMode();
-                              }}
-                            >
-                              {board().isBlurred ? 'Reveal All' : 'Private Mode'}
-                            </MenuItem>
-                            <MenuItem
-                              value="rename-board"
-                              class="board-menu-item"
-                              closeOnSelect={false}
-                              onSelect={() => {
-                                closeBoardMenu(false);
-                                boardTitleEdit.start();
-                              }}
-                            >
-                              Rename Board
-                            </MenuItem>
-                          </Show>
-                          <Show when={canAddColumn()}>
-                            <MenuItem
-                              value="add-column"
-                              class="board-menu-item"
-                              onSelect={openAddColumn}
-                            >
-                              <span class="inline-flex items-center gap-2"><LucideIcon icon={Plus} class="size-3.5" strokeWidth={2} /> Add column</span>
-                            </MenuItem>
-                          </Show>
-                          <MenuItem
-                            value="action-items"
-                            aria-haspopup="dialog"
-                            class="board-menu-item"
-                            onSelect={() => {
-                              closeBoardMenu(true);
-                              openActionItems();
-                            }}
-                          >
-                            <span class="inline-flex items-center gap-2"><LucideIcon icon={Flag} class="size-3.5" strokeWidth={1.9} /> Action Items</span>{' '}
-                            <span class="text-text-muted tabular-nums">{openActionItemCount()} open</span>
-                          </MenuItem>
-                        </Show>
-                        <MenuSeparator class="my-1 border-t border-border/75" />
-                        <ExportBoardMenu
-                          board={board()}
-                          onClose={() => closeBoardMenu(true)}
-                        />
-                      </BoardMenuContent>
-                    </Menu>
-                  </div>
-                </div>
-              </div>
-              <BoardStatus board={board()} controller={controller} />
-            </div>
           </header>
+
+          <BoardSessionStrip
+            board={board()}
+            controller={controller}
+            sticky={hasStickySessionContent()}
+            stuck={isMastheadOutOfView()}
+            onTogglePrivateMode={(options) => void togglePrivateMode(options)}
+            onHeightChange={setSessionStripHeight}
+          />
 
           <Show when={canFacilitate(board())}>
             <BoardVotingSettings
@@ -1135,41 +1099,6 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
               blindVoting={board().blindVoting}
               hasActiveFilter={view.hasActiveFilter}
               hasSearchQuery={view.hasSearchQuery}
-              stuck={isMastheadOutOfView()}
-              stickyStatus={
-                hasStickyFacilitationSignals() ? (
-                  <>
-                    <StickyTimerBadge timer={board().timer} clock={controller.timerClock()} />
-                    <Show when={board().isBlurred}>
-                      <Show
-                        when={canControlFacilitation(board())}
-                        fallback={
-                          <span class="inline-flex items-center gap-1 text-xs font-medium text-text">
-                            <LucideIcon icon={EyeOff} class="size-3.5 text-accent" strokeWidth={1.9} />
-                            <span>Private Mode</span>
-                          </span>
-                        }
-                      >
-                        <button
-                          type="button"
-                          disabled={controller.isChangingPrivateMode()}
-                          onClick={(event) => void togglePrivateMode({ dramatic: event.shiftKey })}
-                          class="spring-press board-focus-ring inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm bg-accent px-2 text-xs font-semibold text-accent-contrast hover:opacity-92 disabled:opacity-50"
-                        >
-                          <LucideIcon icon={Eye} class="size-3.5" strokeWidth={1.9} />
-                          <span>Reveal All</span>
-                        </button>
-                      </Show>
-                    </Show>
-                    <Show when={board().voteLimit !== null}>
-                      <span class="inline-flex items-center gap-1 text-xs font-medium text-text tabular-nums">
-                        <LucideIcon icon={Vote} class="size-3.5 text-text-muted" strokeWidth={1.85} />
-                        <span>{controller.voting().remainingVotes}/{board().voteLimit} votes</span>
-                      </span>
-                    </Show>
-                  </>
-                ) : undefined
-              }
               widenSearch={secretSearch()?.id === 'scope-creep'}
               matchedCardCount={view.matchedCardCount}
               totalCardCount={view.totalCardCount}
@@ -1270,28 +1199,6 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                 data-print-hide="true"
                 class="board-column-tabs min-w-0 sm:hidden"
               >
-                <Show when={showMobileStickyStatus()}>
-                  <div
-                    data-sticky-facilitation="mobile"
-                    class="flex h-8 items-center justify-between gap-2 border-b border-border/60 text-xs font-medium text-text"
-                  >
-                    <div class="flex min-w-0 items-center gap-2">
-                      <StickyTimerBadge timer={board().timer} clock={controller.timerClock()} />
-                      <Show when={board().isBlurred}>
-                        <span class="inline-flex items-center gap-1 text-text">
-                          <LucideIcon icon={EyeOff} class="size-3.5 text-accent" strokeWidth={1.9} />
-                          <span>Private</span>
-                        </span>
-                      </Show>
-                    </div>
-                    <Show when={board().voteLimit !== null}>
-                      <span class="inline-flex shrink-0 items-center gap-1 text-text tabular-nums">
-                        <LucideIcon icon={Vote} class="size-3.5 text-text-muted" strokeWidth={1.85} />
-                        <span>{controller.voting().remainingVotes}/{board().voteLimit} votes</span>
-                      </span>
-                    </Show>
-                  </div>
-                </Show>
                 <div class="flex min-w-0 items-center gap-2 border-b border-border">
                   <ScrollArea class="scroll-edge-fade min-w-0 flex-1 bg-transparent">
                     <ScrollAreaViewport ref={columnTabViewportEl}>

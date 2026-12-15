@@ -1,10 +1,13 @@
+import type { JSX } from '@solidjs/web';
 import { Columns3 } from 'lucide';
 import type { ParentProps } from 'solid-js';
 
 import LucideIcon from './LucideIcon';
 import ThemeToggle from './ThemeToggle';
 
-export default function WorkspaceMastheadRow(props: ParentProps<{ homeHref?: string }>) {
+export default function WorkspaceMastheadRow(
+  props: ParentProps<{ homeHref?: string; actions?: JSX.Element }>,
+) {
   return (
     <div class="board-container grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 pt-2 sm:pt-3">
       <a
@@ -18,7 +21,7 @@ export default function WorkspaceMastheadRow(props: ParentProps<{ homeHref?: str
         <span>Retrocks</span>
       </a>
       <div data-print-hide="true" class="board-masthead-theme flex items-center justify-self-end gap-1">
-        <ThemeToggle variant="masthead" />
+        {props.actions ?? <ThemeToggle variant="masthead" />}
       </div>
       {props.children}
     </div>

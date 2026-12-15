@@ -469,4 +469,71 @@ describe('Board Countdown Timer', () => {
     );
     expectNoDiagnostics(artifact);
   });
+
+  it('hides the idle Countdown Timer trigger for Participants while preserving live start and dismiss announcements', async () => {
+    const board = makeBoard({ isFacilitator: false });
+    const { artifact } = await captureArtifact(
+      () => {
+        const view = render(() => <BoardWorkspace board={board} boardId={board.id} />);
+        try {
+          flush();
+          sendSnapshot(board, SERVER_TIME);
+
+          expect(view.queryByRole('button', { name: /Countdown Timer/ })).toBeNull();
+
+          streams[0].receive({
+            type: 'board:mutation',
+            version: 2,
+            events: [{
+              type: 'timer:updated',
+              version: 2,
+              serverNow: SERVER_TIME,
+              timer: { endsAt: SERVER_TIME + 180_000, remainingMs: null, durationMs: 180_000 },
+            }],
+          });
+          const trigger = view.getByRole('button', { name: 'Countdown Timer, 03:00' });
+          expect(trigger).toBeVisible();
+          const announcement = view.getByText('Timer started.').closest('[aria-live]');
+          expect(announcement).toHaveAttribute('aria-live', 'polite');
+
+          // Opening the popover and having the timer dismissed hides the trigger, announces dismissal,
+          // and keeps the popover closed when a new timer starts later.
+          fireEvent.click(trigger);
+          flush();
+          expect(view.getByRole('dialog', { name: 'Countdown Timer' })).toBeVisible();
+
+          streams[0].receive({
+            type: 'board:mutation',
+            version: 3,
+            events: [{
+              type: 'timer:updated',
+              version: 3,
+              serverNow: SERVER_TIME + 1_000,
+              timer: { endsAt: null, remainingMs: null, durationMs: null },
+            }],
+          });
+          expect(view.queryByRole('button', { name: /Countdown Timer/ })).toBeNull();
+          expect(view.queryByRole('dialog', { name: 'Countdown Timer' })).toBeNull();
+          expect(announcement).toHaveTextContent(/^Timer dismissed\.$/);
+
+          streams[0].receive({
+            type: 'board:mutation',
+            version: 4,
+            events: [{
+              type: 'timer:updated',
+              version: 4,
+              serverNow: SERVER_TIME + 2_000,
+              timer: { endsAt: SERVER_TIME + 122_000, remainingMs: null, durationMs: 120_000 },
+            }],
+          });
+          expect(view.getByRole('button', { name: 'Countdown Timer, 02:00' })).toBeVisible();
+          expect(view.queryByRole('dialog', { name: 'Countdown Timer' })).toBeNull();
+        } finally {
+          view.unmount();
+        }
+      },
+      { scenario: 'participant-idle-timer-hidden-live-announcements' },
+    );
+    expectNoDiagnostics(artifact);
+  });
 });

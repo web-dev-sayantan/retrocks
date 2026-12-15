@@ -46,10 +46,13 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
   await page.getByRole('button', { name: 'Create board', exact: true }).click();
   await page.waitForURL('**/b/*');
 
-  // Classic fallback toggle is retired; Share has primary accent emphasis and Action Items aligns cleanly
+  // Classic fallback toggle is retired; Share stays quiet/secondary in the Brand Row and Action Items aligns cleanly
   assert.equal(await page.getByRole('button', { name: /Switch to (Classic|Folio) board layout/ }).count(), 0);
   const shareButton = page.getByRole('button', { name: 'Share', exact: true });
-  assert.equal(await shareButton.getAttribute('data-cta-emphasis'), 'primary');
+  assert.equal(await shareButton.getAttribute('data-cta-emphasis'), 'secondary');
+  assert.equal(await page.getByRole('banner').getByRole('button', { name: 'Share', exact: true }).count(), 1);
+  assert.equal(await page.getByRole('banner').getByRole('button', { name: /^Action Items \d+ open$/ }).count(), 1);
+  assert.equal(await page.getByRole('banner').getByRole('button', { name: 'More board actions' }).count(), 1);
 
   // Online presence badge uses outlined Users icon + count with live status attribute
   const status = page.getByRole('group', { name: 'Board status' });
@@ -218,11 +221,40 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
     assert.deepEqual(await geometry(group, shortCard, longCard), groupedPositions);
   }
 
-  // Private Mode swaps primary CTA emphasis to Reveal All and shows full card-mimicking redacted skeletons with uniform height
+  // Sticky Session Strip sticks at y = 0 on desktop and mobile with .board-column-tabs flush beneath it
+  const sessionStrip = page.locator('[data-board-session-strip]');
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const desktopStripRect = await settledViewportPosition(sessionStrip);
+  assert.ok(desktopStripRect.scrollY > 0, 'Desktop page scrolls down');
+  assert.ok(Math.abs(desktopStripRect.y) <= 1, `Desktop Session Strip sticks at top (got y=${desktopStripRect.y})`);
+  assert.equal(await sessionStrip.getAttribute('data-stuck'), '');
+
+  await page.setViewportSize({ width: 375, height: 620 });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const mobileStripRect = await settledViewportPosition(sessionStrip);
+  const mobileTabsRect = await settledViewportPosition(page.locator('.board-column-tabs'));
+  assert.ok(mobileStripRect.scrollY > 0, 'Mobile page scrolls down');
+  assert.ok(Math.abs(mobileStripRect.y) <= 1, `Mobile Session Strip sticks at top (got y=${mobileStripRect.y})`);
+  assert.ok(
+    Math.abs(mobileTabsRect.y - (mobileStripRect.y + mobileStripRect.height)) <= 1.5,
+    `Mobile column tabs sit flush below Session Strip (tabs.y=${mobileTabsRect.y}, stripBottom=${mobileStripRect.y + mobileStripRect.height})`,
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+
+  // Private Mode gives I’m ready primary emphasis initially, shifts primary emphasis to Reveal All once ready, and renders redacted skeletons with uniform height
   const privacy = page.locator('[data-board-privacy-toggle]');
   await privacy.click();
   await privacy.filter({ hasText: 'Reveal All' }).waitFor();
+  const readyButton = page.getByRole('button', { name: 'I’m ready', exact: true });
+  assert.equal(await readyButton.getAttribute('data-cta-emphasis'), 'primary');
+  assert.equal(await privacy.getAttribute('data-cta-emphasis'), 'secondary');
+  assert.equal(await shareButton.getAttribute('data-cta-emphasis'), 'secondary');
+  await readyButton.click();
+  await page.getByRole('button', { name: 'I’m ready', pressed: true }).waitFor();
   assert.equal(await privacy.getAttribute('data-cta-emphasis'), 'primary');
+  assert.equal(await readyButton.getAttribute('data-cta-emphasis'), 'secondary');
   assert.equal(await shareButton.getAttribute('data-cta-emphasis'), 'secondary');
 
   const participantContext = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } });
