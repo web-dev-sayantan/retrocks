@@ -419,12 +419,25 @@ export class SqlBoardOperations {
       if (migrateVotes) {
         this.sql.exec(`INSERT INTO votes (board_id, card_id, voter_token_hash, count, updated_at)
           SELECT board_id, target_id, voter_token_hash, count, updated_at
-          FROM legacy_votes WHERE target_type = 'card'`);
+          FROM legacy_votes
+          WHERE target_type = 'card'
+            AND EXISTS (
+              SELECT 1 FROM cards
+              WHERE cards.id = legacy_votes.target_id
+                AND cards.board_id = legacy_votes.board_id
+            )`);
         this.sql.exec('DROP TABLE legacy_votes');
       }
       if (migrateSpotlights) {
         this.sql.exec(`INSERT INTO board_spotlights (board_id, card_id)
-          SELECT board_id, target_id FROM legacy_board_spotlights WHERE target_type = 'card'`);
+          SELECT board_id, target_id
+          FROM legacy_board_spotlights
+          WHERE target_type = 'card'
+            AND EXISTS (
+              SELECT 1 FROM cards
+              WHERE cards.id = legacy_board_spotlights.target_id
+                AND cards.board_id = legacy_board_spotlights.board_id
+            )`);
         this.sql.exec('DROP TABLE legacy_board_spotlights');
       }
     });

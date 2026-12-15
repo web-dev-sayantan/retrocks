@@ -59,17 +59,38 @@ describe('NodeBoardStore (node:sqlite)', () => {
     try {
       const sql = wrapDatabaseSync(db);
       const record = makeCreateRecord({ isBlurred: false });
+      const orphanedRecord = makeCreateRecord({
+        id: 'board_orphaned01234567',
+        isBlurred: false,
+        columns: [
+          { id: 'col_orphan_a', title: 'Went Well', accent: 'sage', position: 0, isActionColumn: false },
+        ],
+      });
+      const groupSpotlightRecord = makeCreateRecord({
+        id: 'board_grpspot012345678',
+        isBlurred: false,
+        columns: [
+          { id: 'col_grpspot_a', title: 'Went Well', accent: 'sage', position: 0, isActionColumn: false },
+        ],
+      });
       const actor = { participantHash: 'voter', isFacilitator: true };
       const initial = new SqlBoardOperations(sql);
       initial.createBoard(record);
+      initial.createBoard(orphanedRecord);
+      initial.createBoard(groupSpotlightRecord);
       initial.mutateBoard(record.id, actor, {
         type: 'card:create', id: 'existing', columnId: 'col_a', content: 'Keep me',
+      }, record.createdAt);
+      initial.mutateBoard(record.id, actor, {
+        type: 'card:create', id: 'grouped', columnId: 'col_a', content: 'Was in legacy group',
       }, record.createdAt);
       sql.exec(`
         CREATE TABLE card_groups (id TEXT PRIMARY KEY, board_id TEXT, column_id TEXT, created_at INTEGER);
         CREATE INDEX idx_groups_board ON card_groups(board_id, column_id, created_at);
         ALTER TABLE boards ADD COLUMN allow_participant_group INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE cards ADD COLUMN group_id TEXT REFERENCES card_groups(id) ON DELETE SET NULL;
+        INSERT INTO card_groups VALUES ('grp_1', '${record.id}', 'col_a', 42);
+        UPDATE cards SET group_id = 'grp_1' WHERE id = 'grouped';
         DROP TABLE votes;
         CREATE TABLE votes (
           board_id TEXT REFERENCES boards(id) ON DELETE CASCADE,
@@ -82,8 +103,12 @@ describe('NodeBoardStore (node:sqlite)', () => {
           board_id TEXT PRIMARY KEY REFERENCES boards(id) ON DELETE CASCADE,
           target_type TEXT, target_id TEXT
         );
-        INSERT INTO votes SELECT id, 'card', 'existing', 'voter', 1, 42 FROM boards;
-        INSERT INTO board_spotlights SELECT id, 'card', 'existing' FROM boards;
+        INSERT INTO votes VALUES ('${record.id}', 'card', 'existing', 'voter', 1, 42);
+        INSERT INTO votes VALUES ('${record.id}', 'group', 'grp_1', 'voter', 2, 42);
+        INSERT INTO votes VALUES ('${record.id}', 'card', 'missing_card', 'voter', 1, 42);
+        INSERT INTO board_spotlights VALUES ('${record.id}', 'card', 'existing');
+        INSERT INTO board_spotlights VALUES ('${orphanedRecord.id}', 'card', 'missing_card');
+        INSERT INTO board_spotlights VALUES ('${groupSpotlightRecord.id}', 'group', 'grp_1');
       `);
 
       new SqlBoardOperations(sql).ensureSchema();
@@ -93,7 +118,10 @@ describe('NodeBoardStore (node:sqlite)', () => {
         boardId: record.id, cardId: 'existing', voterTokenHash: 'voter', count: 1, updatedAt: 42,
       }]);
       expect(snapshot?.spotlight).toBe('existing');
+      expect(reopened.getBoardSnapshot(orphanedRecord.id, record.createdAt)?.spotlight).toBeNull();
+      expect(reopened.getBoardSnapshot(groupSpotlightRecord.id, record.createdAt)?.spotlight).toBeNull();
       expect(sql.all('PRAGMA table_info(card_groups)')).toEqual([]);
+      expect(sql.all<{ name: string }>('PRAGMA table_info(cards)').some((c) => c.name === 'group_id')).toBe(false);
       expect(sql.all('PRAGMA index_list(votes)')).toContainEqual(expect.objectContaining({ name: 'idx_votes_board' }));
       expect(reopened.mutateBoard(record.id, actor, {
         type: 'card:create', id: 'new', columnId: 'col_a', content: 'After upgrade',

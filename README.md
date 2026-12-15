@@ -5,7 +5,7 @@ Retrocks gives your team two free tools for the sprint rituals you already run. 
 ## Run a retro that leads somewhere
 
 - **Start with a template.** Go with a classic retro, try Start / Stop / Continue or Sailboat, or make your own board.
-- **Give everyone time to think.** Write anonymous cards in Private Mode, then reveal them together. Group similar cards and use Blind Voting to keep totals hidden until it’s time to discuss.
+- **Give everyone time to think.** Write anonymous cards in Private Mode, then reveal them together. Use Blind Voting to keep totals hidden until it’s time to discuss.
 - **Keep the conversation moving.** Set a countdown, let people signal when they’re ready, and spotlight one topic at a time.
 - **Leave with a plan.** Turn cards into action items, add owners, and mark them done as you follow up. Export the board as Markdown, CSV, or JSON, or print it.
 
