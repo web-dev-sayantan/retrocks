@@ -5,7 +5,6 @@ import {
   isReactionEmoji,
   type BoardEvent,
   type BoardViewDTO,
-  type CardGroupDTO,
   type CardViewDTO,
   type ColumnDTO,
   type CommentViewDTO,
@@ -14,7 +13,6 @@ import {
 import type {
   RawBoardMutationEvent,
   RawBoardSnapshot,
-  RawCardGroupRow,
   RawCardRow,
   RawCommentRow,
 } from '../db/raw-types';
@@ -40,11 +38,9 @@ export function projectBoardForViewer(
 ): BoardViewDTO {
   const { board } = raw;
 
-  // Tally votes per target and total votes cast by the viewer.
+  // Tally votes per Card and total votes cast by the viewer.
   const cardTotalVotes = new Map<string, number>();
   const cardMyVotes = new Map<string, number>();
-  const groupTotalVotes = new Map<string, number>();
-  const groupMyVotes = new Map<string, number>();
   let viewerTotalVotes = 0;
 
   for (const vote of raw.votes) {
@@ -52,32 +48,16 @@ export function projectBoardForViewer(
       viewerParticipantHash !== null &&
       vote.voterTokenHash === viewerParticipantHash;
 
+    cardTotalVotes.set(
+      vote.cardId,
+      (cardTotalVotes.get(vote.cardId) ?? 0) + vote.count,
+    );
     if (isViewerVote) {
       viewerTotalVotes += vote.count;
-    }
-
-    if (vote.targetType === 'card') {
-      cardTotalVotes.set(
-        vote.targetId,
-        (cardTotalVotes.get(vote.targetId) ?? 0) + vote.count,
+      cardMyVotes.set(
+        vote.cardId,
+        (cardMyVotes.get(vote.cardId) ?? 0) + vote.count,
       );
-      if (isViewerVote) {
-        cardMyVotes.set(
-          vote.targetId,
-          (cardMyVotes.get(vote.targetId) ?? 0) + vote.count,
-        );
-      }
-    } else {
-      groupTotalVotes.set(
-        vote.targetId,
-        (groupTotalVotes.get(vote.targetId) ?? 0) + vote.count,
-      );
-      if (isViewerVote) {
-        groupMyVotes.set(
-          vote.targetId,
-          (groupMyVotes.get(vote.targetId) ?? 0) + vote.count,
-        );
-      }
     }
   }
 
@@ -129,22 +109,12 @@ export function projectBoardForViewer(
     });
   }
 
-  // Count cards per column and track member cards per group.
   const cardCountByColumn = new Map<string, number>();
-  const cardIdsByGroup = new Map<string, string[]>();
   for (const card of raw.cards) {
     cardCountByColumn.set(
       card.columnId,
       (cardCountByColumn.get(card.columnId) ?? 0) + 1,
     );
-    if (card.groupId !== null) {
-      let ids = cardIdsByGroup.get(card.groupId);
-      if (!ids) {
-        ids = [];
-        cardIdsByGroup.set(card.groupId, ids);
-      }
-      ids.push(card.id);
-    }
   }
 
   const columns: ColumnDTO[] = [...raw.columns]
@@ -170,7 +140,6 @@ export function projectBoardForViewer(
     return {
       id: card.id,
       columnId: card.columnId,
-      groupId: card.groupId,
       content: isRedacted ? '' : card.content,
       redacted: isRedacted,
       ...(isRedacted
@@ -191,49 +160,6 @@ export function projectBoardForViewer(
     };
   });
 
-  const projectedCardsById = new Map(cards.map((card) => [card.id, card]));
-
-  const groups: CardGroupDTO[] = raw.groups.map((group) => {
-    const memberCardIds = cardIdsByGroup.get(group.id) ?? [];
-    const isGroupRedacted =
-      board.isBlurred &&
-      memberCardIds.some(
-        (cardId) => projectedCardsById.get(cardId)?.redacted === true,
-      );
-
-    if (isGroupRedacted) {
-      return {
-        id: group.id,
-        columnId: group.columnId,
-        title: '',
-        redacted: true,
-        cardIds: memberCardIds,
-        votes: null,
-        myVotes: 0,
-        createdAt: group.createdAt,
-      };
-    }
-
-    let combinedTotal = groupTotalVotes.get(group.id) ?? 0;
-    let combinedMine = groupMyVotes.get(group.id) ?? 0;
-
-    for (const cardId of memberCardIds) {
-      combinedTotal += cardTotalVotes.get(cardId) ?? 0;
-      combinedMine += cardMyVotes.get(cardId) ?? 0;
-    }
-
-    return {
-      id: group.id,
-      columnId: group.columnId,
-      title: group.title,
-      redacted: false,
-      cardIds: memberCardIds,
-      votes: board.blindVoting ? null : combinedTotal,
-      myVotes: combinedMine,
-      createdAt: group.createdAt,
-    };
-  });
-
   const remainingVotes =
     board.voteLimit === null
       ? null
@@ -247,7 +173,6 @@ export function projectBoardForViewer(
     isBlurred: board.isBlurred,
     blindVoting: board.blindVoting,
     isLocked: board.isLocked,
-    allowParticipantGroup: board.allowParticipantGroup,
     voteLimit: board.voteLimit,
     maxVotesPerCard: board.maxVotesPerCard,
     remainingVotes,
@@ -267,19 +192,14 @@ export function projectBoardForViewer(
     createdAt: board.createdAt,
     lastActiveAt: board.lastActiveAt,
     columns,
-    groups,
     cards,
   };
 }
 
 interface SnapshotDeltaIndex {
   readonly cardsById: Map<string, RawCardRow>;
-  readonly groupsById: Map<string, RawCardGroupRow>;
-  readonly cardIdsByGroup: Map<string, string[]>;
   readonly cardTotalVotes: Map<string, number>;
-  readonly groupTotalVotes: Map<string, number>;
   readonly cardVotesByVoter: Map<string, Map<string, number>>;
-  readonly groupVotesByVoter: Map<string, Map<string, number>>;
   readonly totalVotesByVoter: Map<string, number>;
   readonly commentsByCard: Map<string, RawCommentRow[]>;
   readonly commentsById: Map<string, RawCommentRow>;
@@ -295,28 +215,12 @@ function getSnapshotDeltaIndex(raw: RawBoardSnapshot): SnapshotDeltaIndex {
   if (cached) return cached;
 
   const cardsById = new Map<string, RawCardRow>();
-  const cardIdsByGroup = new Map<string, string[]>();
   for (const card of raw.cards) {
     cardsById.set(card.id, card);
-    if (card.groupId !== null) {
-      let ids = cardIdsByGroup.get(card.groupId);
-      if (!ids) {
-        ids = [];
-        cardIdsByGroup.set(card.groupId, ids);
-      }
-      ids.push(card.id);
-    }
-  }
-
-  const groupsById = new Map<string, RawCardGroupRow>();
-  for (const group of raw.groups) {
-    groupsById.set(group.id, group);
   }
 
   const cardTotalVotes = new Map<string, number>();
-  const groupTotalVotes = new Map<string, number>();
   const cardVotesByVoter = new Map<string, Map<string, number>>();
-  const groupVotesByVoter = new Map<string, Map<string, number>>();
   const totalVotesByVoter = new Map<string, number>();
 
   for (const vote of raw.votes) {
@@ -324,14 +228,12 @@ function getSnapshotDeltaIndex(raw: RawBoardSnapshot): SnapshotDeltaIndex {
       vote.voterTokenHash,
       (totalVotesByVoter.get(vote.voterTokenHash) ?? 0) + vote.count,
     );
-    const totals = vote.targetType === 'card' ? cardTotalVotes : groupTotalVotes;
-    const byVoterMap = vote.targetType === 'card' ? cardVotesByVoter : groupVotesByVoter;
-    totals.set(vote.targetId, (totals.get(vote.targetId) ?? 0) + vote.count);
+    cardTotalVotes.set(vote.cardId, (cardTotalVotes.get(vote.cardId) ?? 0) + vote.count);
 
-    let perVoter = byVoterMap.get(vote.targetId);
+    let perVoter = cardVotesByVoter.get(vote.cardId);
     if (!perVoter) {
       perVoter = new Map<string, number>();
-      byVoterMap.set(vote.targetId, perVoter);
+      cardVotesByVoter.set(vote.cardId, perVoter);
     }
     perVoter.set(
       vote.voterTokenHash,
@@ -379,12 +281,8 @@ function getSnapshotDeltaIndex(raw: RawBoardSnapshot): SnapshotDeltaIndex {
 
   const index: SnapshotDeltaIndex = {
     cardsById,
-    groupsById,
-    cardIdsByGroup,
     cardTotalVotes,
-    groupTotalVotes,
     cardVotesByVoter,
-    groupVotesByVoter,
     totalVotesByVoter,
     commentsByCard,
     commentsById,
@@ -449,7 +347,6 @@ function projectSingleCardForViewer(
   return {
     id: card.id,
     columnId: card.columnId,
-    groupId: card.groupId,
     content: isRedacted ? '' : card.content,
     redacted: isRedacted,
     ...(isRedacted
@@ -502,71 +399,25 @@ function projectRoutineDeltaEvents(
         break;
       }
       case 'vote:updated': {
-        if (rawEvent.targetType === 'card') {
-          const card = index.cardsById.get(rawEvent.targetId);
-          if (card) {
-            const isMine =
-              viewerParticipantHash !== null &&
-              card.authorTokenHash === viewerParticipantHash;
-            const isRedacted = board.isBlurred && !isMine;
-            const totalVotes = index.cardTotalVotes.get(card.id) ?? 0;
-            const myVotes =
-              viewerParticipantHash === null
-                ? 0
-                : (index.cardVotesByVoter.get(card.id)?.get(viewerParticipantHash) ?? 0);
-            events.push({
-              type: 'vote:updated',
-              version: rawEvent.version,
-              targetType: 'card',
-              targetId: rawEvent.targetId,
-              totalVotes: board.blindVoting || isRedacted ? null : totalVotes,
-              myVotes: isRedacted ? 0 : myVotes,
-              remainingVotes,
-            });
-          }
-        } else {
-          const group = index.groupsById.get(rawEvent.targetId);
-          if (group) {
-            const memberCardIds = index.cardIdsByGroup.get(group.id) ?? [];
-            const isGroupRedacted =
-              board.isBlurred &&
-              memberCardIds.some((cardId) => {
-                const member = index.cardsById.get(cardId);
-                return member !== undefined && (viewerParticipantHash === null || member.authorTokenHash !== viewerParticipantHash);
-              });
-            if (isGroupRedacted) {
-              events.push({
-                type: 'vote:updated',
-                version: rawEvent.version,
-                targetType: 'group',
-                targetId: rawEvent.targetId,
-                totalVotes: null,
-                myVotes: 0,
-                remainingVotes,
-              });
-            } else {
-              let combinedTotal = index.groupTotalVotes.get(group.id) ?? 0;
-              let combinedMine =
-                viewerParticipantHash === null
-                  ? 0
-                  : (index.groupVotesByVoter.get(group.id)?.get(viewerParticipantHash) ?? 0);
-              for (const cardId of memberCardIds) {
-                combinedTotal += index.cardTotalVotes.get(cardId) ?? 0;
-                if (viewerParticipantHash !== null) {
-                  combinedMine += index.cardVotesByVoter.get(cardId)?.get(viewerParticipantHash) ?? 0;
-                }
-              }
-              events.push({
-                type: 'vote:updated',
-                version: rawEvent.version,
-                targetType: 'group',
-                targetId: rawEvent.targetId,
-                totalVotes: board.blindVoting ? null : combinedTotal,
-                myVotes: combinedMine,
-                remainingVotes,
-              });
-            }
-          }
+        const card = index.cardsById.get(rawEvent.cardId);
+        if (card) {
+          const isMine =
+            viewerParticipantHash !== null &&
+            card.authorTokenHash === viewerParticipantHash;
+          const isRedacted = board.isBlurred && !isMine;
+          const totalVotes = index.cardTotalVotes.get(card.id) ?? 0;
+          const myVotes =
+            viewerParticipantHash === null
+              ? 0
+              : (index.cardVotesByVoter.get(card.id)?.get(viewerParticipantHash) ?? 0);
+          events.push({
+            type: 'vote:updated',
+            version: rawEvent.version,
+            cardId: rawEvent.cardId,
+            totalVotes: board.blindVoting || isRedacted ? null : totalVotes,
+            myVotes: isRedacted ? 0 : myVotes,
+            remainingVotes,
+          });
         }
         break;
       }
@@ -714,17 +565,14 @@ export function projectMutationEventsForViewer(
   for (const rawEvent of rawEvents) {
     switch (rawEvent.type) {
       case 'vote:updated': {
-        const target = rawEvent.targetType === 'card'
-          ? cardsById.get(rawEvent.targetId)
-          : projected.groups.find((group) => group.id === rawEvent.targetId);
-        if (target) {
+        const card = cardsById.get(rawEvent.cardId);
+        if (card) {
           events.push({
             type: 'vote:updated',
             version: rawEvent.version,
-            targetType: rawEvent.targetType,
-            targetId: rawEvent.targetId,
-            totalVotes: target.votes,
-            myVotes: target.myVotes,
+            cardId: rawEvent.cardId,
+            totalVotes: card.votes,
+            myVotes: card.myVotes,
             remainingVotes: projected.remainingVotes,
           });
         }
@@ -825,32 +673,11 @@ export function projectMutationEventsForViewer(
           columnIds: rawEvent.columnIds,
         });
         break;
-      case 'group:upserted': {
-        const group = projected.groups.find((item) => item.id === rawEvent.groupId);
-        if (group) {
-          events.push({
-            type: 'group:upserted',
-            version: rawEvent.version,
-            group: {
-              ...group,
-              cardIds: [...group.cardIds],
-            },
-          });
-        }
-        break;
-      }
-      case 'group:dissolved':
-        events.push({
-          type: 'group:dissolved',
-          version: rawEvent.version,
-          groupId: rawEvent.groupId,
-        });
-        break;
     }
   }
 
   if (rawEvents.some((event) =>
-    event.type === 'card:deleted' || event.type === 'column:deleted' || event.type === 'group:dissolved',
+    event.type === 'card:deleted' || event.type === 'column:deleted',
   )) {
     events.push({
       type: 'vote:balance',

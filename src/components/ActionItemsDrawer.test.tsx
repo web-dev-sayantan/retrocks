@@ -13,7 +13,6 @@ function makeCard(overrides?: Partial<CardViewDTO>): CardViewDTO {
   return {
     id: 'card_1',
     columnId: 'col_1',
-    groupId: null,
     content: 'Follow-up',
     redacted: false,
     isMine: false,
@@ -41,7 +40,6 @@ function makeBoard(cards: CardViewDTO[]): BoardViewDTO {
     isBlurred: false,
     blindVoting: false,
     isLocked: false,
-    allowParticipantGroup: false,
     voteLimit: 5,
     maxVotesPerCard: null,
     remainingVotes: 5,
@@ -70,7 +68,6 @@ function makeBoard(cards: CardViewDTO[]): BoardViewDTO {
         cardCount: 1,
       },
     ],
-    groups: [],
     cards,
   };
 }

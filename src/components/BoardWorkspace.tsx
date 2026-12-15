@@ -72,7 +72,6 @@ import {
   MAX_COLUMN_TITLE_LENGTH,
   type BoardViewDTO,
   type ColumnAccent,
-  type SpotlightTarget,
 } from '../lib/board-types';
 import {
   createBoardProjection,
@@ -352,9 +351,9 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
   const spotlightActive = createMemo(() => controller.board()?.facilitation.spotlight != null);
   const [isFollowingSpotlight, setFollowingSpotlight] = createSignal(() => spotlightActive());
 
-  function startSpotlight(target: SpotlightTarget): void { void selectSpotlight(target); }
-  async function selectSpotlight(target: SpotlightTarget | null): Promise<void> {
-    const result = await controller.changeSpotlight(target);
+  function startSpotlight(cardId: string): void { void selectSpotlight(cardId); }
+  async function selectSpotlight(cardId: string | null): Promise<void> {
+    const result = await controller.changeSpotlight(cardId);
     if (!result.ok) return;
     setFollowingSpotlight(spotlightActive());
     boardMain?.focus();
@@ -500,7 +499,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
   });
 
   // The one keyed projection (#51): identity, ordering, totals, and the
-  // per-Column Card/Group lists all come from here — no regrouping memos.
+  // per-Column Card lists all come from here.
   const view = createBoardProjection(() => controller.board(), {
     query: searchQuery,
     filter: quickFilter,
@@ -514,21 +513,12 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
     pendingTransfers.clear();
   });
 
-  function sendTransferMove(move: BoardTransferMove) {
-    switch (move.kind) {
-      case 'move-card': return controller.moveCard(move.cardId, move.targetColumnId);
-      case 'move-group': return controller.moveCardGroup(move.groupId, move.targetColumnId);
-      case 'group-with-card': return controller.groupCard(move.cardId, 'card', move.targetCardId);
-      case 'group-with-group': return controller.groupCard(move.cardId, 'group', move.targetGroupId);
-    }
-  }
-
   async function commitTransferMove(move: BoardTransferMove): Promise<void> {
     const transferId = ++latestTransfer;
-    const item = move.kind === 'move-group' ? `group:${move.groupId}` : `card:${move.cardId}`;
+    const item = move.cardId;
     pendingTransfers.set(item, transferId);
     controller.clearError();
-    const result = await sendTransferMove(move);
+    const result = await controller.moveCard(move.cardId, move.targetColumnId);
     const isCurrent = pendingTransfers.get(item) === transferId;
     if (isCurrent) pendingTransfers.delete(item);
     if (!result.ok) {
@@ -830,7 +820,6 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
           get isLocked() { return board().isLocked; },
           get isBlurred() { return board().isBlurred; },
           get blindVoting() { return board().blindVoting; },
-          get allowParticipantGroup() { return board().allowParticipantGroup; },
           get nowMs() { return controller.nowMs(); },
           transfer,
           actions: controller,
@@ -959,7 +948,8 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                       disabled={controller.isChangingPrivateMode()}
                       onClick={(event) => void togglePrivateMode({ dramatic: event.shiftKey })}
                       class={[
-                        'spring-press hidden min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-sm border px-2.5 text-[13px] leading-none font-medium transition-colors sm:inline-flex sm:min-h-9 sm:px-3',
+                        'spring-press min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-sm border px-2.5 text-[13px] leading-none font-medium transition-colors sm:min-h-9 sm:px-3',
+                        board().isBlurred ? 'inline-flex' : 'hidden sm:inline-flex',
                         'board-focus-ring disabled:cursor-not-allowed disabled:opacity-50',
                         board().isBlurred
                           ? 'border-transparent bg-accent text-accent-contrast shadow-xs hover:opacity-92 active:opacity-85'
@@ -1052,17 +1042,19 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                         </Show>
                         <Show when={isMobileBoard()}>
                           <Show when={canControlFacilitation(board())}>
-                            <MenuItem
-                              value="toggle-private-mode"
-                              aria-keyshortcuts="B"
-                              class="board-menu-item"
-                              onSelect={() => {
-                                closeBoardMenu(true);
-                                void togglePrivateMode();
-                              }}
-                            >
-                              {board().isBlurred ? 'Reveal All' : 'Private Mode'}
-                            </MenuItem>
+                            <Show when={!board().isBlurred}>
+                              <MenuItem
+                                value="toggle-private-mode"
+                                aria-keyshortcuts="B"
+                                class="board-menu-item"
+                                onSelect={() => {
+                                  closeBoardMenu(true);
+                                  void togglePrivateMode();
+                                }}
+                              >
+                                Private Mode
+                              </MenuItem>
+                            </Show>
                             <MenuItem
                               value="rename-board"
                               class="board-menu-item"
@@ -1343,7 +1335,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
               </nav>
               <div
                 data-board-columns="true"
-                style={{ '--board-stream-rows': Math.max(1, ...view.columnViews.map((column) => column.items.length)) }}
+                style={{ '--board-stream-rows': Math.max(1, ...view.columnViews.map((column) => column.cards.length)) }}
                 class={[
                   'touch-pan-y touch-pinch-zoom sm:touch-auto',
                   getResponsiveGridClass(board().columns.length),

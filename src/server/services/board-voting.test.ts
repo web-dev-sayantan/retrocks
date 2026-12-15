@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 async function setup(options: Record<string, unknown> = {}) {
   const boardService = await import('./board-service');
   const origin = 'https://retrocks.app';
-  const created = await request(origin, {}, () => boardService.createBoardForRequest(options));
+  const created = await request(origin, {}, () => boardService.createBoardForRequest({ isBlurred: false, ...options }));
   const board = created.result;
   const boardUrl = `${origin}/b/${board.id}`;
   const facilitator = created.cookie;
@@ -26,8 +26,8 @@ async function setup(options: Record<string, unknown> = {}) {
     if (event.type !== 'card:upserted') throw new Error('Expected a new Card');
     return event.card.id;
   }
-  const vote = (targetId: string, delta: 1 | -1, cookie = participant) =>
-    dispatch({ type: 'vote:change', targetType: 'card', targetId, delta }, cookie);
+  const vote = (cardId: string, delta: 1 | -1, cookie = participant) =>
+    dispatch({ type: 'vote:change', cardId, delta }, cookie);
 
   const settings = (patch: Record<string, unknown>, cookie = facilitator) =>
     dispatch({ type: 'voting:configure', ...patch }, cookie);
@@ -70,8 +70,7 @@ it('stacks Votes, enforces the Board budget per Participant, and refunds a remov
   expect(result.events).toEqual([{
     type: 'vote:updated',
     version: 6,
-    targetType: 'card',
-    targetId: card,
+    cardId: card,
     totalVotes: 3,
     myVotes: 3,
     remainingVotes: 0,
@@ -186,7 +185,7 @@ it('serializes concurrent Votes for a final budget slot and rejects Votes on red
   expect(rejected?.reason).toMatchObject({ code: 'LIMIT_EXCEEDED' });
 });
 
-it('preserves exact Vote denial codes and messages across Cards, Card Groups, and Private Mode', async () => {
+it('preserves exact Vote denial codes and messages across Cards in Private Mode and after reveal', async () => {
   const { dispatch, createCard, participant, facilitator, settings } = await setup({
     isBlurred: false,
     voteLimit: 3,
@@ -196,73 +195,39 @@ it('preserves exact Vote denial codes and messages across Cards, Card Groups, an
 
   const participantCard = await createCard('Participant card', participant);
   const facilitatorCard = await createCard('Facilitator card', facilitator);
-  const standaloneCard = await createCard('Standalone card', participant);
+  const firstCard = await createCard('Standalone card', participant);
 
-  // Removing a Vote when none cast on a standalone Card -> VALIDATION_ERROR
+  // Removing a Vote when none cast on a Card -> VALIDATION_ERROR
   await expect(
-    dispatch({ type: 'vote:change', targetType: 'card', targetId: standaloneCard, delta: -1 }, participant),
+    dispatch({ type: 'vote:change', cardId: firstCard, delta: -1 }, participant),
   ).rejects.toMatchObject({
     code: 'VALIDATION_ERROR',
     message: 'You have no Votes to remove from this Card.',
   });
 
-  // Per-Card limit on standalone Card -> LIMIT_EXCEEDED
-  await dispatch({ type: 'vote:change', targetType: 'card', targetId: standaloneCard, delta: 1 }, participant);
+  // Per-Card limit on a Card -> LIMIT_EXCEEDED
+  await dispatch({ type: 'vote:change', cardId: firstCard, delta: 1 }, participant);
   await expect(
-    dispatch({ type: 'vote:change', targetType: 'card', targetId: standaloneCard, delta: 1 }, participant),
+    dispatch({ type: 'vote:change', cardId: firstCard, delta: 1 }, participant),
   ).rejects.toMatchObject({
     code: 'LIMIT_EXCEEDED',
     message: 'You reached the Vote limit for this Card.',
   });
 
-  // Merge participantCard + facilitatorCard into a mixed-authorship Card Group
-  const merged = await dispatch(
-    { type: 'group:merge', cardId: participantCard, targetType: 'card', targetId: facilitatorCard },
-    facilitator,
-  );
-  const groupEvent = merged.result.events.find((e) => e.type === 'group:upserted');
-  if (groupEvent?.type !== 'group:upserted') throw new Error('Expected a Card Group');
-  const groupId = groupEvent.group.id;
-
-  // Voting directly on a grouped Card -> FORBIDDEN with routing message
-  await expect(
-    dispatch({ type: 'vote:change', targetType: 'card', targetId: participantCard, delta: 1 }, participant),
-  ).rejects.toMatchObject({
-    code: 'FORBIDDEN',
-    message: 'Vote on the Card Group instead.',
-  });
-
-  // Removing a Vote when none cast on a Card Group -> VALIDATION_ERROR
-  await expect(
-    dispatch({ type: 'vote:change', targetType: 'group', targetId: groupId, delta: -1 }, participant),
-  ).rejects.toMatchObject({
-    code: 'VALIDATION_ERROR',
-    message: 'You have no Votes to remove from this Card Group.',
-  });
-
-  // Per-Card Group limit -> LIMIT_EXCEEDED
-  await dispatch({ type: 'vote:change', targetType: 'group', targetId: groupId, delta: 1 }, participant);
-  await expect(
-    dispatch({ type: 'vote:change', targetType: 'group', targetId: groupId, delta: 1 }, participant),
-  ).rejects.toMatchObject({
-    code: 'LIMIT_EXCEEDED',
-    message: 'You reached the Vote limit for this Card Group.',
-  });
-
+  await dispatch({ type: 'vote:change', cardId: participantCard, delta: 1 }, participant);
   // Board Vote budget exhausted (2 of 2 cast) -> LIMIT_EXCEEDED
   await settings({ maxVotesPerCard: null });
   await expect(
-    dispatch({ type: 'vote:change', targetType: 'group', targetId: groupId, delta: 1 }, participant),
+    dispatch({ type: 'vote:change', cardId: participantCard, delta: 1 }, participant),
   ).rejects.toMatchObject({
     code: 'LIMIT_EXCEEDED',
     message: 'You have no Votes left.',
   });
 
-  // Private Mode blocks voting on a mixed-authorship Card Group for both Participant and Facilitator
   await dispatch({ type: 'board:set-private-mode', isBlurred: true }, facilitator);
   for (const cookie of [participant, facilitator]) {
     await expect(
-      dispatch({ type: 'vote:change', targetType: 'group', targetId: groupId, delta: -1 }, cookie),
+      dispatch({ type: 'vote:change', cardId: cookie === participant ? facilitatorCard : participantCard, delta: -1 }, cookie),
     ).rejects.toMatchObject({
       code: 'FORBIDDEN',
       message: "Cannot change another Participant's Card while Private Mode is active.",

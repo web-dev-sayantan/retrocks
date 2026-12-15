@@ -27,14 +27,10 @@ import {
   canEditActionItem,
   canInteractWithCard,
   canManageCard,
-  canManageGroup,
-  canMergeCard,
-  canUngroupCard,
   toBoardPolicyContext,
 } from './board-permissions';
 import { canControlSpotlight, decideBoardAction, decideColumnAction, isReadySignalAvailable } from './board-policy';
 import {
-  cloneCardGroup,
   cloneCardView,
   type ActionItemPatch,
   type ActionError,
@@ -46,7 +42,6 @@ import {
   type ColumnAccent,
   type ColumnDTO,
   type ReactionEmoji,
-  type SpotlightTarget,
 } from './board-types';
 import type { ServerClockSample } from './timer';
 import type { BoardCommand, TimerChange } from './schemas';
@@ -67,7 +62,7 @@ export interface WorkspaceVoting {
   remainingVotes: number | null;
   maxVotesPerCard: number | null;
   pending: boolean;
-  onChange: (targetType: 'card' | 'group', targetId: string, delta: VoteDelta) => void;
+  onChange: (cardId: string, delta: VoteDelta) => void;
 }
 
 /**
@@ -80,11 +75,10 @@ export type BoardMutationResult<T = void> =
     ? { ok: true } | { ok: false; message: string }
     : { ok: true; value: T } | { ok: false; message: string };
 
-export type CardPendingAction = 'move' | 'group' | 'ungroup' | 'delete';
-export type GroupPendingAction = 'move' | 'dissolve';
+export type CardPendingAction = 'move' | 'delete';
 export type ColumnPendingAction = 'delete';
 
-/** Card, Card Group, and Column mutations the workspace panels call. */
+/** Card and Column mutations the workspace panels call. */
 export interface BoardMutations {
   createCard(columnId: string, content: string): Promise<BoardMutationResult>;
   updateCard(cardId: string, content: string): Promise<BoardMutationResult>;
@@ -94,11 +88,6 @@ export interface BoardMutations {
   toggleReaction(cardId: string, emoji: ReactionEmoji): Promise<BoardMutationResult>;
   createComment(cardId: string, content: string): Promise<BoardMutationResult>;
   deleteComment(cardId: string, commentId: string): Promise<BoardMutationResult>;
-  groupCard(cardId: string, targetType: 'card' | 'group', targetId: string): Promise<BoardMutationResult>;
-  ungroupCard(cardId: string): Promise<BoardMutationResult>;
-  renameCardGroup(groupId: string, title: string): Promise<BoardMutationResult>;
-  dissolveCardGroup(groupId: string): Promise<BoardMutationResult>;
-  moveCardGroup(groupId: string, targetColumnId: string): Promise<BoardMutationResult>;
   updateColumn(
     columnId: string,
     patch: { title?: string; accent?: ColumnAccent; isActionColumn?: boolean },
@@ -109,8 +98,6 @@ export interface BoardMutations {
   isActionItemPending(cardId: string): boolean;
   /** True while a scoped Card mutation is in flight. */
   isCardPending(cardId: string, action?: CardPendingAction): boolean;
-  /** True while a scoped Card Group mutation is in flight. */
-  isGroupPending(groupId: string, action?: GroupPendingAction): boolean;
   /** True while a scoped Column mutation is in flight. */
   isColumnPending(columnId: string, action?: ColumnPendingAction): boolean;
   /** True while deleting a comment on this Card (or a specific comment when `commentId` is given) is in flight. */
@@ -139,14 +126,14 @@ export interface BoardController extends BoardMutations {
   renameBoard(title: string): Promise<BoardMutationResult>;
   addColumn(input: AddColumnPayload): Promise<BoardMutationResult<ColumnDTO>>;
   togglePrivateMode(dramaticRequested: boolean): Promise<BoardMutationResult>;
-  changeVote(targetType: 'card' | 'group', targetId: string, delta: VoteDelta): Promise<BoardMutationResult>;
+  changeVote(cardId: string, delta: VoteDelta): Promise<BoardMutationResult>;
   saveVotingSettings(patch: VotingSettingsPatch): Promise<BoardMutationResult>;
   resetAllVotes(): Promise<BoardMutationResult>;
   toggleBoardLock(isLocked: boolean): Promise<BoardMutationResult>;
   isReadySignalPending(): boolean;
   changeReadySignal(command: ReadyCommand): Promise<BoardMutationResult>;
   isSpotlightPending(): boolean;
-  changeSpotlight(target: SpotlightTarget | null): Promise<BoardMutationResult>;
+  changeSpotlight(cardId: string | null): Promise<BoardMutationResult>;
   deleteCurrentBoard(): Promise<BoardMutationResult>;
 }
 
@@ -198,12 +185,8 @@ function cloneBoardView(board: BoardViewDTO | null): BoardViewDTO | null {
   return {
     ...board,
     timer: { ...board.timer },
-    facilitation: {
-      ...board.facilitation,
-      spotlight: board.facilitation.spotlight && { ...board.facilitation.spotlight },
-    },
+    facilitation: { ...board.facilitation },
     columns: board.columns.map((c) => ({ ...c })),
-    groups: board.groups.map(cloneCardGroup),
     cards: board.cards.map(cloneCardView),
   };
 }
@@ -233,7 +216,7 @@ export interface BoardReconcileOutcome {
 /**
  * Exhaustive, idempotent event patcher for Solid 2.0 `createStore` Board state.
  * Handles snapshots, terminal deletions, presence updates, server timer clock
- * samples, and all incremental Board mutations in one place. Card and Card Group
+ * samples, and all incremental Board mutations in one place. Card
  * upserts hand the whole cloned item to `reconcile(..., 'id')` so downstream
  * keyed projections preserve item proxy identity.
  */
@@ -294,9 +277,6 @@ function applyBoardEvent(
         board.blindVoting = patch.blindVoting;
       }
       if (patch.isLocked !== undefined) board.isLocked = patch.isLocked;
-      if (patch.allowParticipantGroup !== undefined) {
-        board.allowParticipantGroup = patch.allowParticipantGroup;
-      }
       if (patch.voteLimit !== undefined) board.voteLimit = patch.voteLimit;
       if (patch.maxVotesPerCard !== undefined) {
         board.maxVotesPerCard = patch.maxVotesPerCard;
@@ -357,11 +337,6 @@ function applyBoardEvent(
           board.cards.splice(i, 1);
         }
       }
-      for (let i = board.groups.length - 1; i >= 0; i -= 1) {
-        if (board.groups[i].columnId === event.columnId) {
-          board.groups.splice(i, 1);
-        }
-      }
       break;
     }
 
@@ -391,50 +366,15 @@ function applyBoardEvent(
       if (cardIndex !== -1) {
         const [removed] = board.cards.splice(cardIndex, 1);
         adjustColumnCardCount(board, removed.columnId, -1);
-        for (const group of board.groups) {
-          const memberIdx = group.cardIds.indexOf(event.cardId);
-          if (memberIdx !== -1) {
-            group.cardIds.splice(memberIdx, 1);
-          }
-        }
-      }
-      break;
-    }
-
-    case 'group:upserted': {
-      const existingIndex = board.groups.findIndex(
-        (g) => g.id === event.group.id,
-      );
-      if (existingIndex !== -1) {
-        reconcile(cloneCardGroup(event.group), 'id')(board.groups[existingIndex]);
-      } else {
-        const group = cloneCardGroup(event.group);
-        const insertAt = board.groups.findIndex((item) => item.createdAt > group.createdAt);
-        if (insertAt === -1) board.groups.push(group);
-        else board.groups.splice(insertAt, 0, group);
-      }
-      break;
-    }
-
-    case 'group:dissolved': {
-      const groupIndex = board.groups.findIndex((g) => g.id === event.groupId);
-      if (groupIndex !== -1) {
-        board.groups.splice(groupIndex, 1);
-      }
-      for (const card of board.cards) {
-        if (card.groupId === event.groupId) {
-          card.groupId = null;
-        }
       }
       break;
     }
 
     case 'vote:updated': {
-      const targets = event.targetType === 'card' ? board.cards : board.groups;
-      const target = targets.find((item) => item.id === event.targetId);
-      if (target) {
-        target.votes = event.totalVotes;
-        target.myVotes = event.myVotes;
+      const card = board.cards.find((item) => item.id === event.cardId);
+      if (card) {
+        card.votes = event.totalVotes;
+        card.myVotes = event.myVotes;
       }
       board.remainingVotes = event.remainingVotes;
       break;
@@ -577,16 +517,11 @@ interface GuardedMutation extends Omit<MutationRequest, 'boardId' | 'send' | 'cl
 }
 
 const GENERIC_FAILURE = 'Could not update the Board. Try again.';
-const CARD_PENDING_ACTIONS: readonly CardPendingAction[] = ['move', 'group', 'ungroup', 'delete'];
-const GROUP_PENDING_ACTIONS: readonly GroupPendingAction[] = ['move', 'dissolve'];
+const CARD_PENDING_ACTIONS: readonly CardPendingAction[] = ['move', 'delete'];
 const COLUMN_PENDING_ACTIONS: readonly ColumnPendingAction[] = ['delete'];
 
 function cardPendingKey(cardId: string, action: CardPendingAction): string {
   return `card:${cardId}:${action}`;
-}
-
-function groupPendingKey(groupId: string, action: GroupPendingAction): string {
-  return `group:${groupId}:${action}`;
 }
 
 function columnPendingKey(columnId: string, action: ColumnPendingAction): string {
@@ -928,11 +863,6 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
     return CARD_PENDING_ACTIONS.some((kind) => isPendingKey(cardPendingKey(cardId, kind)));
   }
 
-  function isGroupPending(groupId: string, action?: GroupPendingAction): boolean {
-    if (action) return isPendingKey(groupPendingKey(groupId, action));
-    return GROUP_PENDING_ACTIONS.some((kind) => isPendingKey(groupPendingKey(groupId, kind)));
-  }
-
   function isColumnPending(columnId: string, action?: ColumnPendingAction): boolean {
     if (action) return isPendingKey(columnPendingKey(columnId, action));
     return COLUMN_PENDING_ACTIONS.some((kind) => isPendingKey(columnPendingKey(columnId, kind)));
@@ -1001,7 +931,6 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
     const optimisticCard: CardViewDTO = {
       id: crypto.randomUUID(),
       columnId,
-      groupId: null,
       content: trimmed,
       redacted: false,
       pending: true,
@@ -1090,62 +1019,6 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
       pendingKeys: [cardPendingKey(cardId, 'delete')],
       send: (activeBoardId) => dispatchCommand(activeBoardId, { type: 'card:delete', cardId }),
       failureMessage: 'Could not delete the Card. Try again.',
-    });
-  }
-
-  async function groupCard(
-    cardId: string,
-    targetType: 'card' | 'group',
-    targetId: string,
-  ): Promise<BoardMutationResult> {
-    return runGuardedMutation({
-      authorize: (current) => canMergeCard(current, cardId, targetType, targetId),
-      pendingKeys: [cardPendingKey(cardId, 'group')],
-      send: (activeBoardId) => dispatchCommand(activeBoardId, { type: 'group:merge', cardId, targetType, targetId }),
-      failureMessage: 'Could not group the Card. Try again.',
-    });
-  }
-
-  async function renameCardGroup(groupId: string, title: string): Promise<BoardMutationResult> {
-    return runGuardedMutation({
-      authorize: (current) => canManageGroup(current, groupId),
-      send: (activeBoardId) => dispatchCommand(activeBoardId, { type: 'group:rename', groupId, title }),
-      failureMessage: 'Could not rename the Card Group. Try again.',
-      reportGlobalError: true,
-    });
-  }
-
-  async function ungroupCard(cardId: string): Promise<BoardMutationResult> {
-    if (isCardPending(cardId, 'ungroup')) {
-      return { ok: false, message: 'Could not ungroup the Card. Try again.' };
-    }
-    return runGuardedMutation({
-      authorize: (current) => canUngroupCard(current, cardId),
-      pendingKeys: [cardPendingKey(cardId, 'ungroup')],
-      send: (activeBoardId) => dispatchCommand(activeBoardId, { type: 'group:ungroup', cardId }),
-      failureMessage: 'Could not ungroup the Card. Try again.',
-    });
-  }
-
-  async function dissolveCardGroup(groupId: string): Promise<BoardMutationResult> {
-    if (isGroupPending(groupId, 'dissolve')) {
-      return { ok: false, message: 'Could not dissolve the Card Group. Try again.' };
-    }
-    return runGuardedMutation({
-      authorize: (current) => canManageGroup(current, groupId),
-      pendingKeys: [groupPendingKey(groupId, 'dissolve')],
-      send: (activeBoardId) => dispatchCommand(activeBoardId, { type: 'group:dissolve', groupId }),
-      failureMessage: 'Could not dissolve the Card Group. Try again.',
-      reportGlobalError: true,
-    });
-  }
-
-  async function moveCardGroup(groupId: string, targetColumnId: string): Promise<BoardMutationResult> {
-    return runGuardedMutation({
-      authorize: (current) => canManageGroup(current, groupId),
-      pendingKeys: [groupPendingKey(groupId, 'move')],
-      send: (activeBoardId) => dispatchCommand(activeBoardId, { type: 'group:move', groupId, targetColumnId }),
-      failureMessage: 'Could not move the Card Group. Try again.',
     });
   }
 
@@ -1280,8 +1153,7 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
   }
 
   async function changeVote(
-    targetType: 'card' | 'group',
-    targetId: string,
+    cardId: string,
     delta: VoteDelta,
   ): Promise<BoardMutationResult> {
     // A cast already in flight drops the next one.
@@ -1289,29 +1161,27 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
       return { ok: false, message: 'Could not update your Vote. Try again.' };
     }
     return runGuardedMutation({
-      authorize: (current) => canChangeVote(current, targetType, targetId, delta),
+      authorize: (current) => canChangeVote(current, cardId, delta),
       begin: () => setSavingVotes(true),
       optimistic: (draft) => {
-        const targets = targetType === 'card' ? draft.cards : draft.groups;
-        const target = targets.find((item) => item.id === targetId);
-        if (!target) return;
-        target.myVotes = Math.max(0, target.myVotes + delta);
-        if (target.votes !== null) target.votes = Math.max(0, target.votes + delta);
+        const card = draft.cards.find((item) => item.id === cardId);
+        if (!card) return;
+        card.myVotes = Math.max(0, card.myVotes + delta);
+        if (card.votes !== null) card.votes = Math.max(0, card.votes + delta);
         if (draft.remainingVotes !== null) {
           draft.remainingVotes = Math.max(0, draft.remainingVotes - delta);
         }
       },
       pending: (draft) => {
-        const targets = targetType === 'card' ? draft.cards : draft.groups;
-        const target = targets.find((item) => item.id === targetId);
-        if (target) {
-          affects(target, 'myVotes');
-          affects(target, 'votes');
+        const card = draft.cards.find((item) => item.id === cardId);
+        if (card) {
+          affects(card, 'myVotes');
+          affects(card, 'votes');
         }
         if (draft.remainingVotes !== null) affects(draft, 'remainingVotes');
       },
       send: (activeBoardId) =>
-        dispatchCommand(activeBoardId, { type: 'vote:change', targetType, targetId, delta }),
+        dispatchCommand(activeBoardId, { type: 'vote:change', cardId, delta }),
       failureMessage: 'Could not update your Vote. Try again.',
       reportGlobalError: true,
     });
@@ -1366,11 +1236,11 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
     return isPendingKey('spotlight');
   }
 
-  function changeSpotlight(target: SpotlightTarget | null): Promise<BoardMutationResult> {
+  function changeSpotlight(cardId: string | null): Promise<BoardMutationResult> {
     return runGuardedMutation({
       authorize: (current) => !isSpotlightPending() && canControlSpotlight(current),
       pendingKeys: ['spotlight'],
-      send: (activeBoardId) => dispatchCommand(activeBoardId, { type: 'spotlight:set', target }),
+      send: (activeBoardId) => dispatchCommand(activeBoardId, { type: 'spotlight:set', cardId }),
       failureMessage: 'Could not update the Spotlight. Try again.',
       reportGlobalError: true,
     });
@@ -1408,7 +1278,6 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
     updateActionItem,
     isActionItemPending,
     isCardPending,
-    isGroupPending,
     isColumnPending,
     isCommentPending,
     moveCard,
@@ -1420,11 +1289,6 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
     updateColumn,
     moveColumn,
     deleteColumn,
-    groupCard,
-    renameCardGroup,
-    ungroupCard,
-    dissolveCardGroup,
-    moveCardGroup,
     changeVote,
     saveVotingSettings,
     resetAllVotes,

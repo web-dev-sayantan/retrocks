@@ -6,7 +6,6 @@ import type {
   BoardTemplateId,
   ColumnAccent,
   ReactionEmoji,
-  SpotlightTarget,
 } from '../../lib/board-types';
 import type { TimerChange } from '../../lib/schemas';
 
@@ -21,7 +20,6 @@ export interface RawBoardRow {
   isBlurred: boolean;
   blindVoting: boolean;
   isLocked: boolean;
-  allowParticipantGroup: boolean;
   voteLimit: number | null;
   maxVotesPerCard: number | null;
   timerEndsAt: number | null;
@@ -47,19 +45,10 @@ export interface RawColumnRow {
   isActionColumn: boolean;
 }
 
-export interface RawCardGroupRow {
-  id: string;
-  boardId: string;
-  columnId: string;
-  title: string;
-  createdAt: number;
-}
-
 export interface RawCardRow {
   id: string;
   boardId: string;
   columnId: string;
-  groupId: string | null;
   content: string;
   authorTokenHash: string;
   isActionItem: boolean;
@@ -71,8 +60,7 @@ export interface RawCardRow {
 
 export interface RawVoteRow {
   boardId: string;
-  targetType: 'card' | 'group';
-  targetId: string;
+  cardId: string;
   voterTokenHash: string;
   count: number;
   updatedAt: number;
@@ -98,13 +86,12 @@ export interface RawCommentRow {
 export interface RawBoardSnapshot {
   board: RawBoardRow;
   columns: RawColumnRow[];
-  groups: RawCardGroupRow[];
   cards: RawCardRow[];
   votes: RawVoteRow[];
   reactions: RawReactionRow[];
   comments: RawCommentRow[];
   readyParticipantHashes: string[];
-  spotlight: SpotlightTarget | null;
+  spotlight: string | null;
 }
 
 export interface CreateBoardColumnRecord {
@@ -143,13 +130,12 @@ export type BoardMutationCommand =
       voteLimit?: number | null;
       maxVotesPerCard?: 1 | null;
       blindVoting?: boolean;
-      allowParticipantGroup?: boolean;
     }
   | { type: 'voting:reset' }
   | { type: 'ready:set'; ready: boolean }
   | { type: 'ready:reset' }
-  | { type: 'spotlight:set'; target: SpotlightTarget | null }
-  | { type: 'vote:change'; targetType: 'card' | 'group'; targetId: string; delta: 1 | -1 }
+  | { type: 'spotlight:set'; cardId: string | null }
+  | { type: 'vote:change'; cardId: string; delta: 1 | -1 }
   | { type: 'board:rename'; title: string; subtitle?: string }
   | { type: 'timer:update'; change: TimerChange }
   | { type: 'board:set-private-mode'; isBlurred: boolean }
@@ -158,17 +144,6 @@ export type BoardMutationCommand =
   | { type: 'card:update'; cardId: string; content: string }
   | { type: 'card:move'; cardId: string; targetColumnId: string }
   | { type: 'card:delete'; cardId: string }
-  | {
-      type: 'group:merge';
-      cardId: string;
-      targetType: 'card' | 'group';
-      targetId: string;
-      groupId: string;
-    }
-  | { type: 'group:rename'; groupId: string; title: string }
-  | { type: 'group:ungroup'; cardId: string }
-  | { type: 'group:dissolve'; groupId: string }
-  | { type: 'group:move'; groupId: string; targetColumnId: string }
   | {
       type: 'card:set-action';
       cardId: string;
@@ -205,7 +180,7 @@ export type RawBoardMutationEvent =
       version: number;
       patch: Partial<BoardSettingsDTO>;
     }
-  | { type: 'vote:updated'; version: number; targetType: 'card' | 'group'; targetId: string }
+  | { type: 'vote:updated'; version: number; cardId: string }
   | { type: 'card:upserted'; version: number; cardId: string }
   | { type: 'card:deleted'; version: number; cardId: string }
   | { type: 'reaction:updated'; version: number; cardId: string }
@@ -213,9 +188,7 @@ export type RawBoardMutationEvent =
   | { type: 'comment:deleted'; version: number; cardId: string; commentId: string }
   | { type: 'column:upserted'; version: number; columnId: string }
   | { type: 'column:deleted'; version: number; columnId: string }
-  | { type: 'columns:reordered'; version: number; columnIds: string[] }
-  | { type: 'group:upserted'; version: number; groupId: string }
-  | { type: 'group:dissolved'; version: number; groupId: string };
+  | { type: 'columns:reordered'; version: number; columnIds: string[] };
 
 export type BoardMutationOutcome =
   | {

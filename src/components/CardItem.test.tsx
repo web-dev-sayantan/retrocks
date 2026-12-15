@@ -3,8 +3,7 @@ import { createSignal, flush } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { BoardMutationResult } from '../lib/board-controller';
-import { makeBoardView, makeCard } from '../lib/board-fixtures';
-import type { CardGroupDTO } from '../lib/board-types';
+import { makeCard } from '../lib/board-fixtures';
 import CardItem from './CardItem';
 import {
   TestBoardWorkspace,
@@ -29,12 +28,6 @@ describe('<CardItem />', () => {
       createdAt: nowMs - 5 * 60_000,
       updatedAt: nowMs - 5 * 60_000,
     });
-    const peerCard = makeCard({
-      id: 'card_2',
-      columnId: 'col_1',
-      content: 'Peer card',
-      isMine: false,
-    });
     const actions = createTestBoardMutations();
     const onVote = vi.fn();
     const openCardDetail = vi.fn();
@@ -46,11 +39,7 @@ describe('<CardItem />', () => {
         voting={{ remainingVotes: 4, maxVotesPerCard: 2, onChange: onVote }}
         openCardDetail={openCardDetail}
       >
-        <CardItem
-          card={card}
-          columnCards={[card, peerCard]}
-          columnGroups={[]}
-        />
+        <CardItem card={card} />
       </TestBoardWorkspace>
     ));
     flush();
@@ -63,7 +52,7 @@ describe('<CardItem />', () => {
     expect(openCardDetail).toHaveBeenCalledWith('card_1', detailsButton);
 
     fireEvent.click(getByRole('button', { name: 'Cast Vote' }));
-    expect(onVote).toHaveBeenCalledWith('card', 'card_1', 1);
+    expect(onVote).toHaveBeenCalledWith('card_1', 1);
 
     fireEvent.click(getByRole('button', { name: 'Card actions' }));
     flush();
@@ -94,11 +83,7 @@ describe('<CardItem />', () => {
         isBlurred={isBlurred}
         voting={() => ({ remainingVotes: remainingVotes() })}
       >
-        <CardItem
-          card={otherCard}
-          columnCards={[otherCard]}
-          columnGroups={[]}
-        />
+        <CardItem card={otherCard} />
       </TestBoardWorkspace>
     ));
     flush();
@@ -132,225 +117,7 @@ describe('<CardItem />', () => {
     expect(container.querySelector('article[data-card-id="card_other"]')).toBe(article);
   });
 
-  it('derives ungroup eligibility from workspace context when canUngroup is omitted', async () => {
-    const group: CardGroupDTO = {
-      id: 'group_1',
-      columnId: 'col_1',
-      title: 'Deployments',
-      cardIds: ['card_1', 'card_2'],
-      votes: 0,
-      myVotes: 0,
-      createdAt: Date.now(),
-    };
-    const card = makeCard({
-      id: 'card_1',
-      columnId: 'col_1',
-      groupId: group.id,
-      isMine: true,
-    });
-    const actions = createTestBoardMutations();
-    const board = makeBoardView({
-      isFacilitator: true,
-      groups: [group],
-      cards: [card],
-    });
-
-    const { getByRole } = render(() => (
-      <TestBoardWorkspace board={board} actions={actions}>
-        <CardItem
-          card={card}
-          columnCards={[card]}
-          columnGroups={[group]}
-        />
-      </TestBoardWorkspace>
-    ));
-    flush();
-
-    fireEvent.click(getByRole('button', { name: 'Card actions' }));
-    flush();
-    fireEvent.click(getByRole('menuitem', { name: 'Ungroup Card' }));
-    await Promise.resolve();
-    expect(actions.ungroupCard).toHaveBeenCalledWith('card_1');
-  });
-
-  it('enforces whole-Card-Group Private Mode on Ungroup Card', () => {
-    const mixedGroup: CardGroupDTO = {
-      id: 'group_mixed',
-      columnId: 'col_1',
-      title: 'Mixed Group',
-      cardIds: ['card_mine', 'card_peer'],
-      votes: 0,
-      myVotes: 0,
-      createdAt: Date.now(),
-    };
-    const myCard = makeCard({
-      id: 'card_mine',
-      columnId: 'col_1',
-      groupId: mixedGroup.id,
-      isMine: true,
-    });
-    const peerCard = makeCard({
-      id: 'card_peer',
-      columnId: 'col_1',
-      groupId: mixedGroup.id,
-      isMine: false,
-      redacted: true,
-    });
-    const [isBlurred, setIsBlurred] = createSignal(true);
-
-    const { getByRole, queryByRole } = render(() => (
-      <TestBoardWorkspace isFacilitator={true} isBlurred={isBlurred}>
-        <CardItem
-          card={myCard}
-          columnCards={[myCard, peerCard]}
-          columnGroups={[mixedGroup]}
-        />
-      </TestBoardWorkspace>
-    ));
-    flush();
-
-    fireEvent.click(getByRole('button', { name: 'Card actions' }));
-    flush();
-    expect(queryByRole('menuitem', { name: 'Ungroup Card' })).not.toBeInTheDocument();
-
-    setIsBlurred(false);
-    flush();
-    expect(getByRole('menuitem', { name: 'Ungroup Card' })).toBeInTheDocument();
-  });
-
-  it('hides Group with… for a Card in a mixed-authorship Card Group during Private Mode', () => {
-    const mixedGroup: CardGroupDTO = {
-      id: 'group_mixed',
-      columnId: 'col_1',
-      title: 'Mixed Group',
-      cardIds: ['card_mine', 'card_peer'],
-      votes: 0,
-      myVotes: 0,
-      createdAt: Date.now(),
-    };
-    const myCard = makeCard({
-      id: 'card_mine',
-      columnId: 'col_1',
-      groupId: mixedGroup.id,
-      content: 'My grouped card',
-      isMine: true,
-    });
-    const peerCard = makeCard({
-      id: 'card_peer',
-      columnId: 'col_1',
-      groupId: mixedGroup.id,
-      isMine: false,
-      redacted: true,
-    });
-    const myLooseCard = makeCard({
-      id: 'card_loose',
-      columnId: 'col_1',
-      groupId: null,
-      content: 'My loose target',
-      isMine: true,
-    });
-    const [isBlurred, setIsBlurred] = createSignal(true);
-
-    const { getByRole, queryByRole } = render(() => (
-      <TestBoardWorkspace isFacilitator={true} isBlurred={isBlurred}>
-        <CardItem
-          card={myCard}
-          columnCards={[myCard, peerCard, myLooseCard]}
-          columnGroups={[mixedGroup]}
-        />
-      </TestBoardWorkspace>
-    ));
-    flush();
-
-    fireEvent.click(getByRole('button', { name: 'Card actions' }));
-    flush();
-    expect(queryByRole('menuitem', { name: /Group with/i })).not.toBeInTheDocument();
-
-    setIsBlurred(false);
-    flush();
-    expect(getByRole('menuitem', { name: /Group with/i })).toBeInTheDocument();
-  });
-
-  it('excludes redacted and mixed-authorship Card Groups from the Group with… submenu during Private Mode', () => {
-    const myCard = makeCard({
-      id: 'card_mine',
-      columnId: 'col_1',
-      content: 'My loose note',
-      isMine: true,
-    });
-    const myOwnGroupCard = makeCard({
-      id: 'card_own_g',
-      columnId: 'col_1',
-      groupId: 'group_own',
-      content: 'Own group member',
-      isMine: true,
-    });
-    const peerGroupCard = makeCard({
-      id: 'card_peer_g',
-      columnId: 'col_1',
-      groupId: 'group_redacted',
-      content: '',
-      isMine: false,
-      redacted: true,
-    });
-    const ownGroup: CardGroupDTO = {
-      id: 'group_own',
-      columnId: 'col_1',
-      title: 'My Own Group',
-      cardIds: ['card_own_g'],
-      votes: 0,
-      myVotes: 0,
-      createdAt: Date.now(),
-    };
-    const redactedGroup: CardGroupDTO = {
-      id: 'group_redacted',
-      columnId: 'col_1',
-      title: 'Secret Group',
-      cardIds: ['card_peer_g'],
-      redacted: true,
-      votes: 0,
-      myVotes: 0,
-      createdAt: Date.now(),
-    };
-
-    const { getByRole, queryByRole, unmount } = render(() => (
-      <TestBoardWorkspace isFacilitator={true} isBlurred={true}>
-        <CardItem
-          card={myCard}
-          columnCards={[myCard, myOwnGroupCard, peerGroupCard]}
-          columnGroups={[ownGroup, redactedGroup]}
-        />
-      </TestBoardWorkspace>
-    ));
-    flush();
-
-    fireEvent.click(getByRole('button', { name: 'Card actions' }));
-    flush();
-    const groupTrigger = getByRole('menuitem', { name: /Group with/i });
-    fireEvent.click(groupTrigger);
-    flush();
-
-    expect(getByRole('menuitem', { name: 'My Own Group' })).toBeInTheDocument();
-    expect(queryByRole('menuitem', { name: 'Secret Group' })).not.toBeInTheDocument();
-    unmount();
-
-    // When only a redacted Card Group exists in Private Mode, Group with… is hidden entirely.
-    const onlyRedacted = render(() => (
-      <TestBoardWorkspace isFacilitator={true} isBlurred={true}>
-        <CardItem
-          card={myCard}
-          columnCards={[myCard, peerGroupCard]}
-          columnGroups={[redactedGroup]}
-        />
-      </TestBoardWorkspace>
-    ));
-    flush();
-    fireEvent.click(onlyRedacted.getByRole('button', { name: 'Card actions' }));
-    flush();
-    expect(onlyRedacted.queryByRole('menuitem', { name: /Group with/i })).not.toBeInTheDocument();
-  });
-
-  it('disables reaction, Vote, edit, move, grouping, and Action Item controls on optimistic pending Cards', () => {
+  it('disables reaction, Vote, edit, move, and Action Item controls on optimistic pending Cards', () => {
     const pendingCard = makeCard({
       id: 'card_pending',
       columnId: 'col_1',
@@ -364,26 +131,15 @@ describe('<CardItem />', () => {
       reactions: { '👍': 1 },
       myReactions: ['👍'],
     });
-    const peerCard = makeCard({
-      id: 'card_peer',
-      columnId: 'col_1',
-      content: 'Peer note',
-      isMine: false,
-    });
     const actions = createTestBoardMutations();
 
     const { container, getByRole, getByText, queryByRole } = render(() => (
       <TestBoardWorkspace
         isFacilitator={true}
-        allowParticipantGroup={true}
         actions={actions}
         voting={{ remainingVotes: 5, maxVotesPerCard: 2 }}
       >
-        <CardItem
-          card={pendingCard}
-          columnCards={[pendingCard, peerCard]}
-          columnGroups={[]}
-        />
+        <CardItem card={pendingCard} />
       </TestBoardWorkspace>
     ));
     flush();
@@ -405,7 +161,7 @@ describe('<CardItem />', () => {
     // Action Item Done checkbox is disabled
     expect(getByRole('checkbox', { name: 'Mark Optimistic note as Done' })).toBeDisabled();
 
-    // Card actions menu trigger (Edit, Move, Group, Flag Action Item, Delete) is disabled
+    // Card actions menu trigger (Edit, Move, Flag Action Item, Delete) is disabled
     expect(getByRole('button', { name: 'Card actions' })).toBeDisabled();
 
     // Double-click inline edit does not open
@@ -438,7 +194,7 @@ describe('<CardItem />', () => {
         isBlurred={isBlurred}
         actions={actions}
       >
-        <CardItem card={otherCard} columnCards={[otherCard]} columnGroups={[]} />
+        <CardItem card={otherCard} />
       </TestBoardWorkspace>
     ));
     flush();
@@ -536,7 +292,7 @@ describe('<CardItem />', () => {
 
     const { getByRole, getByText } = render(() => (
       <TestBoardWorkspace isFacilitator={true} actions={actions}>
-        <CardItem card={card} columnCards={[card]} columnGroups={[]} />
+        <CardItem card={card} />
       </TestBoardWorkspace>
     ));
     flush();
@@ -572,7 +328,7 @@ describe('<CardItem />', () => {
 
     const { getByRole } = render(() => (
       <TestBoardWorkspace isFacilitator={true} actions={actions}>
-        <CardItem card={card} columnCards={[card]} columnGroups={[]} />
+        <CardItem card={card} />
       </TestBoardWorkspace>
     ));
     flush();

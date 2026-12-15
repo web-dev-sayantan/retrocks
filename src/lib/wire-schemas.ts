@@ -40,7 +40,6 @@ export const CommentViewDTOSchema = v.object({
 export const CardViewDTOSchema = v.object({
   id: v.string(),
   columnId: v.string(),
-  groupId: v.nullable(v.string()),
   content: v.string(),
   redacted: v.boolean(),
   placeholderLines: v.optional(v.picklist([1, 2, 3])),
@@ -59,17 +58,6 @@ export const CardViewDTOSchema = v.object({
   updatedAt: v.number(),
 });
 
-export const CardGroupDTOSchema = v.object({
-  id: v.string(),
-  columnId: v.string(),
-  title: v.string(),
-  redacted: v.optional(v.boolean()),
-  cardIds: v.array(v.string()),
-  votes: v.nullable(v.number()),
-  myVotes: v.number(),
-  createdAt: v.number(),
-});
-
 export const TimerStateDTOSchema = v.object({
   endsAt: v.nullable(v.number()),
   remainingMs: v.nullable(v.number()),
@@ -82,7 +70,6 @@ const BoardSettingsDTOSchema = v.object({
   isBlurred: v.boolean(),
   blindVoting: v.boolean(),
   isLocked: v.boolean(),
-  allowParticipantGroup: v.boolean(),
   voteLimit: v.nullable(v.number()),
   maxVotesPerCard: v.nullable(v.number()),
   retentionDays: v.number(),
@@ -91,10 +78,7 @@ const BoardSettingsDTOSchema = v.object({
 const BoardFacilitationDTOSchema = v.object({
   myReady: v.boolean(),
   readyCount: v.nullable(v.number()),
-  spotlight: v.nullable(v.object({
-    type: v.picklist(['card', 'group']),
-    id: v.string(),
-  })),
+  spotlight: v.nullable(v.string()),
 });
 
 export const BoardViewDTOSchema = v.object({
@@ -109,7 +93,6 @@ export const BoardViewDTOSchema = v.object({
   createdAt: v.number(),
   lastActiveAt: v.number(),
   columns: v.array(ColumnDTOSchema),
-  groups: v.array(CardGroupDTOSchema),
   cards: v.array(CardViewDTOSchema),
 });
 
@@ -154,13 +137,10 @@ export const BoardEventSchema = v.variant('type', [
   }),
   v.object({ type: v.literal('card:upserted'), version: v.number(), card: CardViewDTOSchema }),
   v.object({ type: v.literal('card:deleted'), version: v.number(), cardId: v.string() }),
-  v.object({ type: v.literal('group:upserted'), version: v.number(), group: CardGroupDTOSchema }),
-  v.object({ type: v.literal('group:dissolved'), version: v.number(), groupId: v.string() }),
   v.object({
     type: v.literal('vote:updated'),
     version: v.number(),
-    targetType: v.picklist(['card', 'group']),
-    targetId: v.string(),
+    cardId: v.string(),
     totalVotes: v.nullable(v.number()),
     myVotes: v.number(),
     remainingVotes: v.nullable(v.number()),

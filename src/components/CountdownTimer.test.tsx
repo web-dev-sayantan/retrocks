@@ -35,7 +35,6 @@ function makeBoard(overrides?: Partial<BoardViewDTO>): BoardViewDTO {
     isBlurred: false,
     blindVoting: false,
     isLocked: false,
-    allowParticipantGroup: false,
     voteLimit: 5,
     maxVotesPerCard: null,
     remainingVotes: 5,
@@ -47,7 +46,6 @@ function makeBoard(overrides?: Partial<BoardViewDTO>): BoardViewDTO {
     createdAt: SERVER_TIME,
     lastActiveAt: SERVER_TIME,
     columns: [],
-    groups: [],
     cards: [],
     ...overrides,
   };

@@ -171,7 +171,7 @@ describe('BoardFilterBar', () => {
 
           const toolbarRow = innerContainer.firstElementChild as HTMLElement;
           const search = view.getByRole('searchbox', {
-            name: 'Search Cards, Card Groups, and comments',
+            name: 'Search Cards and comments',
           });
           const disclosure = view.getByRole('button', { name: 'Filter & sort' });
           const [filterControlsId] = disclosure.getAttribute('aria-controls')!.split(' ');
@@ -268,7 +268,7 @@ describe('BoardFilterBar', () => {
         try {
           // Search field: sr-only label bound to input, clear placeholder, softened border, '/' hint
           const search = view.getByRole('searchbox', {
-            name: 'Search Cards, Card Groups, and comments',
+            name: 'Search Cards and comments',
           });
           const searchLabel = document.querySelector(`label[for="${search.id}"]`);
           expect(searchLabel).toHaveTextContent('Search');

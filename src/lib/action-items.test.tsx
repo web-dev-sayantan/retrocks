@@ -7,7 +7,6 @@ function card(overrides: Partial<CardViewDTO>): CardViewDTO {
   return {
     id: 'card_1',
     columnId: 'col_1',
-    groupId: null,
     content: 'Follow-up',
     redacted: false,
     isMine: false,

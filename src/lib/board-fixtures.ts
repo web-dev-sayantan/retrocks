@@ -2,10 +2,8 @@ import { vi } from 'vitest';
 
 import type { BoardCommandDispatcher } from './board-controller';
 import type {
-  BoardEvent,
   BoardMutationResponse,
   BoardViewDTO,
-  CardGroupDTO,
   CardViewDTO,
   ColumnDTO,
 } from './board-types';
@@ -15,8 +13,7 @@ import type { BoardCommand } from './schemas';
  * In-memory Board fixtures shared by the workspace component tests and the
  * Board session controller tests: DTO factories plus `createFakeBoardDispatcher`,
  * an in-memory `BoardCommandDispatcher` double that bumps `version`, mirrors the
- * cards/columns/groups maps, and emits `BoardEvent[]` responses (including
- * group vote rollup via `groupView`).
+ * Card and Column maps, and emits Board events.
  */
 
 /** Fixture lookups receive ids the fixture itself created; fail loudly otherwise. */
@@ -30,7 +27,6 @@ function makeCard(overrides?: Partial<CardViewDTO>): CardViewDTO {
   return {
     id: 'card_1',
     columnId: 'col_1',
-    groupId: null,
     content: 'Fast deploy pipeline',
     redacted: false,
     isMine: true,
@@ -59,7 +55,6 @@ function makeBoardView(overrides?: Partial<BoardViewDTO>): BoardViewDTO {
     isBlurred: false,
     blindVoting: false,
     isLocked: false,
-    allowParticipantGroup: false,
     voteLimit: 5,
     maxVotesPerCard: null,
     remainingVotes: 5,
@@ -96,7 +91,6 @@ function makeBoardView(overrides?: Partial<BoardViewDTO>): BoardViewDTO {
         cardCount: 0,
       },
     ],
-    groups: [],
     cards: [],
     ...overrides,
   };
@@ -113,25 +107,6 @@ function createFakeBoardDispatcher(initialBoard: BoardViewDTO): {
   const columns = new Map<string, ColumnDTO>(
     initialBoard.columns.map((c) => [c.id, { ...c }]),
   );
-  const groups = new Map<string, CardGroupDTO>(
-    initialBoard.groups.map((g) => [g.id, { ...g, cardIds: [...g.cardIds] }] as const),
-  );
-
-  const groupView = (group: CardGroupDTO): CardGroupDTO => {
-    const members = group.cardIds
-      .map((id) => cards.get(id))
-      .filter((card): card is CardViewDTO => card !== undefined);
-    return {
-      ...group,
-      cardIds: [...group.cardIds],
-      votes:
-        group.votes === null
-          ? null
-          : group.votes + members.reduce((sum, card) => sum + (card.votes ?? 0), 0),
-      myVotes:
-        group.myVotes + members.reduce((sum, card) => sum + card.myVotes, 0),
-    };
-  };
 
   const dispatchCommand = vi.fn<BoardCommandDispatcher>(
     async (_boardId: string, command: BoardCommand): Promise<BoardMutationResponse> => {
@@ -258,128 +233,6 @@ function createFakeBoardDispatcher(initialBoard: BoardViewDTO): {
             version,
             events: [{ type: 'card:deleted', version, cardId: command.cardId }],
           };
-        }
-        case 'group:merge': {
-          version += 1;
-          const targetCard =
-            command.targetType === 'card' ? cards.get(command.targetId) : undefined;
-          let group =
-            command.targetType === 'group'
-              ? groups.get(command.targetId)
-              : [...groups.values()].find((item) =>
-                  item.cardIds.includes(command.cardId),
-                );
-          const moved = must(cards.get(command.cardId), command.cardId);
-          if (!group) {
-            if (!targetCard) throw new Error('Missing target Card');
-            seq += 1;
-            group = {
-              id: `group_new_${seq}`,
-              columnId: targetCard.columnId,
-              title: targetCard.content,
-              cardIds: [targetCard.id],
-              votes: 0,
-              myVotes: 0,
-              createdAt: Date.now(),
-            };
-            groups.set(group.id, group);
-            targetCard.groupId = group.id;
-          }
-          const previousGroupId = moved.groupId;
-          if (previousGroupId && previousGroupId !== group.id) {
-            const previous = groups.get(previousGroupId);
-            if (previous) {
-              previous.cardIds = previous.cardIds.filter((id) => id !== moved.id);
-              if (previous.cardIds.length < 2) {
-                for (const id of previous.cardIds) {
-                  const member = cards.get(id);
-                  if (member) member.groupId = null;
-                }
-                groups.delete(previousGroupId);
-              }
-            }
-          }
-          moved.groupId = group.id;
-          if (!group.cardIds.includes(moved.id)) group.cardIds.push(moved.id);
-          return {
-            ok: true,
-            version,
-            events: [
-              { type: 'group:upserted', version, group: groupView(group) },
-              ...(targetCard && targetCard.id !== moved.id
-                ? [
-                    {
-                      type: 'card:upserted' as const,
-                      version,
-                      card: { ...targetCard },
-                    },
-                  ]
-                : []),
-              {
-                type: 'card:upserted',
-                version,
-                card: { ...moved },
-              },
-            ],
-          };
-        }
-        case 'group:rename': {
-          version += 1;
-          const group = must(groups.get(command.groupId), command.groupId);
-          group.title = command.title.trim();
-          return {
-            ok: true,
-            version,
-            events: [{ type: 'group:upserted', version, group: groupView(group) }],
-          };
-        }
-        case 'group:ungroup': {
-          version += 1;
-          const card = must(cards.get(command.cardId), command.cardId);
-          const group = card.groupId ? groups.get(card.groupId) : undefined;
-          const events: BoardEvent[] = [];
-          card.groupId = null;
-          if (group) {
-            group.cardIds = group.cardIds.filter((id) => id !== card.id);
-            if (group.cardIds.length < 2) {
-              for (const id of group.cardIds) {
-                const member = cards.get(id);
-                if (member) member.groupId = null;
-              }
-              groups.delete(group.id);
-              events.push({ type: 'group:dissolved', version, groupId: group.id });
-            }
-          }
-          events.push({ type: 'card:upserted', version, card: { ...card } });
-          return { ok: true, version, events };
-        }
-        case 'group:dissolve': {
-          version += 1;
-          const group = must(groups.get(command.groupId), command.groupId);
-          for (const id of group.cardIds) {
-            const member = cards.get(id);
-            if (member) member.groupId = null;
-          }
-          groups.delete(command.groupId);
-          return {
-            ok: true,
-            version,
-            events: [{ type: 'group:dissolved', version, groupId: command.groupId }],
-          };
-        }
-        case 'group:move': {
-          version += 1;
-          const group = must(groups.get(command.groupId), command.groupId);
-          group.columnId = command.targetColumnId;
-          const events: BoardEvent[] = [
-            { type: 'group:upserted', version, group: groupView(group) },
-          ];
-          for (const id of group.cardIds) {
-            const card = must(cards.get(id), id);
-            card.columnId = command.targetColumnId;
-            events.push({ type: 'card:upserted', version, card: { ...card } });
-          }
-          return { ok: true, version, events };
         }
         case 'column:add': {
           version += 1;

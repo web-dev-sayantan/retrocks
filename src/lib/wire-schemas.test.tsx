@@ -6,7 +6,6 @@ import type { BoardExportJson } from './board-export';
 import type {
   BoardEvent,
   BoardViewDTO,
-  CardGroupDTO,
   CardViewDTO,
   ColumnDTO,
   CommentViewDTO,
@@ -18,7 +17,6 @@ import {
   type BoardEventSchema,
   type BoardLiveMessageSchema,
   type BoardViewDTOSchema,
-  type CardGroupDTOSchema,
   type CardViewDTOSchema,
   type ColumnDTOSchema,
   type CommentViewDTOSchema,
@@ -30,7 +28,6 @@ function makeCard(overrides?: Partial<CardViewDTO>): CardViewDTO {
   return {
     id: 'card_1',
     columnId: 'col_1',
-    groupId: null,
     content: 'Fast deploy pipeline',
     redacted: false,
     isMine: true,
@@ -61,7 +58,6 @@ function makeBoard(): BoardViewDTO {
     isBlurred: false,
     blindVoting: false,
     isLocked: false,
-    allowParticipantGroup: false,
     voteLimit: 5,
     maxVotesPerCard: null,
     remainingVotes: 5,
@@ -82,7 +78,6 @@ function makeBoard(): BoardViewDTO {
         cardCount: 1,
       },
     ],
-    groups: [],
     cards: [makeCard()],
   };
 }
@@ -219,7 +214,6 @@ type _CommentViewDTOMatches = Expect<
   Equal<v.InferOutput<typeof CommentViewDTOSchema>, CommentViewDTO>
 >;
 type _CardViewDTOMatches = Expect<Equal<v.InferOutput<typeof CardViewDTOSchema>, CardViewDTO>>;
-type _CardGroupDTOMatches = Expect<Equal<v.InferOutput<typeof CardGroupDTOSchema>, CardGroupDTO>>;
 type _TimerStateDTOMatches = Expect<
   Equal<v.InferOutput<typeof TimerStateDTOSchema>, TimerStateDTO>
 >;
@@ -236,9 +230,6 @@ type _ExportBoardMirrorsDto = Expect<
 type _ExportColumnsMirrorDto = Expect<
   AllTrue<MirrorsDto<BoardExportJson['columns'][number], ColumnDTO>>
 >;
-type _ExportGroupsMirrorDto = Expect<
-  AllTrue<MirrorsDto<BoardExportJson['groups'][number], CardGroupDTO>>
->;
 // The export comment shape is an intentional subset; every shared field still mirrors.
 type _ExportCardsMirrorDto = Expect<
   AllTrue<MirrorsDto<Omit<BoardExportJson['cards'][number], 'comments'>, CardViewDTO>>
@@ -251,14 +242,12 @@ export type CompileTimeContracts = [
   _ColumnDTOMatches,
   _CommentViewDTOMatches,
   _CardViewDTOMatches,
-  _CardGroupDTOMatches,
   _TimerStateDTOMatches,
   _BoardViewDTOMatches,
   _BoardEventMatches,
   _BoardLiveMessageMatches,
   _ExportBoardMirrorsDto,
   _ExportColumnsMirrorDto,
-  _ExportGroupsMirrorDto,
   _ExportCardsMirrorDto,
   _ExportCardCommentsMirrorDto,
 ];

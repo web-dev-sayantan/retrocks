@@ -152,7 +152,8 @@ describe('Unified Board command dispatcher', () => {
   });
 
   it('shares the Facilitator’s Spotlight and ends it when the target is no longer eligible', async () => {
-    const { board, facilitator, participant, read, dispatch, actionDispatch } = await setupBoard();
+    const { board, facilitator, participant, read, dispatch, actionDispatch } =
+      await setupBoard({ isBlurred: false });
     const [column] = board.columns;
     const createCard = async (content: string) => {
       const { result } = await dispatch(participant, { type: 'card:create', columnId: column.id, content });
@@ -162,41 +163,29 @@ describe('Unified Board command dispatcher', () => {
     };
     const firstId = await createCard('First topic');
     const secondId = await createCard('Second topic');
-    const target = { type: 'card', id: firstId } as const;
-    const start = { type: 'spotlight:set', target } as const;
-    const secondTarget = { type: 'card', id: secondId };
+    const start = { type: 'spotlight:set', cardId: firstId } as const;
 
     expect((await actionDispatch(participant, start)).result).toMatchObject({ ok: false, code: 'FORBIDDEN' });
     await dispatch(facilitator, start);
-    expect((await read()).result?.facilitation.spotlight).toEqual(target);
-    await dispatch(facilitator, { type: 'spotlight:set', target: secondTarget });
-    expect((await read(participant)).result?.facilitation.spotlight).toEqual(secondTarget);
-    await dispatch(facilitator, { type: 'spotlight:set', target: null });
+    expect((await read()).result?.facilitation.spotlight).toEqual(firstId);
+    await dispatch(facilitator, { type: 'spotlight:set', cardId: secondId });
+    expect((await read(participant)).result?.facilitation.spotlight).toEqual(secondId);
+    await dispatch(facilitator, { type: 'spotlight:set', cardId: null });
     expect((await read(participant)).result?.facilitation.spotlight).toBeNull();
     await dispatch(facilitator, start);
-    expect((await read(participant)).result?.facilitation.spotlight).toEqual(target);
+    expect((await read(participant)).result?.facilitation.spotlight).toEqual(firstId);
 
-    const merge = await dispatch(facilitator, {
-      type: 'group:merge', cardId: secondId, targetType: 'card', targetId: firstId,
-    });
-    expect((await read(participant)).result?.facilitation.spotlight).toBeNull();
-    expect(merge.result.events).toContainEqual(expect.objectContaining({
-      type: 'facilitation:updated', version: merge.result.version,
-    }));
-    const group = (await read(facilitator)).result?.groups[0];
-    if (!group) throw new Error('Expected a Card Group');
-    const groupTarget = { type: 'group', id: group.id };
-
-    await dispatch(facilitator, { type: 'spotlight:set', target: groupTarget });
-    expect((await read(participant)).result?.facilitation.spotlight).toEqual(groupTarget);
     await dispatch(facilitator, { type: 'board:set-private-mode', isBlurred: true });
     expect((await read(participant)).result?.facilitation.spotlight).toBeNull();
     expect((await actionDispatch(facilitator, start)).result).toMatchObject({ ok: false });
 
     await dispatch(facilitator, { type: 'board:set-private-mode', isBlurred: false });
     expect((await read(participant)).result?.facilitation.spotlight).toBeNull();
-    await dispatch(facilitator, { type: 'spotlight:set', target: groupTarget });
-    await dispatch(facilitator, { type: 'group:dissolve', groupId: group.id });
+    await dispatch(facilitator, { type: 'spotlight:set', cardId: secondId });
+    const deletion = await dispatch(facilitator, { type: 'card:delete', cardId: secondId });
+    expect(deletion.result.events).toContainEqual(expect.objectContaining({
+      type: 'facilitation:updated', version: deletion.result.version,
+    }));
     expect((await read(participant)).result?.facilitation.spotlight).toBeNull();
     await dispatch(facilitator, start);
     await dispatch(facilitator, { type: 'board:set-lock', isLocked: true });
@@ -207,7 +196,7 @@ describe('Unified Board command dispatcher', () => {
 
   it('persists one anonymous Ready Signal per Participant and clears signals on reveal or lock', async () => {
     const { facilitator, participant, otherParticipant, read, dispatch, actionDispatch } =
-      await setupBoard({ isBlurred: true });
+      await setupBoard();
 
     const signal = { type: 'ready:set', ready: true };
     await dispatch(participant, signal);
@@ -314,18 +303,11 @@ describe('Unified Board command dispatcher', () => {
         throw new Error('Expected new Cards');
       }
 
-      const otherGroup = (await change(facilitator, {
-        type: 'group:merge', cardId: third.card.id, targetType: 'card', targetId: fourth.card.id,
-      })).find((event) => event.type === 'group:upserted');
-      if (!otherGroup) throw new Error('Expected a Card Group');
-      const group = (await change(facilitator, {
-        type: 'group:merge', cardId: first.card.id, targetType: 'card', targetId: second.card.id,
-      }, 0)).find((event) => event.type === 'group:upserted');
-      if (!group) throw new Error('Expected a Card Group');
-      await change(facilitator, { type: 'group:move', groupId: otherGroup.group.id, targetColumnId: firstColumn.id });
-      await change(facilitator, { type: 'spotlight:set', target: { type: 'group', id: group.group.id } });
-      await change(participant, { type: 'vote:change', targetType: 'group', targetId: group.group.id, delta: 1 });
+      await change(facilitator, { type: 'card:move', cardId: third.card.id, targetColumnId: firstColumn.id });
+      await change(facilitator, { type: 'spotlight:set', cardId: first.card.id });
+      await change(participant, { type: 'vote:change', cardId: first.card.id, delta: 1 });
       await change(participant, { type: 'card:move', cardId: first.card.id, targetColumnId: secondColumn.id });
+      await change(facilitator, { type: 'column:delete', columnId: secondColumn.id });
       await change(facilitator, { type: 'board:set-private-mode', isBlurred: true });
       await change(participant, { type: 'ready:set', ready: true });
       await change(facilitator, { type: 'voting:configure', blindVoting: true });
@@ -338,7 +320,7 @@ describe('Unified Board command dispatcher', () => {
 
   it('executes core Board and Card commands through the unified server dispatcher and action entry point', async () => {
     const { board, facilitator, participant, read, dispatch, actionDispatch } =
-      await setupBoard({ title: 'Initial Retro' });
+      await setupBoard({ title: 'Initial Retro', isBlurred: false });
 
     const created = await dispatch(participant, {
       type: 'card:create',
@@ -431,8 +413,9 @@ describe('Unified Board command dispatcher', () => {
     });
   });
 
-  it('executes Column, Reaction, Comment, Card Group, and Voting commands end-to-end', async () => {
+  it('executes Column, Reaction, Comment, and Voting commands end-to-end', async () => {
     const { board, facilitator, participant, read, dispatch } = await setupBoard({
+      isBlurred: false,
       voteLimit: 5,
     });
 
@@ -500,8 +483,6 @@ describe('Unified Board command dispatcher', () => {
     };
 
     const cardA = await createCard('CI speed');
-    const cardB = await createCard('Build caching');
-    const cardC = await createCard('Test parallelization');
 
     const reacted = await dispatch(participant, {
       type: 'reaction:toggle',
@@ -536,65 +517,15 @@ describe('Unified Board command dispatcher', () => {
       commentId,
     });
 
-    // Card Groups: merge (card -> card, card -> group), rename, move, ungroup, dissolve
-    const merged = await dispatch(facilitator, {
-      type: 'group:merge',
-      cardId: cardA,
-      targetType: 'card',
-      targetId: cardB,
-    });
-    const groupEvent = merged.result.events.find((e) => e.type === 'group:upserted');
-    if (groupEvent?.type !== 'group:upserted') throw new Error('Expected group:upserted');
-    const groupId = groupEvent.group.id;
-    expect(groupEvent.group.cardIds).toEqual(expect.arrayContaining([cardA, cardB]));
-
-    const addedToGroup = await dispatch(facilitator, {
-      type: 'group:merge',
-      cardId: cardC,
-      targetType: 'group',
-      targetId: groupId,
-    });
-    expect(addedToGroup.result.events).toContainEqual(
-      expect.objectContaining({
-        type: 'group:upserted',
-        group: expect.objectContaining({
-          id: groupId,
-          cardIds: expect.arrayContaining([cardA, cardB, cardC]),
-        }),
-      }),
-    );
-
-    const renamedGroup = await dispatch(facilitator, {
-      type: 'group:rename',
-      groupId,
-      title: 'CI & Build Velocity',
-    });
-    expect(renamedGroup.result.events[0]).toMatchObject({
-      type: 'group:upserted',
-      group: { id: groupId, title: 'CI & Build Velocity' },
-    });
-
-    const movedGroup = await dispatch(facilitator, {
-      type: 'group:move',
-      groupId,
-      targetColumnId: board.columns[1].id,
-    });
-    expect(movedGroup.result.events[0]).toMatchObject({
-      type: 'group:upserted',
-      group: { id: groupId, columnId: board.columns[1].id },
-    });
-
     // Voting: changeVote, configure, reset
     const voted = await dispatch(participant, {
       type: 'vote:change',
-      targetType: 'group',
-      targetId: groupId,
+      cardId: cardA,
       delta: 1,
     });
     expect(voted.result.events[0]).toMatchObject({
       type: 'vote:updated',
-      targetType: 'group',
-      targetId: groupId,
+      cardId: cardA,
       totalVotes: 1,
       myVotes: 1,
       remainingVotes: 4,
@@ -604,11 +535,10 @@ describe('Unified Board command dispatcher', () => {
       type: 'voting:configure',
       voteLimit: 7,
       maxVotesPerCard: 1,
-      allowParticipantGroup: true,
     });
     expect(configured.result.events[0]).toMatchObject({
       type: 'board:snapshot',
-      board: { voteLimit: 7, maxVotesPerCard: 1, allowParticipantGroup: true },
+      board: { voteLimit: 7, maxVotesPerCard: 1 },
     });
 
     const reset = await dispatch(facilitator, { type: 'voting:reset' });
@@ -617,28 +547,7 @@ describe('Unified Board command dispatcher', () => {
       board: { remainingVotes: 7 },
     });
 
-    // Ungroup & dissolve
-    const ungrouped = await dispatch(participant, {
-      type: 'group:ungroup',
-      cardId: cardC,
-    });
-    expect(ungrouped.result.events).toContainEqual(
-      expect.objectContaining({
-        type: 'card:upserted',
-        card: expect.objectContaining({ id: cardC, groupId: null }),
-      }),
-    );
-
-    const dissolved = await dispatch(facilitator, {
-      type: 'group:dissolve',
-      groupId,
-    });
-    expect(dissolved.result.events).toContainEqual(
-      expect.objectContaining({ type: 'group:dissolved', groupId }),
-    );
-
     const snapshot = (await read(participant)).result;
-    expect(snapshot?.groups).toEqual([]);
     expect(snapshot?.remainingVotes).toBe(7);
   });
 
@@ -718,7 +627,7 @@ describe('Unified Board command dispatcher', () => {
       otherParticipant,
       dispatch,
       actionDispatch,
-    } = await setupBoard();
+    } = await setupBoard({ isBlurred: false });
 
     // Create two Cards authored by `participant`
     const cardRes1 = await dispatch(participant, {
@@ -729,15 +638,6 @@ describe('Unified Board command dispatcher', () => {
     const card1 =
       cardRes1.result.events[0].type === 'card:upserted'
         ? cardRes1.result.events[0].card.id
-        : '';
-    const cardRes2 = await dispatch(participant, {
-      type: 'card:create',
-      columnId: board.columns[0].id,
-      content: 'Participant Card 2',
-    });
-    const card2 =
-      cardRes2.result.events[0].type === 'card:upserted'
-        ? cardRes2.result.events[0].card.id
         : '';
 
     const commentRes = await dispatch(participant, {
@@ -763,7 +663,6 @@ describe('Unified Board command dispatcher', () => {
       { type: 'column:delete', columnId: board.columns[0].id },
       { type: 'voting:configure', voteLimit: 10 },
       { type: 'voting:reset' },
-      { type: 'group:merge', cardId: card1, targetType: 'card', targetId: card2 },
     ];
 
     for (const command of facilitatorOnlyCommands) {
@@ -895,8 +794,7 @@ describe('Unified Board command dispatcher', () => {
 
       const participantVote = await dispatch(participant, {
         type: 'vote:change',
-        targetType: 'card',
-        targetId: cardId,
+        cardId,
         delta: 1,
       });
       expect(participantVote.result.events[0]).toMatchObject({

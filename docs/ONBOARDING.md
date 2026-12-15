@@ -4,7 +4,7 @@
 
 Retrocks is a **zero-login, privacy-first** collaborative web app with two live workspaces:
 
-1. **Retrospective Boards** (`/retro` → `/b/:id`) — anonymous Cards, Columns, Card Groups, Votes (with Blind Voting), Private Mode, Countdown Timer, Action Items, Reactions/Comments, and Print/Export.
+1. **Retrospective Boards** (`/retro` → `/b/:id`) — anonymous Cards, Columns, Votes (with Blind Voting), Private Mode, Countdown Timer, Action Items, Reactions/Comments, and Print/Export.
 2. **Pointing Poker Rooms** (`/pointing-poker` → `/p/:id`) — live story estimation with session-local Display Names, Story Queue, configurable Decks, Voting Rounds, Locked Stories, and Close/Reopen lifecycle.
 
 ---
@@ -114,7 +114,7 @@ Full rules live in [`AGENTS.md`](../AGENTS.md) and [`GLOSSARY.md`](../GLOSSARY.m
 2. **Avoid `createEffect` by default:** Prefer `createMemo`, declarative JSX bindings, `ref` callbacks, event handlers, and `onSettled`. When strictly needed, always use the two-argument form `createEffect(compute, apply)`. Current live-sync effects are audited in [`docs/live-synchronization-effects.md`](./live-synchronization-effects.md).
 3. **Strict server boundary & env safety:** Mark server modules with `import 'server-only'`. Read validated env via `virtual:solid-env/server` or `virtual:solid-env/client` (declared in `env.ts`). Never touch or commit `.env`.
 4. **Styling & UI primitives:** Use Tailwind CSS v4 utilities first (reuse via utility classes in CSS rather than ad-hoc vanilla CSS) and build interactive controls with `@ui-sdk/solid` / `@ui-sdk/core`.
-5. **Ubiquitous language:** Follow [`GLOSSARY.md`](../GLOSSARY.md) — e.g., **Participant** & **Facilitator** (not user/admin), **Board** (Retro) vs. **Room** (Poker), **Private Mode**, **Blind Voting**, **Card Group**, **Co-Facilitator Link**, **Locked Story**, **Accepted Estimate**.
+5. **Ubiquitous language:** Follow [`GLOSSARY.md`](../GLOSSARY.md) — e.g., **Participant** & **Facilitator** (not user/admin), **Board** (Retro) vs. **Room** (Poker), **Private Mode**, **Blind Voting**, **Co-Facilitator Link**, **Locked Story**, **Accepted Estimate**.
 
 ---
 

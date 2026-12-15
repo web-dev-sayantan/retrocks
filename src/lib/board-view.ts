@@ -1,7 +1,7 @@
 import { createMemo, createProjection, mapArray, type Store } from 'solid-js';
 
-import type { BoardViewDTO, CardGroupDTO, CardViewDTO, ColumnDTO } from './board-types';
-import { cloneCardGroup, cloneCardView } from './board-types';
+import type { BoardViewDTO, CardViewDTO, ColumnDTO } from './board-types';
+import { cloneCardView } from './board-types';
 
 export type BoardSortMode = 'newest' | 'oldest' | 'most-voted';
 export type BoardQuickFilter = 'all' | 'mine' | 'voted' | 'action-items';
@@ -31,29 +31,13 @@ export interface BoardViewFilterOptions {
   sortMode: BoardSortMode;
 }
 
-export type ColumnStreamItem =
-  | {
-      kind: 'card';
-      key: string;
-      card: CardViewDTO;
-    }
-  | {
-      kind: 'group';
-      key: string;
-      group: CardGroupDTO;
-      cards: CardViewDTO[];
-    };
-
 export interface ColumnViewProjection {
   /** Column id — the reconcile key for this bucket. */
   id: string;
   column: ColumnDTO;
-  /** Every Card in this Column, unfiltered — grouping targets and drag checks read these. */
+  /** Column deletion must account for Cards hidden by the current filter. */
+  allCards: CardViewDTO[];
   cards: CardViewDTO[];
-  /** Every Card Group in this Column, unfiltered. */
-  groups: CardGroupDTO[];
-  /** Filtered and sorted Card/Card Group stream for this Column. */
-  items: ColumnStreamItem[];
   visibleCardCount: number;
   totalCardCount: number;
 }
@@ -61,7 +45,6 @@ export interface ColumnViewProjection {
 export interface BoardViewProjection {
   /** Every Column DTO in board order — Column/Card move menus read these. */
   columns: ColumnDTO[];
-  /** Per-Column buckets — the Column panels' single grouping source. */
   columnViews: ColumnViewProjection[];
   /** Every Card in board order — Action Items and open-detail lookups read these. */
   cards: CardViewDTO[];
@@ -99,7 +82,6 @@ export function cardMatchesSearch(
 export function cardMatchesQuickFilter(
   card: CardViewDTO,
   filter: BoardQuickFilter,
-  group: CardGroupDTO | null = null,
 ): boolean {
   switch (filter) {
     case 'all':
@@ -107,38 +89,14 @@ export function cardMatchesQuickFilter(
     case 'mine':
       return card.isMine;
     case 'voted':
-      return group !== null
-        ? (!group.redacted && group.myVotes > 0) || (!card.redacted && card.myVotes > 0)
-        : !card.redacted && card.myVotes > 0;
+      return !card.redacted && card.myVotes > 0;
     case 'action-items':
       return !card.redacted && card.isActionItem;
   }
 }
 
-function sortCardsByMode(
-  cards: readonly CardViewDTO[],
-  effectiveSortMode: BoardSortMode,
-): CardViewDTO[] {
-  const sorted = [...cards];
-  sorted.sort((a, b) =>
-    effectiveSortMode === 'oldest'
-      ? a.createdAt - b.createdAt
-      : b.createdAt - a.createdAt,
-  );
-  return sorted;
-}
-
-function getItemSortTimestamp(item: ColumnStreamItem): number {
-  return item.kind === 'group' ? item.group.createdAt : item.card.createdAt;
-}
-
-function getItemSortVotes(item: ColumnStreamItem): number {
-  const votes = item.kind === 'group' ? item.group.votes : item.card.votes;
-  return votes ?? 0;
-}
-
 export function projectBoardView(
-  board: Pick<BoardViewDTO, 'columns' | 'cards' | 'groups' | 'blindVoting'>,
+  board: Pick<BoardViewDTO, 'columns' | 'cards' | 'blindVoting'>,
   options: BoardViewFilterOptions,
 ): BoardViewProjection {
   const normalizedQuery = normalizeSearchQuery(options.query);
@@ -149,109 +107,36 @@ export function projectBoardView(
     board.blindVoting,
   );
 
-  // Inputs arrive as per-item defensive copies (see createBoardProjection), so
-  // the same clone safely serves the flat list, the Column bucket, and the
-  // stream entry — they stay one store target after adoption.
-  const { columns, cards, groups } = board;
+  const { columns, cards } = board;
 
-  const cardsByColumn = new Map<string, CardViewDTO[]>();
-  const groupsByColumn = new Map<string, CardGroupDTO[]>();
-
-  for (const column of columns) {
-    cardsByColumn.set(column.id, []);
-    groupsByColumn.set(column.id, []);
-  }
-
-  for (const card of cards) {
-    let list = cardsByColumn.get(card.columnId);
-    if (!list) {
-      list = [];
-      cardsByColumn.set(card.columnId, list);
-    }
-    list.push(card);
-  }
-
-  for (const group of groups) {
-    let list = groupsByColumn.get(group.columnId);
-    if (!list) {
-      list = [];
-      groupsByColumn.set(group.columnId, list);
-    }
-    list.push(group);
-  }
+  const cardsByColumn = Map.groupBy(cards, (card) => card.columnId);
 
   const columnViews: ColumnViewProjection[] = [];
   let matchedCardCount = 0;
 
   for (const column of columns) {
     const columnCards = cardsByColumn.get(column.id) ?? [];
-    const columnGroups = groupsByColumn.get(column.id) ?? [];
-    const items: ColumnStreamItem[] = [];
-    let visibleCardCount = 0;
-
-    for (const group of columnGroups) {
-      const memberCards = columnCards.filter(
-        (card) => card.groupId === group.id,
-      );
-      if (memberCards.length === 0) continue;
-
-      const filterMatchedMembers = memberCards.filter((card) =>
-        cardMatchesQuickFilter(card, options.filter, group),
-      );
-      if (filterMatchedMembers.length === 0) continue;
-
-      const groupTitleMatches =
-        hasSearchQuery &&
-        !group.redacted &&
-        group.title.toLowerCase().includes(normalizedQuery);
-      const visibleMembers =
-        !hasSearchQuery || groupTitleMatches
-          ? filterMatchedMembers
-          : filterMatchedMembers.filter((card) =>
-              cardMatchesSearch(card, normalizedQuery),
-            );
-      if (visibleMembers.length === 0) continue;
-
-      items.push({
-        kind: 'group',
-        key: `group:${group.id}`,
-        group,
-        cards: sortCardsByMode(visibleMembers, effectiveSortMode),
-      });
-      visibleCardCount += visibleMembers.length;
-    }
-
-    for (const card of columnCards) {
-      if (card.groupId !== null) continue;
-      if (!cardMatchesQuickFilter(card, options.filter, null)) continue;
-      if (!cardMatchesSearch(card, normalizedQuery)) continue;
-      items.push({
-        kind: 'card',
-        key: `card:${card.id}`,
-        card,
-      });
-      visibleCardCount += 1;
-    }
-
-    items.sort((a, b) => {
+    const visibleCards = columnCards.filter((card) =>
+      cardMatchesQuickFilter(card, options.filter) && cardMatchesSearch(card, normalizedQuery),
+    );
+    visibleCards.sort((a, b) => {
       if (effectiveSortMode === 'most-voted') {
-        const voteDiff = getItemSortVotes(b) - getItemSortVotes(a);
+        const voteDiff = (b.votes ?? 0) - (a.votes ?? 0);
         if (voteDiff !== 0) return voteDiff;
-        return getItemSortTimestamp(b) - getItemSortTimestamp(a);
       }
       if (effectiveSortMode === 'oldest') {
-        return getItemSortTimestamp(a) - getItemSortTimestamp(b);
+        return a.createdAt - b.createdAt;
       }
-      return getItemSortTimestamp(b) - getItemSortTimestamp(a);
+      return b.createdAt - a.createdAt;
     });
 
+    const visibleCardCount = visibleCards.length;
     matchedCardCount += visibleCardCount;
     columnViews.push({
       id: column.id,
       column,
-      cards: columnCards,
-      groups: columnGroups,
-      items,
+      allCards: columnCards,
+      cards: visibleCards,
       visibleCardCount,
       totalCardCount: columnCards.length,
     });
@@ -277,12 +162,6 @@ export interface BoardProjectionInputs {
   sortMode: () => BoardSortMode;
 }
 
-// Reconcile identity: Cards, Card Groups, Columns, and buckets carry `id`;
-// Column stream items carry their `key` (`card:`/`group:` prefixed).
-function projectionKey(item: { id?: string; key?: string }): unknown {
-  return item.id ?? item.key;
-}
-
 const EMPTY_BOARD_VIEW: BoardViewProjection = {
   columns: [],
   columnViews: [],
@@ -298,9 +177,7 @@ const EMPTY_BOARD_VIEW: BoardViewProjection = {
 /**
  * The single keyed projection over the Board store (#51): reads the Board and
  * the viewer-local filter inputs, then reconciles the rebuilt view by key so
- * surviving Cards, Card Groups, and stream items keep their store identity
- * across upserts, reorders, and filter changes. `columnViews` groups Cards
- * and Card Groups per Column once — consumers never regroup or re-diff.
+ * surviving Cards keep their store identity across upserts, reorders, and filters.
  *
  * The defensive copies are produced by per-item `mapArray` rows, not in the
  * derive: each Card's clone re-runs only when that Card changes, so no single
@@ -314,11 +191,6 @@ export function createBoardProjection(
     () => board()?.cards,
     (card) => createMemo(() => cloneCardView(card)),
     { name: 'board-projection-cards' },
-  );
-  const clonedGroups = mapArray(
-    () => board()?.groups,
-    (group) => createMemo(() => cloneCardGroup(group)),
-    { name: 'board-projection-groups' },
   );
   const clonedColumns = mapArray(
     () => board()?.columns,
@@ -334,7 +206,6 @@ export function createBoardProjection(
         {
           columns: clonedColumns().map((column) => column()),
           cards: clonedCards().map((card) => card()),
-          groups: clonedGroups().map((group) => group()),
           blindVoting: current.blindVoting,
         },
         {
@@ -345,7 +216,7 @@ export function createBoardProjection(
       );
     },
     null,
-    { key: projectionKey },
+    { key: 'id' },
   );
 }
 

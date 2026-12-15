@@ -206,6 +206,7 @@ function SegmentedField<T>(props: {
         {(text) => <p class="mt-0.5 text-xs text-text-muted">{text()}</p>}
       </Show>
       <SegmentedControl<string>
+        aria-label={props.legend}
         value={selectedKey()}
         onValueChange={(next) => {
           const option = props.options.find((item) => item.key === next);
@@ -323,12 +324,12 @@ const VOTE_LIMIT_ITEMS: readonly SegmentedOption<VoteLimitOption>[] = VOTE_LIMIT
 
 const MAX_VOTES_ITEMS: readonly SegmentedOption<MaxVotesPerCardOption>[] = [
   { key: 'unlimited', value: null, label: 'Unlimited (stackable)' },
-  { key: '1', value: 1, label: '1 per Card or Card Group' },
+  { key: '1', value: 1, label: '1 per Card' },
 ];
 
 const PRIVATE_MODE_ITEMS: readonly SegmentedOption<boolean>[] = [
-  { key: 'off', value: false, label: 'Off' },
   { key: 'on', value: true, label: 'On' },
+  { key: 'off', value: false, label: 'Off' },
 ];
 
 const RETENTION_ITEMS: readonly SegmentedOption<RetentionDaysOption>[] = RETENTION_DAYS_OPTIONS.map((days) => ({
@@ -372,7 +373,7 @@ export default function BoardCreator(props: BoardCreatorProps) {
   const [voteLimit, setVoteLimit] = createSignal<VoteLimitOption>(5);
   const [maxVotesPerCard, setMaxVotesPerCard] =
     createSignal<MaxVotesPerCardOption>(null);
-  const [isBlurred, setIsBlurred] = createSignal(false);
+  const [isBlurred, setIsBlurred] = createSignal(true);
   const [retentionDays, setRetentionDays] =
     createSignal<RetentionDaysOption>(90);
 
@@ -869,7 +870,7 @@ export default function BoardCreator(props: BoardCreatorProps) {
               />
 
               <SegmentedField
-                legend="Max Votes per Card or Card Group"
+                legend="Max Votes per Card"
                 icon={Layers}
                 options={MAX_VOTES_ITEMS}
                 value={maxVotesPerCard()}

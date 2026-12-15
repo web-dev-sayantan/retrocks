@@ -126,7 +126,7 @@ describe('Board mutation and fan-out benchmark harness', () => {
         const voted = ops.mutateBoard(
           boardId,
           { participantHash: 'author', isFacilitator: false },
-          { type: 'vote:change', targetType: 'card', targetId: 'card_1', delta: 1 },
+          { type: 'vote:change', cardId: 'card_1', delta: 1 },
           now + 5,
         );
         expect(voted.ok).toBe(true);
@@ -140,8 +140,7 @@ describe('Board mutation and fan-out benchmark harness', () => {
             {
               type: 'vote:updated',
               version: voted.version,
-              targetType: 'card',
-              targetId: 'card_1',
+              cardId: 'card_1',
               totalVotes: expectedCard.votes,
               myVotes: expectedCard.myVotes,
               remainingVotes: fullBoard.remainingVotes,
@@ -174,7 +173,7 @@ describe('Board mutation and fan-out benchmark harness', () => {
         ops.mutateBoard(
           boardId,
           { participantHash: 'author', isFacilitator: false },
-          { type: 'vote:change', targetType: 'card', targetId: 'card_1', delta: -1 },
+          { type: 'vote:change', cardId: 'card_1', delta: -1 },
           now + 7,
         );
       }
