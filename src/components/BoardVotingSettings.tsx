@@ -55,7 +55,7 @@ const PER_CARD_CAP_ITEMS: { value: string; label: string }[] = [
 export default function BoardVotingSettings(props: {
   board: Pick<
     BoardViewDTO,
-    'voteLimit' | 'maxVotesPerCard' | 'blindVoting' | 'allowParticipantGroup' | 'isLocked' | 'isFacilitator'
+    'voteLimit' | 'maxVotesPerCard' | 'blindVoting' | 'isLocked' | 'isFacilitator'
   >;
   open: boolean;
   onClose: () => void;
@@ -67,13 +67,13 @@ export default function BoardVotingSettings(props: {
   const destructiveActionsId = createUniqueId();
   const openingSettings = createMemo<Pick<
     BoardViewDTO,
-    'voteLimit' | 'maxVotesPerCard' | 'blindVoting' | 'allowParticipantGroup'
+    'voteLimit' | 'maxVotesPerCard' | 'blindVoting'
   > | null>((previous) => {
     // Keep the opening snapshot through the exit animation and unrelated live updates.
     if (!props.open) return previous ?? null;
     return untrack(() => {
-      const { voteLimit, maxVotesPerCard, blindVoting, allowParticipantGroup } = props.board;
-      return { voteLimit, maxVotesPerCard, blindVoting, allowParticipantGroup };
+      const { voteLimit, maxVotesPerCard, blindVoting } = props.board;
+      return { voteLimit, maxVotesPerCard, blindVoting };
     });
   });
   const [voteLimitChoice, setVoteLimitChoice] = createSignal(() => {
@@ -85,9 +85,6 @@ export default function BoardVotingSettings(props: {
   const [customLimit, setCustomLimit] = createSignal(() => openingSettings()?.voteLimit ?? null);
   const [singleVote, setSingleVote] = createSignal(() => openingSettings()?.maxVotesPerCard === 1);
   const [blindVoting, setBlindVoting] = createSignal(() => openingSettings()?.blindVoting ?? false);
-  const [allowParticipantGroup, setAllowParticipantGroup] = createSignal(() =>
-    openingSettings()?.allowParticipantGroup ?? false,
-  );
   const [pending, setPending] = createSignal<'save' | 'reset' | 'lock' | 'delete' | null>(null);
   const [error, setError] = createSignal<string | null>(() => {
     openingSettings();
@@ -116,13 +113,9 @@ export default function BoardVotingSettings(props: {
     const limit = voteLimit();
     const cap = singleVote() ? 1 : null;
     const blind = blindVoting();
-    const grouping = allowParticipantGroup();
     if (initialSettings.voteLimit !== limit) patch.voteLimit = limit;
     if (initialSettings.maxVotesPerCard !== cap) patch.maxVotesPerCard = cap;
     if (initialSettings.blindVoting !== blind) patch.blindVoting = blind;
-    if (initialSettings.allowParticipantGroup !== grouping) {
-      patch.allowParticipantGroup = grouping;
-    }
     if (Object.keys(patch).length === 0) {
       props.onClose();
       return;
@@ -311,17 +304,6 @@ export default function BoardVotingSettings(props: {
                   onChange={(event) => setBlindVoting(event.currentTarget.checked)}
                 />
                 Blind Voting
-              </label>
-              <label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium sm:min-h-9">
-                <input
-                  type="checkbox"
-                  class="size-4 rounded-sm accent-accent board-focus-ring"
-                  checked={allowParticipantGroup()}
-                  onChange={(event) =>
-                    setAllowParticipantGroup(event.currentTarget.checked)
-                  }
-                />
-                Allow Participants to group Cards
               </label>
               <button
                 type="submit"

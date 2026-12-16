@@ -35,17 +35,11 @@ export function createTestBoardMutations(
     toggleReaction: vi.fn<BoardMutations['toggleReaction']>(ok),
     createComment: vi.fn<BoardMutations['createComment']>(ok),
     deleteComment: vi.fn<BoardMutations['deleteComment']>(ok),
-    groupCard: vi.fn<BoardMutations['groupCard']>(ok),
-    ungroupCard: vi.fn<BoardMutations['ungroupCard']>(ok),
-    renameCardGroup: vi.fn<BoardMutations['renameCardGroup']>(ok),
-    dissolveCardGroup: vi.fn<BoardMutations['dissolveCardGroup']>(ok),
-    moveCardGroup: vi.fn<BoardMutations['moveCardGroup']>(ok),
     updateColumn: vi.fn<BoardMutations['updateColumn']>(ok),
     moveColumn: vi.fn<BoardMutations['moveColumn']>(ok),
     deleteColumn: vi.fn<BoardMutations['deleteColumn']>(ok),
     isActionItemPending: vi.fn<BoardMutations['isActionItemPending']>(() => false),
     isCardPending: vi.fn<BoardMutations['isCardPending']>(() => false),
-    isGroupPending: vi.fn<BoardMutations['isGroupPending']>(() => false),
     isColumnPending: vi.fn<BoardMutations['isColumnPending']>(() => false),
     isCommentPending: vi.fn<BoardMutations['isCommentPending']>(() => false),
   };
@@ -65,7 +59,6 @@ export interface TestBoardWorkspaceProps {
   isLocked?: MaybeAccessor<boolean>;
   isBlurred?: MaybeAccessor<boolean>;
   blindVoting?: MaybeAccessor<boolean>;
-  allowParticipantGroup?: MaybeAccessor<boolean>;
   nowMs?: MaybeAccessor<number>;
   actions?: Partial<BoardMutations>;
   openCardDetail?: (cardId: string, trigger: HTMLButtonElement) => void;
@@ -129,11 +122,6 @@ export function TestBoardWorkspace(props: TestBoardWorkspaceProps) {
       return props.blindVoting !== undefined
         ? unwrap(props.blindVoting)
         : resolveBoard().blindVoting;
-    },
-    get allowParticipantGroup() {
-      return props.allowParticipantGroup !== undefined
-        ? unwrap(props.allowParticipantGroup)
-        : resolveBoard().allowParticipantGroup;
     },
     get nowMs() {
       return props.nowMs !== undefined ? unwrap(props.nowMs) : Date.now();

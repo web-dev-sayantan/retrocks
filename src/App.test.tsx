@@ -1,4 +1,4 @@
-import { captureArtifact, expectNoDiagnostics } from '@solidjs/diagnostics';
+import { captureArtifact, expectNoDiagnostics, expectNoSilentHolds } from '@solidjs/diagnostics';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { createAgent } from '@ui-sdk/solid/agent';
 import { flush } from 'solid-js';
@@ -60,6 +60,7 @@ it('navigates between Home and both tool setup pages from the header', async () 
   }, { scenario: 'floating-header-tool-navigation' });
 
   expectNoDiagnostics(artifact);
+  expectNoSilentHolds(artifact);
 });
 
 it('marks the destination link pending during a slow route transition without SILENT_HOLD', async () => {
@@ -447,6 +448,7 @@ it('opens the Board Creator directly at /retro', async () => {
   }, { scenario: 'board-setup-advanced-options' });
 
   expectNoDiagnostics(artifact);
+  expectNoSilentHolds(artifact);
 });
 
 it('opens Pointing Poker directly at /pointing-poker', async () => {

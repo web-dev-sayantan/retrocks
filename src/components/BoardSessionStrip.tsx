@@ -418,7 +418,7 @@ export function BoardModeAnnouncements(props: { board: BoardViewDTO }) {
     if (modes.isLocked !== before.isLocked) {
       changes.push(modes.isLocked ? 'Board locked.' : 'Board unlocked.');
     }
-    if (modes.spotlight?.id !== before.spotlight?.id || modes.spotlight?.type !== before.spotlight?.type) {
+    if (modes.spotlight !== before.spotlight) {
       changes.push(modes.spotlight ? 'Spotlight topic updated.' : 'Spotlight ended.');
     }
     return { modes, announcement: changes.join(' ') };

@@ -42,17 +42,28 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
   const boardTitle = 'A retrospective with a deliberately long title that wraps across several lines';
   const longNote = 'Review deployment handoffs with the whole team.\n'.repeat(8).trim();
   await page.goto('/retro');
+  const preview = page.locator('[data-preview-private="true"]');
+  await preview.getByText('Private Mode', { exact: true }).waitFor();
+  await preview.getByText('Cards stay hidden until the Facilitator reveals them.').waitFor();
   await page.getByRole('textbox', { name: 'Board title (optional)' }).fill(boardTitle);
   await page.getByRole('button', { name: 'Create board', exact: true }).click();
   await page.waitForURL('**/b/*');
 
-  // Classic fallback toggle is retired; Share stays quiet/secondary in the Brand Row and Action Items aligns cleanly
+  // Classic fallback toggle is retired; new Boards start in Private Mode and Share stays quiet/secondary in the Brand Row
   assert.equal(await page.getByRole('button', { name: /Switch to (Classic|Folio) board layout/ }).count(), 0);
+  const privacy = page.locator('[data-board-privacy-toggle]');
   const shareButton = page.getByRole('button', { name: 'Share', exact: true });
+  await privacy.filter({ hasText: 'Reveal All' }).waitFor();
   assert.equal(await shareButton.getAttribute('data-cta-emphasis'), 'secondary');
   assert.equal(await page.getByRole('banner').getByRole('button', { name: 'Share', exact: true }).count(), 1);
   assert.equal(await page.getByRole('banner').getByRole('button', { name: /^Action Items \d+ open$/ }).count(), 1);
   assert.equal(await page.getByRole('banner').getByRole('button', { name: 'More board actions' }).count(), 1);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await privacy.click();
+  await privacy.waitFor({ state: 'hidden' });
+  assert.equal(await shareButton.getAttribute('data-cta-emphasis'), 'secondary');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await privacy.filter({ hasText: 'Private Mode' }).waitFor();
 
   // Online presence badge uses outlined Users icon + count with live status attribute
   const status = page.getByRole('group', { name: 'Board status' });
@@ -163,7 +174,7 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
     assert.deepEqual(await geometry(titleRow, filter, shortCard), before);
   }
 
-  // Column & Card Group inline title edits stay zero-layout-shift
+  // Column inline title edits stay zero-layout-shift
   const columnName = page.getByRole('button', { name: 'Went Well', exact: true });
   const columnEditor = page.getByRole('textbox', { name: 'Column title', exact: true });
   const columnOptions = page.getByRole('button', { name: 'Column options for Went Well', exact: true });
@@ -199,28 +210,6 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
     }
   }
 
-  await shortCard.getByRole('button', { name: 'Card actions' }).click();
-  await page.getByRole('menuitem', { name: /Group with/ }).press('ArrowRight');
-  await page.getByRole('menuitem', { name: /Review deployment/ }).click();
-  const group = page.locator('[data-group-id]');
-  await group.waitFor();
-  const groupEditor = group.getByRole('textbox', { name: 'Card Group title', exact: true });
-  for (const width of [390, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    const groupedPositions = await geometry(group, shortCard, longCard);
-    await group.getByRole('button', { name: /Edit Card Group title/ }).click();
-    await groupEditor.waitFor();
-    await assertAlignedRenameControls(
-      groupEditor,
-      group.getByRole('button', { name: 'Save Card Group title', exact: true }),
-      group.getByRole('button', { name: 'Cancel Card Group rename', exact: true }),
-    );
-    assert.deepEqual(await geometry(group, shortCard, longCard), groupedPositions);
-    await groupEditor.press('Escape');
-    await groupEditor.waitFor({ state: 'hidden' });
-    assert.deepEqual(await geometry(group, shortCard, longCard), groupedPositions);
-  }
-
   // Sticky Session Strip sticks at y = 0 on desktop and mobile with .board-column-tabs flush beneath it
   const sessionStrip = page.locator('[data-board-session-strip]');
   await page.setViewportSize({ width: 1280, height: 600 });
@@ -244,7 +233,6 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
   await page.evaluate(() => window.scrollTo(0, 0));
 
   // Private Mode gives I’m ready primary emphasis initially, shifts primary emphasis to Reveal All once ready, and renders redacted skeletons with uniform height
-  const privacy = page.locator('[data-board-privacy-toggle]');
   await privacy.click();
   await privacy.filter({ hasText: 'Reveal All' }).waitFor();
   const readyButton = page.getByRole('button', { name: 'I’m ready', exact: true });
@@ -292,7 +280,7 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
     await dialog.getByRole('button', { name: 'Add column', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
   }
-  const [groupRow, reactedRow, actionRow] = await geometry(group, improveCard, actionCard);
-  assert.deepEqual(groupRow, reactedRow, 'Horizontal scrolling Columns align a Card Group with its row');
-  assert.deepEqual(groupRow, actionRow, 'Horizontal scrolling Columns align Action Items with their row');
+  const [cardRow, reactedRow, actionRow] = await geometry(longCard, improveCard, actionCard);
+  assert.deepEqual(cardRow, reactedRow, 'Horizontal scrolling Columns align a Card with its row');
+  assert.deepEqual(cardRow, actionRow, 'Horizontal scrolling Columns align Action Items with their row');
 });

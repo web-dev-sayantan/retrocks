@@ -64,37 +64,20 @@ export default function PrintBoard(props: { board: BoardViewDTO }) {
         <p class="board-print-meta">{boardStates()}</p>
       </Show>
       <For each={document().columns}>
-        {({ column, groups, cards }) => (
+        {({ column, cards }) => (
           <section>
             <h2>{column.title}</h2>
-            <Show when={groups.length || cards.length} fallback={<p>No Cards</p>}>
-              <For each={groups}>
-                {({ group, heading, cards: members }) => (
-                  <div>
-                    <h3>{heading}</h3>
-                    <Show when={!group.redacted && voteSummary(group.votes, document().ownGroupVotes.get(group.id) ?? 0)}>
-                      {(votes) => <p class="board-print-meta">{votes()}</p>}
-                    </Show>
-                    <ul>
-                      <For each={members}>
-                        {(card) => <PrintedCard card={card} />}
-                      </For>
-                    </ul>
-                  </div>
-                )}
-              </For>
-              <Show when={cards.length > 0}>
-                <ul>
-                  <For each={cards}>
-                    {(card) => (
-                      <PrintedCard
-                        card={card}
-                        votes={card.redacted ? '' : voteSummary(card.votes, document().ownCardVotes.get(card.id) ?? 0)}
-                      />
-                    )}
-                  </For>
-                </ul>
-              </Show>
+            <Show when={cards.length} fallback={<p>No Cards</p>}>
+              <ul>
+                <For each={cards}>
+                  {(card) => (
+                    <PrintedCard
+                      card={card}
+                      votes={card.redacted ? '' : voteSummary(card.votes, document().ownCardVotes.get(card.id) ?? 0)}
+                    />
+                  )}
+                </For>
+              </ul>
             </Show>
           </section>
         )}

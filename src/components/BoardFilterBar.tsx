@@ -114,7 +114,7 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
                 }}
                 type="search"
                 placeholder="Search cards…"
-                aria-label="Search Cards, Card Groups, and comments"
+                aria-label="Search Cards and comments"
                 aria-keyshortcuts="/"
                 value={props.query}
                 onInput={(event) => props.onQueryChange(event.currentTarget.value)}

@@ -7,8 +7,8 @@ import { fileRoutes } from '@solidjs/router/fs';
 // Link preloading is opt-in. intentPreload() is the hover/focus/touch
 // strategy: resting on a link warms its code and runs its preload, which is
 // what makes navigation feel instant once the data lives on the server.
-// pendingLinks marks the clicked link with data-pending while a route
-// transition waits on lazy chunks or server loaders.
+// pendingLinks marks in-flight navigation links with data-pending so held
+// route transitions always surface immediate visual feedback.
 export const Router = createRouter({
   routes: fileRoutes(pageRoutes),
   preloadLinks: intentPreload(),

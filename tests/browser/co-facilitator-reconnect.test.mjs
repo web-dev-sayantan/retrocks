@@ -48,20 +48,20 @@ test('a Board Co-Facilitator can use their claimed role after reconnecting', { t
   await peer.goto(owner.url());
   const online = peer.locator('[data-live]');
   await online.waitFor();
-  assert.equal(await button(peer, 'Private Mode').count(), 0);
+  assert.equal(await button(peer, 'Reveal All').count(), 0);
   const reconnected = peer.waitForRequest((request) =>
     request.method() === 'GET' && new URL(request.url()).pathname.endsWith('/live')
   );
   await peer.goto(link);
   await reconnected;
-  await button(peer, 'Private Mode').waitFor();
+  await button(peer, 'Reveal All').waitFor();
   assert.equal(peer.url(), owner.url());
 
   await interruptConnection(peer, online);
-  await button(peer, 'Private Mode').click();
-  await button(owner, 'Reveal All').waitFor();
+  await button(peer, 'Reveal All').click();
+  await button(owner, 'Private Mode').waitFor();
   await peer.reload();
-  await button(peer, 'Reveal All').waitFor();
+  await button(peer, 'Private Mode').waitFor();
 });
 
 test('a joined Poker Co-Facilitator can publish after reconnecting', { timeout: 30_000 }, async (t) => {

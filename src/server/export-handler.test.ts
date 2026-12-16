@@ -118,7 +118,7 @@ describe('handleExportRequest()', () => {
     expect(postRes.status).toBe(405);
   });
 
-  it('structures Markdown with Columns, Card Groups, revealed Votes, visible comments, and trailing Action Items checklist', async () => {
+  it('structures Markdown with Columns, revealed Votes, visible comments, and trailing Action Items checklist', async () => {
     const boardService = await import('./services/board-service');
     const { handleExportRequest } = await import('./export-handler');
     const origin = 'https://retrocks.app';
@@ -129,6 +129,7 @@ describe('handleExportRequest()', () => {
         boardService.createBoardForRequest({
           title: 'Sprint 42 Retro',
           subtitle: 'Checkout Squad',
+          isBlurred: false,
         }),
     );
     const boardUrl = `${origin}/b/${board.id}`;
@@ -149,37 +150,19 @@ describe('handleExportRequest()', () => {
     });
     const card1Id = c1.events[0].type === 'card:upserted' ? c1.events[0].card.id : '';
 
-    const c2 = await dispatch(facilitatorCookie!, {
+    await dispatch(facilitatorCookie!, {
       type: 'card:create',
       columnId: col0,
       content: 'Flaky integration suite',
     });
-    const card2Id = c2.events[0].type === 'card:upserted' ? c2.events[0].card.id : '';
-
-    const merged = await dispatch(facilitatorCookie!, {
-      type: 'group:merge',
-      cardId: card2Id,
-      targetType: 'card',
-      targetId: card1Id,
-    });
-    const groupEvent = merged.events.find((e) => e.type === 'group:upserted');
-    const groupId = groupEvent?.type === 'group:upserted' ? groupEvent.group.id : '';
-
-    await dispatch(facilitatorCookie!, {
-      type: 'group:rename',
-      groupId,
-      title: 'CI Flakiness',
-    });
     await dispatch(facilitatorCookie!, {
       type: 'vote:change',
-      targetType: 'group',
-      targetId: groupId,
+      cardId: card1Id,
       delta: 1,
     });
     await dispatch(facilitatorCookie!, {
       type: 'vote:change',
-      targetType: 'group',
-      targetId: groupId,
+      cardId: card1Id,
       delta: 1,
     });
 
@@ -193,8 +176,7 @@ describe('handleExportRequest()', () => {
 
     await dispatch(facilitatorCookie!, {
       type: 'vote:change',
-      targetType: 'card',
-      targetId: standaloneId,
+      cardId: standaloneId,
       delta: 1,
     });
     await dispatch(facilitatorCookie!, {
@@ -240,8 +222,7 @@ describe('handleExportRequest()', () => {
     expect(md).toContain('# Sprint 42 Retro');
     expect(md).toContain('Checkout Squad');
     expect(md).toContain('## Went Well');
-    expect(md).toContain('### CI Flakiness (2 votes)');
-    expect(md).toContain('- CI runs took 25m');
+    expect(md).toContain('- CI runs took 25m (2 votes)');
     expect(md).toContain('- Flaky integration suite');
     expect(md).toContain('## To Improve');
     expect(md).toContain('- Clarify release checklist (1 vote)');
@@ -258,7 +239,7 @@ describe('handleExportRequest()', () => {
 
     const { result: board, cookie: facilitatorCookie } = await withSession(
       new Request(origin, { method: 'POST' }),
-      () => boardService.createBoardForRequest({ title: 'Private Export Test' }),
+      () => boardService.createBoardForRequest({ title: 'Private Export Test', isBlurred: false }),
     );
     const boardUrl = `${origin}/b/${board.id}`;
     const { cookie: participantCookie } = await withSession(
@@ -299,14 +280,12 @@ describe('handleExportRequest()', () => {
     });
     await dispatch(participantCookie!, {
       type: 'vote:change',
-      targetType: 'card',
-      targetId: participantCardId,
+      cardId: participantCardId,
       delta: 1,
     });
     await dispatch(participantCookie!, {
       type: 'vote:change',
-      targetType: 'card',
-      targetId: participantCardId,
+      cardId: participantCardId,
       delta: 1,
     });
 
@@ -373,116 +352,6 @@ describe('handleExportRequest()', () => {
     expect(hiddenRow).toContain(',[Hidden in Private Mode],Yes,,,,,,');
   });
 
-  it('redacts Private Mode Card Group title and Vote totals across MD, CSV, and JSON exports for other Participants and Facilitators', async () => {
-    const boardService = await import('./services/board-service');
-    const { handleExportRequest } = await import('./export-handler');
-    const origin = 'https://retrocks.app';
-
-    const { result: board, cookie: facilitatorCookie } = await withSession(
-      new Request(origin, { method: 'POST' }),
-      () =>
-        boardService.createBoardForRequest({
-          title: 'Private Group Export Test',
-          isBlurred: true,
-        }),
-    );
-    const boardUrl = `${origin}/b/${board.id}`;
-    const dispatch = (cookie: string, command: unknown) =>
-      withSession(
-        new Request(boardUrl, { method: 'POST', headers: { cookie } }),
-        () => boardService.dispatchBoardCommandForRequest(board.id, command),
-      ).then((r) => r.result);
-
-    await dispatch(facilitatorCookie!, {
-      type: 'voting:configure',
-      allowParticipantGroup: true,
-    });
-
-    const { cookie: participantACookie } = await withSession(
-      new Request(boardUrl),
-      () => boardService.getBoardForRequest(board.id),
-    );
-    const { cookie: participantBCookie } = await withSession(
-      new Request(boardUrl),
-      () => boardService.getBoardForRequest(board.id),
-    );
-
-    const secretGroupTitle = 'CONFIDENTIAL_MERGED_THEME_999';
-    const cardA1 = await dispatch(participantACookie!, {
-      type: 'card:create',
-      columnId: board.columns[0].id,
-      content: secretGroupTitle,
-    });
-    const cardA1Id = cardA1.events[0].type === 'card:upserted' ? cardA1.events[0].card.id : '';
-    const cardA2 = await dispatch(participantACookie!, {
-      type: 'card:create',
-      columnId: board.columns[0].id,
-      content: 'CONFIDENTIAL_SECOND_CARD_999',
-    });
-    const cardA2Id = cardA2.events[0].type === 'card:upserted' ? cardA2.events[0].card.id : '';
-
-    const merged = await dispatch(participantACookie!, {
-      type: 'group:merge',
-      cardId: cardA2Id,
-      targetType: 'card',
-      targetId: cardA1Id,
-    });
-    const groupEvent = merged.events.find((e) => e.type === 'group:upserted');
-    const groupId = groupEvent?.type === 'group:upserted' ? groupEvent.group.id : '';
-
-    await dispatch(participantACookie!, {
-      type: 'vote:change',
-      targetType: 'group',
-      targetId: groupId,
-      delta: 1,
-    });
-    await dispatch(participantACookie!, {
-      type: 'vote:change',
-      targetType: 'group',
-      targetId: groupId,
-      delta: 1,
-    });
-
-    // Neither Participant B nor Facilitator sees the group's title or votes in MD/CSV/JSON
-    for (const viewerCookie of [participantBCookie!, facilitatorCookie!]) {
-      const [mdText, csvText, jsonText] = await Promise.all(
-        (['md', 'csv', 'json'] as const).map(async (format) => {
-          const res = await handleExportRequest(
-            board.id,
-            new Request(`${origin}/api/boards/${board.id}/export?format=${format}`, {
-              headers: { cookie: viewerCookie },
-            }),
-          );
-          expect(res.status).toBe(200);
-          return res.text();
-        }),
-      );
-
-      for (const payload of [mdText, csvText, jsonText]) {
-        expect(payload).not.toContain(secretGroupTitle);
-        expect(payload).not.toContain('CONFIDENTIAL_SECOND_CARD_999');
-      }
-
-      expect(mdText).toContain('### [Hidden in Private Mode]\n');
-      expect(mdText).not.toContain('2 votes');
-
-      const csvLines = csvText.replace(/^\uFEFF/, '').trim().split('\r\n');
-      expect(csvLines[1]).toContain(',[Hidden in Private Mode],[Hidden in Private Mode],Yes,,,,,,');
-
-      const jsonData = JSON.parse(jsonText) as {
-        groups: Array<{ id: string; title: string; redacted: boolean; votes: number | null }>;
-      };
-      expect(jsonData.groups).toEqual([
-        expect.objectContaining({
-          id: groupId,
-          redacted: true,
-          title: '',
-          votes: null,
-        }),
-      ]);
-    }
-  });
-
   it('omits aggregate Vote totals in MD, CSV, and JSON while Blind Voting is ON even for the Facilitator', async () => {
     const boardService = await import('./services/board-service');
     const { handleExportRequest } = await import('./export-handler');
@@ -490,7 +359,7 @@ describe('handleExportRequest()', () => {
 
     const { result: board, cookie: facilitatorCookie } = await withSession(
       new Request(origin, { method: 'POST' }),
-      () => boardService.createBoardForRequest({ title: 'Blind Voting Export' }),
+      () => boardService.createBoardForRequest({ title: 'Blind Voting Export', isBlurred: false }),
     );
     const boardUrl = `${origin}/b/${board.id}`;
     const dispatch = (cookie: string, command: unknown) =>
@@ -513,14 +382,12 @@ describe('handleExportRequest()', () => {
     });
     await dispatch(facilitatorCookie!, {
       type: 'vote:change',
-      targetType: 'card',
-      targetId: cardId,
+      cardId,
       delta: 1,
     });
     await dispatch(facilitatorCookie!, {
       type: 'vote:change',
-      targetType: 'card',
-      targetId: cardId,
+      cardId,
       delta: 1,
     });
 
@@ -548,7 +415,7 @@ describe('handleExportRequest()', () => {
 
     // CSV Votes column (index 4) is blank
     const csvRows = csvText.replace(/^\uFEFF/, '').trim().split('\r\n');
-    expect(csvRows[1].split(',')[4]).toBe('');
+    expect(csvRows[1].split(',')[3]).toBe('');
   });
 
   it('produces UTF-8 BOM CSV with RFC 4180 quoting and neutralizes all 6 formula-injection prefixes', async () => {
@@ -712,7 +579,6 @@ describe('handleExportRequest()', () => {
     const parsed = JSON.parse(jsonText) as {
       board: { id: string; title: string };
       columns: unknown[];
-      groups: unknown[];
       cards: Array<{ content: string }>;
       actionItems: unknown[];
     };

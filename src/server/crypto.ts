@@ -54,7 +54,7 @@ export function generateBoardId(): string {
   return randomBase64Url(16);
 }
 
-/** 128-bit cryptographic URL-safe entity ID for Columns, Cards, Groups, Comments. */
+/** 128-bit cryptographic URL-safe entity ID for Columns, Cards, Comments. */
 export function generateEntityId(): string {
   return randomBase64Url(16);
 }

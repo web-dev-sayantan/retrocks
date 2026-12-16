@@ -104,7 +104,7 @@ it('atomically projects Private Mode and Reveal All over HTTP and every live str
     const origin = 'https://retrocks.app';
     const { result: board, cookie: facilitatorCookie } = await withSession(
       new Request(origin, { method: 'POST' }),
-      () => service.createBoardForRequest({}),
+      () => service.createBoardForRequest({ isBlurred: false }),
     );
     const boardUrl = `${origin}/b/${board.id}`;
     const liveUrl = `${origin}/api/boards/${board.id}/live`;
@@ -305,7 +305,7 @@ it('redacts Blind Voting totals in HTTP and both live streams, then reveals and 
     const origin = 'https://retrocks.app';
     const { result: board, cookie: facilitatorCookie } = await withSession(
       new Request(origin, { method: 'POST' }),
-      () => createBoardForRequest({}),
+      () => createBoardForRequest({ isBlurred: false }),
     );
     const boardUrl = `${origin}/b/${board.id}`;
     const liveUrl = `${origin}/api/boards/${board.id}/live`;
@@ -322,7 +322,7 @@ it('redacts Blind Voting totals in HTTP and both live streams, then reveals and 
     const cardEvent = created.events[0];
     if (cardEvent.type !== 'card:upserted') throw new Error('Expected a new Card');
 
-    const voteCommand = { type: 'vote:change', targetType: 'card', targetId: cardEvent.card.id, delta: 1 } as const;
+    const voteCommand = { type: 'vote:change', cardId: cardEvent.card.id, delta: 1 } as const;
     await write(participantCookie!, () => dispatchBoardCommandForRequest(board.id, voteCommand));
     await write(participantCookie!, () => dispatchBoardCommandForRequest(board.id, voteCommand));
 
