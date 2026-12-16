@@ -27,6 +27,7 @@ function makeCard(overrides?: Partial<CardViewDTO>): CardViewDTO {
   return {
     id: 'card_1',
     columnId: 'col_1',
+    position: 0,
     content: 'Fast deploy pipeline',
     redacted: false,
     isMine: true,

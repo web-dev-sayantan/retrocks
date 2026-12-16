@@ -85,6 +85,9 @@ describe('NodeBoardStore (node:sqlite)', () => {
         type: 'card:create', id: 'grouped', columnId: 'col_a', content: 'Was in legacy group',
       }, record.createdAt);
       sql.exec(`
+        DROP INDEX idx_cards_board;
+        ALTER TABLE cards DROP COLUMN position;
+        CREATE INDEX idx_cards_board ON cards(board_id, column_id, created_at);
         CREATE TABLE card_groups (id TEXT PRIMARY KEY, board_id TEXT, column_id TEXT, created_at INTEGER);
         CREATE INDEX idx_groups_board ON card_groups(board_id, column_id, created_at);
         ALTER TABLE boards ADD COLUMN allow_participant_group INTEGER NOT NULL DEFAULT 0;
@@ -114,6 +117,7 @@ describe('NodeBoardStore (node:sqlite)', () => {
       new SqlBoardOperations(sql).ensureSchema();
       const reopened = new SqlBoardOperations(sql);
       const snapshot = reopened.getBoardSnapshot(record.id, record.createdAt);
+      expect(snapshot?.cards.map(card => [card.id, card.position])).toEqual([['existing', 0], ['grouped', 1]]);
       expect(snapshot?.votes).toEqual([{
         boardId: record.id, cardId: 'existing', voterTokenHash: 'voter', count: 1, updatedAt: 42,
       }]);

@@ -134,6 +134,14 @@ type CardManageBoard = Pick<
   BoardViewDTO,
   'isLocked' | 'isFacilitator' | 'isBlurred'
 >;
+export function canMoveCard(board: CardManageBoard, card: CardManageState | undefined): boolean {
+  return !!card && decideCardAction({
+    isFacilitator: board.isFacilitator,
+    isLocked: board.isLocked,
+    isPrivateMode: board.isBlurred,
+  }, 'card:move', toCardPolicyFacts(card)).allowed;
+}
+
 type CardManageState = Pick<CardViewDTO, 'redacted' | 'isMine' | 'pending'>;
 
 export function canManageCard(

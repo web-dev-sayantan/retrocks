@@ -26,6 +26,7 @@ import {
 function makeCard(overrides?: Partial<CardViewDTO>): CardViewDTO {
   const now = 1_760_000_000_000;
   return {
+    position: 0,
     id: 'card_1',
     columnId: 'col_1',
     content: 'Fast deploy pipeline',

@@ -392,7 +392,10 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
   // Viewer-local Search, Quick Filter & Sort state (never persisted/broadcast)
   const [searchQuery, setSearchQuery] = createSignal('');
   const [quickFilter, setQuickFilter] = createSignal<BoardQuickFilter>('all');
-  const [sortMode, setSortMode] = createSignal<BoardSortMode>('newest');
+  const [sortMode, setSortMode] = createSignal<BoardSortMode>('custom');
+  const [showOrderNotice, setShowOrderNotice] = createSignal(false);
+  let orderTimeout: ReturnType<typeof setTimeout> | undefined;
+  onSettled(() => () => clearTimeout(orderTimeout));
   let searchInputEl: HTMLInputElement | undefined;
   let mobileComposerEl: HTMLTextAreaElement | undefined;
   const columnComposers = new Map<string, HTMLTextAreaElement>();
@@ -516,7 +519,13 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
     const item = move.cardId;
     pendingTransfers.set(item, transferId);
     controller.clearError();
-    const result = await controller.moveCard(move.cardId, move.targetColumnId);
+    if (sortMode() !== 'custom') {
+      setSortMode('custom');
+      setShowOrderNotice(true);
+      clearTimeout(orderTimeout);
+      orderTimeout = setTimeout(() => setShowOrderNotice(false), 3000);
+    }
+    const result = await controller.moveCard(move.cardId, move.targetColumnId, move.beforeCardId);
     const isCurrent = pendingTransfers.get(item) === transferId;
     if (isCurrent) pendingTransfers.delete(item);
     if (!result.ok) {
@@ -1107,6 +1116,11 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
           </Show>
 
           {/* Inline dismissible error feedback */}
+          <Show when={showOrderNotice()}>
+            <div class="pointer-events-none fixed bottom-6 left-1/2 z-50 -translate-x-1/2">
+              <BoardStatusBanner message="Switched to Custom order" />
+            </div>
+          </Show>
           <Show when={controller.errorMessage() ?? controller.claimError()}>
             {(message) => (
               <BoardAlertBanner

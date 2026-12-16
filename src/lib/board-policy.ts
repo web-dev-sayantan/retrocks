@@ -199,7 +199,7 @@ export function decideCardAction(
   if (isCardHiddenByPrivateMode(board, card)) {
     return deny('private-mode-restricted');
   }
-  if (action === 'card:interact') return ALLOWED;
+  if (action === 'card:interact' || action === 'card:move') return ALLOWED;
   return board.isFacilitator || card.isMine ? ALLOWED : deny('not-card-author');
 }
 

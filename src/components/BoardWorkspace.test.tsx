@@ -1288,7 +1288,7 @@ describe('<BoardWorkspace />', () => {
     flush();
     const teammateMenu = within(teammate.getByRole('menu', { name: 'Card actions' }));
     expect(teammateMenu.getAllByRole('menuitem').map((item) => item.textContent?.trim()))
-      .toEqual(['Flag as Action Item']);
+      .toEqual(['Move to…', 'Flag as Action Item']);
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     flush();
     expect(teammate.queryByRole('menu')).toBeNull();
@@ -1363,7 +1363,7 @@ describe('<BoardWorkspace />', () => {
     await flushPromises();
 
     expect(dispatchCommand).toHaveBeenLastCalledWith(board.id, {
-      type: 'card:move',
+      type: 'card:move', beforeCardId: null,
       cardId: 'card_mine',
       targetColumnId: 'col_1',
     });
@@ -1482,7 +1482,7 @@ describe('<BoardWorkspace />', () => {
     await flushPromises();
 
     expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'card:move',
+      type: 'card:move', beforeCardId: null,
       cardId: 'card_dragme',
       targetColumnId: 'col_2',
     });
@@ -1518,7 +1518,7 @@ describe('<BoardWorkspace />', () => {
       expect(dispatchCommand).not.toHaveBeenCalled();
     } else {
       expect(dispatchCommand.mock.calls).toEqual([[board.id, {
-        type: 'card:move', cardId: card.id, targetColumnId: 'col_3',
+        type: 'card:move', beforeCardId: null, cardId: card.id, targetColumnId: 'col_3',
       }]]);
     }
   });
@@ -1569,7 +1569,7 @@ describe('<BoardWorkspace />', () => {
     await flushPromises();
 
     expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'card:move',
+      type: 'card:move', beforeCardId: null,
       cardId: card.id,
       targetColumnId: 'col_2',
     });
@@ -1600,11 +1600,11 @@ describe('<BoardWorkspace />', () => {
     stubRect(secondItem, [10, 180, 290, 280]);
 
     pointerDrag(firstItem, [{ x: 50, y: 100 }, { x: 420, y: 100 }]);
-    await waitFor(() => expect(firstItem).not.toHaveAttribute('data-moving'));
+    await waitFor(() => expect(within(destination).getByText(first.content)).toBeInTheDocument());
     pointerDrag(secondItem, [{ x: 50, y: 230 }, { x: 420, y: 230 }]);
     expect(dispatchCommand.mock.calls.map(([, command]) => command)).toEqual([
-      { type: 'card:move', cardId: first.id, targetColumnId: 'col_2' },
-      { type: 'card:move', cardId: second.id, targetColumnId: 'col_2' },
+      { type: 'card:move', beforeCardId: null, cardId: first.id, targetColumnId: 'col_2' },
+      { type: 'card:move', beforeCardId: null, cardId: second.id, targetColumnId: 'col_2' },
     ]);
 
     firstSave.resolve({ ok: false, code: 'FORBIDDEN', message: 'The first Card could not be moved.' });
@@ -1612,7 +1612,7 @@ describe('<BoardWorkspace />', () => {
       .toHaveTextContent('The first Card could not be moved.'));
   });
 
-  it('silently cancels a same-Column drop', async () => {
+  it('reorders within a Column and switches to Custom order', async () => {
     const mine = makeCard({
       id: 'card_mine',
       columnId: 'col_1',
@@ -1642,10 +1642,19 @@ describe('<BoardWorkspace />', () => {
     stubRect(source, [10, 60, 290, 160]);
     stubRect(target, [10, 180, 290, 280]);
 
-    pointerDrag(source, [{ x: 50, y: 100 }, { x: 50, y: 230 }]);
+    const sort = view.getByRole('combobox', { name: 'Sort cards' });
+    fireEvent.click(sort);
+    flush();
+    fireEvent.click(view.getByRole('option', { name: /Most Voted/ }));
+    flush();
+    pointerDrag(source, [{ x: 50, y: 100 }, { x: 50, y: 260 }]);
     await flushPromises();
 
-    expect(dispatchCommand).not.toHaveBeenCalled();
+    expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
+      type: 'card:move', cardId: mine.id, targetColumnId: 'col_1', beforeCardId: null,
+    });
+    expect(sort).toHaveTextContent('Custom');
+    expect(view.getByText('Switched to Custom order')).toBeInTheDocument();
     expect(view.queryByRole('button', { name: 'Dismiss error' })).not.toBeInTheDocument();
   });
 
@@ -1781,7 +1790,7 @@ describe('<BoardWorkspace />', () => {
       vi.advanceTimersByTime(150);
 
       expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'card:move',
+      type: 'card:move', beforeCardId: null,
       cardId: 'card_keys',
         targetColumnId: 'col_2',
     });
@@ -3198,7 +3207,7 @@ describe('<BoardWorkspace />', () => {
       };
 
       const sortSelect = view.getByRole('combobox', { name: 'Sort cards' });
-      expect(within(sortSelect).getByText('Newest')).toBeInTheDocument();
+      expect(within(sortSelect).getByText('Custom')).toBeInTheDocument();
       expect(getTopLevelStreamIds()).toEqual(['card:c_new', 'card:c_mid', 'card:c_old']);
 
       function pickSortOption(name: RegExp) {

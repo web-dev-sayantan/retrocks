@@ -523,8 +523,8 @@ describe('BoardService (Card & Column authoring, permissions, limits & rate limi
         }),
     );
     expect(moved.result.events[0]).toMatchObject({
-      type: 'card:upserted',
-      card: { id: cardId, columnId: col1.id },
+      type: 'cards:reordered',
+      columns: expect.arrayContaining([{ columnId: col1.id, cardIds: [cardId] }]),
     });
 
     // Author hard-deletes own Card -> permanently removed from SQLite
@@ -577,7 +577,6 @@ describe('BoardService (Card & Column authoring, permissions, limits & rate limi
     // Bob cannot edit, move, or delete Alice's Card
     for (const command of [
       { type: 'card:update', cardId: aliceCardId, content: 'Hijacked' },
-      { type: 'card:move', cardId: aliceCardId, targetColumnId: openBoard.columns[1].id },
       { type: 'card:delete', cardId: aliceCardId },
     ]) {
       await runRequest(

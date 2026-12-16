@@ -40,6 +40,7 @@ export const CommentViewDTOSchema = v.object({
 export const CardViewDTOSchema = v.object({
   id: v.string(),
   columnId: v.string(),
+  position: v.number(),
   content: v.string(),
   redacted: v.boolean(),
   placeholderLines: v.optional(v.picklist([1, 2, 3])),
@@ -136,6 +137,8 @@ export const BoardEventSchema = v.variant('type', [
     columnIds: v.array(v.string()),
   }),
   v.object({ type: v.literal('card:upserted'), version: v.number(), card: CardViewDTOSchema }),
+  v.object({ type: v.literal('cards:reordered'), version: v.number(), cardId: v.string(), updatedAt: v.number(),
+    columns: v.array(v.object({ columnId: v.string(), cardIds: v.array(v.string()) })) }),
   v.object({ type: v.literal('card:deleted'), version: v.number(), cardId: v.string() }),
   v.object({
     type: v.literal('vote:updated'),

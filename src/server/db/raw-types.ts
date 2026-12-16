@@ -49,6 +49,7 @@ export interface RawCardRow {
   id: string;
   boardId: string;
   columnId: string;
+  position: number;
   content: string;
   authorTokenHash: string;
   isActionItem: boolean;
@@ -142,7 +143,7 @@ export type BoardMutationCommand =
   | { type: 'board:set-lock'; isLocked: boolean }
   | { type: 'card:create'; id: string; columnId: string; content: string }
   | { type: 'card:update'; cardId: string; content: string }
-  | { type: 'card:move'; cardId: string; targetColumnId: string }
+  | { type: 'card:move'; cardId: string; targetColumnId: string; beforeCardId?: string | null }
   | { type: 'card:delete'; cardId: string }
   | {
       type: 'card:set-action';
@@ -182,6 +183,7 @@ export type RawBoardMutationEvent =
     }
   | { type: 'vote:updated'; version: number; cardId: string }
   | { type: 'card:upserted'; version: number; cardId: string }
+  | { type: 'cards:reordered'; version: number; cardId: string; updatedAt: number; columns: { columnId: string; cardIds: string[] }[] }
   | { type: 'card:deleted'; version: number; cardId: string }
   | { type: 'reaction:updated'; version: number; cardId: string }
   | { type: 'comment:created'; version: number; cardId: string; commentId: string }

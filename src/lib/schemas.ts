@@ -238,6 +238,7 @@ export const BoardCommandSchema = v.variant('type', [
     type: v.literal('card:move'),
     cardId: EntityIdSchema,
     targetColumnId: EntityIdSchema,
+    beforeCardId: v.optional(v.nullable(EntityIdSchema)),
   }),
   v.object({
     type: v.literal('card:delete'),

@@ -221,3 +221,38 @@ test('Spotlight follows the shared topic while Participants can browse locally',
   await facilitator.getByRole('alertdialog').getByRole('button', { name: 'Delete Card' }).click();
   await stage(participant).waitFor({ state: 'hidden' });
 });
+
+test('a peer can arrange revealed Cards within and across Columns for both viewers', { timeout: 35_000 }, async (t) => {
+  const { facilitator, participant } = await openBoard(t);
+  for (const [column, text] of [['Went Well', 'Alpha'], ['Went Well', 'Beta'], ['To Improve', 'Gamma'], ['To Improve', 'Delta']]) {
+    const input = facilitator.getByRole('textbox', { name: 'Add card to ' + column });
+    await input.fill(text);
+    await input.press('Enter');
+    await input.and(facilitator.locator(':placeholder-shown')).waitFor();
+  }
+  await facilitator.getByRole('button', { name: 'Reveal All', exact: true }).click();
+  const card = text => participant.locator('article[data-card-id]').filter({ hasText: text });
+  async function dragBefore(text, anchor) {
+    await card(text).waitFor();
+    const from = await card(text).boundingBox();
+    const to = await card(anchor).boundingBox();
+    await participant.mouse.move(from.x + 16, from.y + 16);
+    await participant.mouse.down();
+    await participant.mouse.move(to.x + 16, to.y + 8, { steps: 16 });
+    await participant.mouse.up();
+  }
+  async function check(page, column, order) {
+    const cards = page.getByRole('region', { name: column, exact: true }).locator('article[data-card-id]');
+    for (const [index, text] of order.entries()) await cards.nth(index).filter({ hasText: text }).waitFor();
+    assert.equal(await cards.count(), order.length);
+  }
+  await dragBefore('Alpha', 'Beta');
+  await check(facilitator, 'Went Well', ['Alpha', 'Beta']);
+  await dragBefore('Beta', 'Gamma');
+  for (const page of [facilitator, participant]) await check(page, 'To Improve', ['Delta', 'Beta', 'Gamma']);
+  await participant.reload();
+  await check(participant, 'To Improve', ['Delta', 'Beta', 'Gamma']);
+  await card('Beta').focus();
+  for (const key of ['Space', 'ArrowUp', 'Enter']) await participant.keyboard.press(key);
+  await check(facilitator, 'To Improve', ['Beta', 'Delta', 'Gamma']);
+});

@@ -82,6 +82,7 @@ interface CardDbRow extends Record<string, unknown> {
   id: string;
   board_id: string;
   column_id: string;
+  position: number;
   content: string;
   author_token_hash: string;
   is_action_item: number;
@@ -156,6 +157,7 @@ function mapCardRow(row: CardDbRow): RawCardRow {
     id: row.id,
     boardId: row.board_id,
     columnId: row.column_id,
+    position: row.position,
     content: row.content,
     authorTokenHash: row.author_token_hash,
     isActionItem: row.is_action_item === 1,
@@ -415,6 +417,15 @@ export class SqlBoardOperations {
       this.sql.exec('DROP INDEX IF EXISTS idx_groups_board');
       this.sql.exec('DROP TABLE IF EXISTS card_groups');
 
+      if (hasColumn('cards', 'id') && !hasColumn('cards', 'position')) {
+        this.sql.exec('ALTER TABLE cards ADD COLUMN position INTEGER NOT NULL DEFAULT 0');
+        this.sql.exec('DROP INDEX IF EXISTS idx_cards_board');
+        this.sql.exec(`WITH ranked AS MATERIALIZED (
+          SELECT id, ROW_NUMBER() OVER (
+            PARTITION BY board_id, column_id ORDER BY created_at DESC, id ASC
+          ) - 1 AS rank FROM cards
+        ) UPDATE cards SET position = (SELECT rank FROM ranked WHERE ranked.id = cards.id)`);
+      }
       for (const statement of BOARD_SCHEMA_STATEMENTS) this.sql.exec(statement);
       if (migrateVotes) {
         this.sql.exec(`INSERT INTO votes (board_id, card_id, voter_token_hash, count, updated_at)
@@ -558,7 +569,7 @@ export class SqlBoardOperations {
 
     const cards = this.sql
       .all<CardDbRow>(
-        'SELECT * FROM cards WHERE board_id = ? ORDER BY created_at DESC, rowid ASC',
+        'SELECT * FROM cards WHERE board_id = ? ORDER BY column_id, position, created_at DESC, id',
         boardId,
       )
       .map(mapCardRow);
@@ -1003,6 +1014,8 @@ export class SqlBoardOperations {
             };
           }
 
+          this.sql.run('UPDATE cards SET position = position + 1 WHERE board_id = ? AND column_id = ?',
+            boardId, command.columnId);
           this.sql.run(
             `INSERT INTO cards (
               id, board_id, column_id, content,
@@ -1109,28 +1122,29 @@ export class SqlBoardOperations {
             };
           }
 
-          if (card.column_id === command.targetColumnId) {
-            rawEvents.push({
-              type: 'card:upserted',
-              version: board.version,
-              cardId: card.id,
-            });
+          const target = command.targetColumnId;
+          const idsIn = (columnId: string) => this.sql.all<{ id: string }>(
+            'SELECT id FROM cards WHERE board_id = ? AND column_id = ? AND id != ? ORDER BY position, created_at DESC, id',
+            boardId, columnId, card.id,
+          ).map((row) => row.id);
+          const ids = idsIn(target);
+          const anchor = command.beforeCardId;
+          const index = anchor === undefined ? 0 : anchor === null ? ids.length : ids.indexOf(anchor);
+          if (index < 0) return { ok: false, code: 'NOT_FOUND', message: 'Drop position no longer available.' };
+          if (card.column_id === target && card.position === index) {
             return finalize(board.version, board.lastActiveAt);
           }
-
-          this.sql.run(
-            'UPDATE cards SET column_id = ?, updated_at = ? WHERE board_id = ? AND id = ?',
-            command.targetColumnId,
-            now,
-            boardId,
-            command.cardId,
-          );
+          ids.splice(index, 0, card.id);
+          const columns = [{ columnId: target, cardIds: ids }];
+          if (card.column_id !== target) columns.push({ columnId: card.column_id, cardIds: idsIn(card.column_id) });
+          this.sql.run('UPDATE cards SET position = position - 1 WHERE board_id = ? AND column_id = ? AND position > ?',
+            boardId, card.column_id, card.position);
+          this.sql.run('UPDATE cards SET position = position + 1 WHERE board_id = ? AND column_id = ? AND position >= ? AND id != ?',
+            boardId, target, index, card.id);
+          this.sql.run('UPDATE cards SET column_id = ?, position = ?, updated_at = ? WHERE board_id = ? AND id = ?',
+            target, index, now, boardId, card.id);
           bumpBoard();
-          rawEvents.push({
-            type: 'card:upserted',
-            version: nextVersion,
-            cardId: command.cardId,
-          });
+          rawEvents.push({ type: 'cards:reordered', version: nextVersion, cardId: card.id, updatedAt: now, columns });
           return finalize(nextVersion, now);
         }
 
@@ -1163,6 +1177,8 @@ export class SqlBoardOperations {
             boardId,
             command.cardId,
           );
+          this.sql.run('UPDATE cards SET position = position - 1 WHERE board_id = ? AND column_id = ? AND position > ?',
+            boardId, card.column_id, card.position);
           bumpBoard();
           rawEvents.push({
             type: 'card:deleted',

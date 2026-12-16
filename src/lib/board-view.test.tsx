@@ -31,6 +31,7 @@ function makeColumn(overrides?: Partial<ColumnDTO>): ColumnDTO {
 
 function makeCard(overrides?: Partial<CardViewDTO>): CardViewDTO {
   return {
+    position: 0,
     id: 'card_1',
     columnId: 'col_1',
     content: 'Fast deploys',
@@ -88,6 +89,16 @@ describe('projectBoardView', () => {
     expect(view.columnViews[0].cards.map((card) => card.id)).toEqual(['a', 'b']);
     expect(view.columnViews[0].allCards.map((card) => card.id)).toEqual(['a', 'b', 'c']);
     expect(view.columnViews[1].cards).toEqual([]);
+  });
+
+  it('orders by shared position then newest creation time in Custom mode', () => {
+    const board = makeBoard({ cards: [
+      makeCard({ id: 'last', position: 1, createdAt: 300 }),
+      makeCard({ id: 'second', position: 0, createdAt: 100 }),
+      makeCard({ id: 'first', position: 0, createdAt: 200 }),
+    ] });
+    const view = projectBoardView(board, { sortMode: 'custom', query: '', filter: 'all' });
+    expect(view.columnViews[0].cards.map(card => card.id)).toEqual(['first', 'second', 'last']);
   });
 
   it('never matches redacted Cards by hidden content or comments during Private Mode', () => {
@@ -348,7 +359,7 @@ describe('createBoardProjection (keyed projection)', () => {
 
   it('keeps totals and per-Column lists intact through mutations and filter changes', () => {
     const cardMine = makeStoreCard({ id: 'card_mine', content: 'My card', isMine: true, createdAt: 1_000, updatedAt: 1_000 });
-    const cardOther = makeStoreCard({ id: 'card_other', content: 'Their card', isMine: false, createdAt: 2_000, updatedAt: 2_000 });
+    const cardOther = makeStoreCard({ id: 'card_other', position: 1, content: 'Their card', isMine: false, createdAt: 2_000, updatedAt: 2_000 });
     const { emitMutation, view, setFilter } = setupProjection({ cards: [cardMine, cardOther] });
 
     expect(read(() => view.matchedCardCount)).toBe(2);

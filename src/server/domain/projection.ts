@@ -140,6 +140,7 @@ export function projectBoardForViewer(
     return {
       id: card.id,
       columnId: card.columnId,
+      position: card.position,
       content: isRedacted ? '' : card.content,
       redacted: isRedacted,
       ...(isRedacted
@@ -347,6 +348,7 @@ function projectSingleCardForViewer(
   return {
     id: card.id,
     columnId: card.columnId,
+    position: card.position,
     content: isRedacted ? '' : card.content,
     redacted: isRedacted,
     ...(isRedacted
@@ -602,6 +604,9 @@ export function projectMutationEventsForViewer(
         }
         break;
       }
+      case 'cards:reordered':
+        events.push(rawEvent);
+        break;
       case 'card:deleted':
         events.push({
           type: 'card:deleted',

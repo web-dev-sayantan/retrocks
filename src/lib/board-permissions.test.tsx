@@ -21,6 +21,7 @@ import {
 
 function makeCard(overrides: Partial<CardViewDTO> = {}): CardViewDTO {
   return {
+    position: 0,
     id: 'card-1',
     columnId: 'col-1',
     content: 'Card',

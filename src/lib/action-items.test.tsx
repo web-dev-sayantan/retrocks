@@ -5,6 +5,7 @@ import { buildActionItemsMarkdown, filterActionItems } from './action-items';
 
 function card(overrides: Partial<CardViewDTO>): CardViewDTO {
   return {
+    position: 0,
     id: 'card_1',
     columnId: 'col_1',
     content: 'Follow-up',
