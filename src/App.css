@@ -982,8 +982,20 @@
   @apply opacity-0;
 }
 
+.board-spotlight-composer form {
+  @apply rounded-md border border-border bg-canvas/60 p-2 focus-within:border-accent;
+}
+
+.board-spotlight-composer textarea {
+  @apply block border-0 bg-transparent px-2 py-1 outline-none;
+}
+
+.board-spotlight-composer form > div {
+  @apply pl-2;
+}
+
 .board-spotlight-stage {
-  @apply fixed inset-0 m-auto flex w-[min(42rem,calc(100vw-1.5rem))] max-h-[min(86dvh,48rem)] flex-col overflow-hidden overscroll-contain rounded-lg border border-border bg-surface text-text opacity-100 scale-100 translate-y-0 shadow-2xl;
+  @apply fixed inset-0 m-auto flex h-fit w-[min(42rem,calc(100vw-1.5rem))] max-h-[min(92dvh,48rem)] flex-col overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface text-text opacity-100 scale-100 translate-y-0 shadow-2xl;
   transition:
     opacity 180ms ease-out,
     scale 280ms ease-out,

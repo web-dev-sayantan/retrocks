@@ -4,7 +4,7 @@ import {
   DialogClose,
   DialogContent,
 } from '@ui-sdk/solid/dialog';
-import { ArrowLeft, ArrowRight, Flag, Vote, X } from 'lucide';
+import { ArrowLeft, ArrowRight, Columns3, Flag, Vote, X } from 'lucide';
 import { Show, createMemo } from 'solid-js';
 
 import { canInteractWithCard } from '../lib/board-permissions';
@@ -29,7 +29,7 @@ const primaryControlClass =
   `${baseControlClass} bg-accent text-accent-contrast transition-opacity hover:opacity-90`;
 
 const endControlClass =
-  `${baseControlClass} border border-rose-700/40 bg-surface text-rose-700 transition-colors hover:bg-rose-700/10 dark:border-rose-300/40 dark:text-rose-300 dark:hover:bg-rose-300/10`;
+  `${baseControlClass} text-text-muted transition-colors hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300`;
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
@@ -168,38 +168,19 @@ export default function BoardSpotlight(props: BoardSpotlightProps) {
           <Show when={card()}>
             {(activeCard) => (
               <>
-                <Show when={column()}>
-                  {(col) => (
-                    <div
-                      aria-hidden="true"
-                      class={[
-                        'h-1 w-full shrink-0',
-                        COLUMN_ACCENT_STYLES[col().accent].bar,
-                      ]}
-                    />
-                  )}
-                </Show>
-
-                <header class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-4 py-3 sm:px-6">
-                  <div class="flex min-w-0 items-center gap-2">
+                <header class="flex shrink-0 flex-wrap items-center justify-between gap-x-3 border-t-4 border-[var(--column-accent)] bg-accent/8 px-4 pt-3 sm:px-7 sm:pt-4">
+                  <div class="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
                     <Show when={column()}>
                       {(col) => (
                         <>
-                          <span
-                            aria-hidden="true"
-                            class={[
-                              'size-2.5 shrink-0 rounded-full',
-                              COLUMN_ACCENT_STYLES[col().accent].swatch,
-                            ]}
-                          />
-                          <h2 class="min-w-0 truncate text-sm font-semibold text-text sm:text-base">
+                          <h2 class="board-column-display min-w-0 truncate text-accent">
                             {col().title}
                           </h2>
                         </>
                       )}
                     </Show>
-                    <Show when={currentIndex() >= 0 && props.columnCards.length > 0}>
-                      <span class="shrink-0 rounded-full border border-border bg-surface-subtle px-2 py-0.5 text-xs font-medium text-text-muted tabular-nums">
+                    <Show when={currentIndex() >= 0 && props.columnCards.length > 1}>
+                      <span class="shrink-0 text-xs font-medium text-text-muted tabular-nums">
                         {currentIndex() + 1} of {props.columnCards.length}
                         <Show when={column()}>
                           {(col) => <span class="sr-only"> in {col().title}</span>}
@@ -208,12 +189,13 @@ export default function BoardSpotlight(props: BoardSpotlightProps) {
                     </Show>
                   </div>
 
-                  <div class="flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
+                  <div class="-mx-2 flex flex-wrap items-center gap-1 max-sm:w-full">
                     <button
                       type="button"
-                      class={controlClass}
+                      class={`${baseControlClass} text-text-muted hover:bg-accent/10 hover:text-text`}
                       onClick={() => props.onToggleFollowing()}
                     >
+                      <LucideIcon icon={Columns3} class="size-3.5" />
                       Browse board
                     </button>
                     <Show when={canControl()}>
@@ -230,20 +212,20 @@ export default function BoardSpotlight(props: BoardSpotlightProps) {
                       ref={closeButton}
                       aria-label="Close spotlight"
                       title="Browse board (Esc)"
-                      class="spring-press board-focus-ring inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface-subtle hover:text-text sm:min-h-9 sm:min-w-9"
+                      class="spring-press board-focus-ring ml-auto inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface-subtle hover:text-text sm:min-h-9 sm:min-w-9"
                     >
                       <LucideIcon icon={X} class="size-4" strokeWidth={2} />
                     </DialogClose>
                   </div>
                 </header>
 
-                <div class="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
-                  <section class="space-y-4">
-                    <div class="text-lg leading-relaxed wrap-anywhere text-text sm:text-xl sm:leading-relaxed">
+                <div class="min-h-24 flex-auto overflow-y-auto overscroll-contain">
+                  <section class="space-y-5 bg-accent/8 px-4 py-5 sm:px-7 sm:py-6">
+                    <div class="text-xl leading-snug tracking-tight wrap-anywhere text-text sm:text-2xl">
                       <CardText text={activeCard().content} />
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                    <div class="flex flex-wrap items-center gap-3 text-xs text-text-muted">
                       <Show
                         when={!workspace.blindVoting && activeCard().votes !== null}
                         fallback={
@@ -261,10 +243,10 @@ export default function BoardSpotlight(props: BoardSpotlightProps) {
                         <span
                           title={`${activeCard().votes} total Votes · ${activeCard().myVotes} yours`}
                           class={[
-                            'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-medium tabular-nums',
+                            'inline-flex items-center gap-1 rounded-sm border px-2 py-1 font-medium tabular-nums',
                             activeCard().myVotes > 0
                               ? 'border-accent/50 bg-accent/10 text-text'
-                              : 'border-border bg-surface-subtle text-text',
+                              : 'border-accent/20 bg-surface/60 text-text',
                           ]}
                         >
                           <LucideIcon icon={Vote} class="size-3 text-text-muted" strokeWidth={1.9} />
@@ -289,7 +271,7 @@ export default function BoardSpotlight(props: BoardSpotlightProps) {
                       </Show>
 
                       <Show when={activeCard().isMine}>
-                        <span class="rounded-full border border-border bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-text">
+                        <span class="font-medium text-text">
                           You
                         </span>
                       </Show>
@@ -297,33 +279,38 @@ export default function BoardSpotlight(props: BoardSpotlightProps) {
                       <time class="tabular-nums">
                         {formatRelativeTime(activeCard().createdAt, workspace.nowMs)}
                       </time>
+                      <div class="ml-auto min-w-0">
+                        <CardReactions
+                          inlinePicker
+                          cardId={activeCard().id}
+                          reactions={activeCard().reactions}
+                          myReactions={activeCard().myReactions}
+                          disabled={!canInteract()}
+                          onToggleReaction={workspace.actions.toggleReaction}
+                        />
+                      </div>
                     </div>
-
-                    <CardReactions
-                      inlinePicker
-                      cardId={activeCard().id}
-                      reactions={activeCard().reactions}
-                      myReactions={activeCard().myReactions}
-                      disabled={!canInteract()}
-                      onToggleReaction={workspace.actions.toggleReaction}
-                    />
                   </section>
 
-                  <CardCommentList
-                    card={activeCard()}
-                    isOpen={stageOpen()}
-                    fallbackFocus={() => closeButton}
-                  />
+                  <Show when={activeCard().comments.length > 0 || !canInteract()}>
+                    <div class="px-4 pb-3 sm:px-7">
+                      <CardCommentList
+                        card={activeCard()}
+                        isOpen={stageOpen()}
+                        fallbackFocus={() => closeButton}
+                      />
+                    </div>
+                  </Show>
                 </div>
 
                 <CardCommentComposer
                   card={activeCard()}
                   canInteract={canInteract()}
-                  class="border-t border-border bg-surface px-4 py-3 sm:px-6"
+                  class="board-spotlight-composer shrink-0 px-4 py-4 sm:px-7 sm:py-5"
                 />
 
                 <Show when={hasColumnNavigation()}>
-                  <footer class="flex items-center justify-between gap-3 border-t border-border bg-surface-subtle/40 px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-2.5">
+                  <footer class="flex shrink-0 items-center justify-between gap-3 border-t border-border bg-surface-subtle/40 px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-2.5">
                     <button
                       type="button"
                       class={controlClass}
