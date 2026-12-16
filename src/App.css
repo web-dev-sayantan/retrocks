@@ -998,10 +998,6 @@
   @apply fixed inset-0 m-auto flex h-fit w-[min(42rem,calc(100vw-1.5rem))] max-h-[min(92dvh,48rem)] flex-col overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface text-text opacity-100 scale-100 translate-y-0 shadow-2xl;
   transition:
     opacity 180ms ease-out,
-    scale 280ms ease-out,
-    translate 280ms ease-out;
-  transition:
-    opacity 180ms ease-out,
     scale 280ms linear(0, 0.012 1%, 0.045 2.5%, 0.165 6%, 0.44 13%, 0.715 22%, 0.885 32%, 0.968 43%, 1.003 55%, 1.006 67%, 1.001 82%, 1),
     translate 280ms linear(0, 0.012 1%, 0.045 2.5%, 0.165 6%, 0.44 13%, 0.715 22%, 0.885 32%, 0.968 43%, 1.003 55%, 1.006 67%, 1.001 82%, 1);
 }

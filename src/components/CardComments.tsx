@@ -31,6 +31,7 @@ export function CardCommentList(props: CardCommentListProps) {
   const isDeletingComment = () => workspace.actions.isCommentPending(props.card.id);
 
   async function handleDeleteComment(commentId: string, trigger: HTMLButtonElement): Promise<void> {
+    const cardId = props.card.id;
     if (isDeletingComment()) return;
     const confirmed = await confirmBoardAction({
       title: 'Delete this comment?',
@@ -38,13 +39,12 @@ export function CardCommentList(props: CardCommentListProps) {
       confirmLabel: 'Delete comment',
     });
     if (!confirmed) return;
-    const cardId = props.card.id;
     setDeleteCommentError(null);
     const result = await workspace.actions.deleteComment(cardId, commentId);
     if (!result.ok && props.card.id === cardId) {
       setDeleteCommentError({ commentId, message: result.message });
     }
-    if (!props.isOpen) return;
+    if (!props.isOpen || props.card.id !== cardId) return;
     const active = trigger.ownerDocument.activeElement;
     if (active === trigger || active === trigger.ownerDocument.body) {
       (result.ok ? props.fallbackFocus?.() : trigger)?.focus({ preventScroll: true });

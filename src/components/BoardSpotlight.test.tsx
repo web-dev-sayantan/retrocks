@@ -288,6 +288,74 @@ describe('<BoardSpotlight />', () => {
     expectNoDiagnostics(artifact);
   });
 
+  it('deletes the original Card comment when the Spotlight switches Cards before confirmation', async () => {
+    const nowMs = Date.UTC(2026, 0, 1, 12, 10, 0);
+    const card1 = makeCard({
+      id: 'card_1',
+      columnId: 'col_1',
+      content: 'First card',
+      commentCount: 1,
+      comments: [{
+        id: 'comment_1',
+        cardId: 'card_1',
+        content: 'First comment',
+        isMine: true,
+        createdAt: nowMs - 60_000,
+      }],
+    });
+    const card2 = makeCard({
+      id: 'card_2',
+      columnId: 'col_1',
+      content: 'Second card',
+      commentCount: 1,
+      comments: [{
+        id: 'comment_2',
+        cardId: 'card_2',
+        content: 'Second comment',
+        isMine: true,
+        createdAt: nowMs - 30_000,
+      }],
+    });
+    const [spotlightId, setSpotlightId] = createSignal(card1.id);
+    const board = () => makeBoardView({
+      isFacilitator: false,
+      isBlurred: false,
+      cards: [card1, card2],
+      facilitation: { myReady: false, readyCount: null, spotlight: spotlightId() },
+    });
+    const actions = createTestBoardMutations();
+
+    const view = render(() => (
+      <TestBoardWorkspace board={board} nowMs={nowMs} actions={actions}>
+        <BoardSpotlight
+          board={board()}
+          columnCards={[card1, card2]}
+          following={true}
+          pending={false}
+          onToggleFollowing={() => {}}
+          onNavigateSpotlight={() => {}}
+          onEnd={() => {}}
+        />
+        <BoardConfirmDialog />
+      </TestBoardWorkspace>
+    ));
+    flush();
+
+    const dialog = view.getByRole('dialog', { name: 'Spotlight' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    flush();
+    const alertDialog = view.getByRole('alertdialog');
+
+    setSpotlightId(card2.id);
+    flush();
+    expect(within(dialog).getByText('Second comment')).toBeInTheDocument();
+
+    fireEvent.click(within(alertDialog).getByRole('button', { name: 'Delete comment' }));
+    await waitFor(() => {
+      expect(actions.deleteComment).toHaveBeenCalledWith('card_1', 'comment_1');
+    });
+  });
+
   it('disables navigation and End spotlight while pending, hides Prev/Next for single-card columns, and resets unsent comment drafts on card switch', async () => {
     const card1 = makeCard({ id: 'card_1', columnId: 'col_1', content: 'Card one' });
     const card2 = makeCard({ id: 'card_2', columnId: 'col_1', content: 'Card two' });
