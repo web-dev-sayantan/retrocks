@@ -20,6 +20,7 @@ export interface BoardWorkspaceContextValue {
   readonly transfer: BoardTransferHandle;
   readonly actions: BoardMutations;
   readonly openCardDetail: (cardId: string, trigger: HTMLButtonElement) => void;
+  readonly spotlightCardId: string | null;
   readonly startSpotlight?: (cardId: string) => void;
 }
 

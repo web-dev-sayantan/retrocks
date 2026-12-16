@@ -27,11 +27,13 @@ import {
   canEditActionItem,
   canInteractWithCard,
   canManageCard,
+  canMoveCard,
   toBoardPolicyContext,
 } from './board-permissions';
 import { canControlSpotlight, decideBoardAction, decideColumnAction, isReadySignalAvailable } from './board-policy';
 import {
   cloneCardView,
+  compareCustomOrder,
   type ActionItemPatch,
   type ActionError,
   type BoardEvent,
@@ -83,7 +85,7 @@ export interface BoardMutations {
   createCard(columnId: string, content: string): Promise<BoardMutationResult>;
   updateCard(cardId: string, content: string): Promise<BoardMutationResult>;
   updateActionItem(cardId: string, patch: ActionItemPatch): Promise<BoardMutationResult>;
-  moveCard(cardId: string, targetColumnId: string): Promise<BoardMutationResult>;
+  moveCard(cardId: string, targetColumnId: string, beforeCardId?: string | null): Promise<BoardMutationResult>;
   deleteCard(cardId: string): Promise<BoardMutationResult>;
   toggleReaction(cardId: string, emoji: ReactionEmoji): Promise<BoardMutationResult>;
   createComment(cardId: string, content: string): Promise<BoardMutationResult>;
@@ -340,6 +342,24 @@ function applyBoardEvent(
       break;
     }
 
+    case 'cards:reordered': {
+      const cards = new Map(board.cards.map(card => [card.id, card]));
+      for (const { columnId, cardIds } of event.columns) {
+        cardIds.forEach((id, position) => {
+          const card = cards.get(id);
+          if (!card) return;
+          if (card.columnId !== columnId) {
+            adjustColumnCardCount(board, card.columnId, -1);
+            adjustColumnCardCount(board, columnId, 1);
+            card.columnId = columnId;
+          }
+          if (id === event.cardId) card.updatedAt = event.updatedAt;
+          card.position = position;
+        });
+      }
+      board.cards.sort(compareSnapshotCards);
+      break;
+    }
     case 'card:upserted': {
       const existingIndex = board.cards.findIndex(
         (c) => c.id === event.card.id,
@@ -353,9 +373,11 @@ function applyBoardEvent(
         reconcile(cloneCardView(event.card), 'id')(board.cards[existingIndex]);
       } else {
         const card = cloneCardView(event.card);
-        const insertAt = board.cards.findIndex((item) => item.createdAt < card.createdAt);
-        if (insertAt === -1) board.cards.push(card);
-        else board.cards.splice(insertAt, 0, card);
+        for (const item of board.cards) {
+          if (item.columnId === card.columnId && item.position >= card.position) item.position++;
+        }
+        board.cards.push(card);
+        board.cards.sort(compareSnapshotCards);
         adjustColumnCardCount(board, event.card.columnId, 1);
       }
       break;
@@ -365,6 +387,9 @@ function applyBoardEvent(
       const cardIndex = board.cards.findIndex((c) => c.id === event.cardId);
       if (cardIndex !== -1) {
         const [removed] = board.cards.splice(cardIndex, 1);
+        for (const item of board.cards) {
+          if (item.columnId === removed.columnId && item.position > removed.position) item.position--;
+        }
         adjustColumnCardCount(board, removed.columnId, -1);
       }
       break;
@@ -931,6 +956,7 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
     const optimisticCard: CardViewDTO = {
       id: crypto.randomUUID(),
       columnId,
+      position: -1,
       content: trimmed,
       redacted: false,
       pending: true,
@@ -1001,11 +1027,33 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
     });
   }
 
-  async function moveCard(cardId: string, targetColumnId: string): Promise<BoardMutationResult> {
+  async function moveCard(cardId: string, targetColumnId: string, beforeCardId?: string | null): Promise<BoardMutationResult> {
     return runGuardedMutation({
-      authorize: (current) => canManageCard(current, cardId),
+      authorize: (current) => canMoveCard(current, current.cards.find(card => card.id === cardId)),
       pendingKeys: [cardPendingKey(cardId, 'move')],
-      send: (activeBoardId) => dispatchCommand(activeBoardId, { type: 'card:move', cardId, targetColumnId }),
+      optimistic: (draft) => {
+        // Menu moves keep the originating menu mounted for focus and inline errors.
+        if (beforeCardId === undefined) return;
+        const moved = draft.cards.find(card => card.id === cardId);
+        if (!moved) return;
+        const source = moved.columnId;
+        const target = draft.cards.filter(card => card.columnId === targetColumnId && card.id !== cardId && !card.pending)
+          .sort(compareCustomOrder);
+        const index = beforeCardId === null ? target.length :
+          target.findIndex(card => card.id === beforeCardId);
+        if (index < 0) return;
+        if (source !== targetColumnId) {
+          adjustColumnCardCount(draft, source, -1);
+          adjustColumnCardCount(draft, targetColumnId, 1);
+          for (const card of draft.cards) {
+            if (card.columnId === source && card.position > moved.position) card.position--;
+          }
+          moved.columnId = targetColumnId;
+        }
+        target.splice(index, 0, moved);
+        target.forEach((card, position) => { card.position = position; });
+      },
+      send: (activeBoardId) => dispatchCommand(activeBoardId, { type: 'card:move', cardId, targetColumnId, beforeCardId }),
       failureMessage: 'Could not move the Card. Try again.',
     });
   }
@@ -1299,4 +1347,9 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
     changeSpotlight,
     deleteCurrentBoard,
   };
+}
+
+function compareSnapshotCards(a: CardViewDTO, b: CardViewDTO): number {
+  if (a.columnId !== b.columnId) return a.columnId < b.columnId ? -1 : 1;
+  return compareCustomOrder(a, b);
 }

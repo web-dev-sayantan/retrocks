@@ -19,6 +19,7 @@ import {
   canEditActionItemFollowUp,
   canInteractWithCard,
   canManageCard,
+  canMoveCard,
 } from '../lib/board-permissions';
 import { confirmBoardAction } from '../lib/board-confirm';
 import { createInlineEditSession, type InlineEditOutcome } from '../lib/inline-edit';
@@ -146,9 +147,10 @@ export default function CardItem(props: CardItemProps) {
     () => workspace.columns.filter((col) => col.id !== props.card.columnId),
   );
 
-  const canMove = createMemo(() => canManage() && otherColumns().length > 0);
+  const movable = createMemo(() => canMoveCard(workspace, props.card));
+  const canMove = createMemo(() => movable() && otherColumns().length > 0);
 
-  const canDrag = createMemo(() => canMove() && !cardEdit.isEditing());
+  const canDrag = createMemo(() => movable() && !cardEdit.isEditing());
 
   const relativeTimestamp = createMemo(() =>
     formatRelativeTime(props.card.createdAt, workspace.nowMs),
@@ -223,6 +225,7 @@ export default function CardItem(props: CardItemProps) {
     <article
       {...workspace.transfer.slot('card', () => ({ value: props.card.id }))}
       data-card-id={props.card.id}
+      data-spotlight-active={workspace.spotlightCardId === props.card.id ? 'true' : undefined}
       data-note-editing={cardEdit.isEditing() ? '' : undefined}
       data-private-mode={props.card.redacted ? 'server-redacted-nice-try' : undefined}
       style={
@@ -241,7 +244,7 @@ export default function CardItem(props: CardItemProps) {
             canDrag(),
           'card-revealed': wasRevealed(),
         },
-        'data-moving:opacity-50 data-dragging:opacity-50',
+        'data-[drop-position=before]:shadow-[0_-3px_var(--retrocks-focus)] data-[drop-position=after]:shadow-[0_3px_var(--retrocks-focus)] data-moving:opacity-50 data-dragging:opacity-50',
       ]}
     >
       <Show

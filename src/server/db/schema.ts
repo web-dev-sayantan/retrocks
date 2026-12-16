@@ -37,6 +37,7 @@ export const BOARD_SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS cards (
     id                TEXT PRIMARY KEY,
     board_id          TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    position          INTEGER NOT NULL DEFAULT 0,
     column_id         TEXT NOT NULL REFERENCES columns(id) ON DELETE CASCADE,
     content           TEXT NOT NULL,
     author_token_hash TEXT NOT NULL,
@@ -80,7 +81,7 @@ export const BOARD_SCHEMA_STATEMENTS: readonly string[] = [
     card_id     TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE
   )`,
   `CREATE INDEX IF NOT EXISTS idx_columns_board ON columns(board_id, position)`,
-  `CREATE INDEX IF NOT EXISTS idx_cards_board ON cards(board_id, column_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_cards_board ON cards(board_id, column_id, position, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_votes_board ON votes(board_id, voter_token_hash)`,
   `CREATE INDEX IF NOT EXISTS idx_reactions_board ON reactions(board_id, card_id)`,
   `CREATE INDEX IF NOT EXISTS idx_comments_card ON comments(card_id, created_at)`,

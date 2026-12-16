@@ -233,7 +233,7 @@ describe('board-policy', () => {
       { action, isFacilitator: false, isLocked: false, isPrivateMode: true, isMine: true, expected: ALLOW },
       { action, isFacilitator: true, isLocked: false, isPrivateMode: true, isMine: true, expected: ALLOW },
       // Other Participant's Card outside Private Mode
-      { action, isFacilitator: false, isLocked: false, isPrivateMode: false, isMine: false, expected: deny('not-card-author') },
+      { action, isFacilitator: false, isLocked: false, isPrivateMode: false, isMine: false, expected: action === 'card:move' ? ALLOW : deny('not-card-author') },
       { action, isFacilitator: true, isLocked: false, isPrivateMode: false, isMine: false, expected: ALLOW },
       // Other Participant's Card during Private Mode: Private Mode precedes authorship and blocks Facilitators
       { action, isFacilitator: false, isLocked: false, isPrivateMode: true, isMine: false, expected: deny('private-mode-restricted') },

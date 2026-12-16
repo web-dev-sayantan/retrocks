@@ -21,8 +21,9 @@ describe('Card transfers', () => {
 
   it('checks authorship, Private Mode, and Locked state at pickup and release', () => {
     const facilitator = { ...board, isFacilitator: true };
-    expect(canGrabTransferItem(board, 'peer')).toBe(false);
-    expect(acceptsBoardDrop(board, 'peer', 'col_2')).toBe(false);
+    expect(canGrabTransferItem(board, 'peer')).toBe(true);
+    expect(canGrabTransferItem({ ...board, columns: board.columns.slice(0, 1) }, 'peer')).toBe(true);
+    expect(acceptsBoardDrop(board, 'peer', 'col_2')).toBe(true);
     expect(canGrabTransferItem(facilitator, 'peer')).toBe(true);
     expect(acceptsBoardDrop(facilitator, 'peer', 'col_2')).toBe(true);
     for (const changed of [

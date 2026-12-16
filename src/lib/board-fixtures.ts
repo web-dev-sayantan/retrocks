@@ -27,6 +27,7 @@ function makeCard(overrides?: Partial<CardViewDTO>): CardViewDTO {
   return {
     id: 'card_1',
     columnId: 'col_1',
+    position: 0,
     content: 'Fast deploy pipeline',
     redacted: false,
     isMine: true,
@@ -107,6 +108,7 @@ function createFakeBoardDispatcher(initialBoard: BoardViewDTO): {
   const columns = new Map<string, ColumnDTO>(
     initialBoard.columns.map((c) => [c.id, { ...c }]),
   );
+  let facilitation = { ...initialBoard.facilitation };
 
   const dispatchCommand = vi.fn<BoardCommandDispatcher>(
     async (_boardId: string, command: BoardCommand): Promise<BoardMutationResponse> => {
@@ -299,6 +301,21 @@ function createFakeBoardDispatcher(initialBoard: BoardViewDTO): {
             ],
           };
         }
+        case 'spotlight:set': {
+          version += 1;
+          facilitation = { ...facilitation, spotlight: command.cardId };
+          return {
+            ok: true,
+            version,
+            events: [
+              {
+                type: 'facilitation:updated',
+                version,
+                facilitation: { ...facilitation },
+              },
+            ],
+          };
+        }
         case 'timer:update':
         case 'board:set-private-mode':
         case 'reaction:toggle':
@@ -308,7 +325,6 @@ function createFakeBoardDispatcher(initialBoard: BoardViewDTO): {
         case 'voting:configure':
         case 'ready:set':
         case 'ready:reset':
-        case 'spotlight:set':
         case 'voting:reset':
           throw new Error(`Unhandled fake command: ${command.type}`);
       }

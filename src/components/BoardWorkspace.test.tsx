@@ -1288,7 +1288,7 @@ describe('<BoardWorkspace />', () => {
     flush();
     const teammateMenu = within(teammate.getByRole('menu', { name: 'Card actions' }));
     expect(teammateMenu.getAllByRole('menuitem').map((item) => item.textContent?.trim()))
-      .toEqual(['Flag as Action Item']);
+      .toEqual(['Move to…', 'Flag as Action Item']);
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     flush();
     expect(teammate.queryByRole('menu')).toBeNull();
@@ -1363,7 +1363,7 @@ describe('<BoardWorkspace />', () => {
     await flushPromises();
 
     expect(dispatchCommand).toHaveBeenLastCalledWith(board.id, {
-      type: 'card:move',
+      type: 'card:move', beforeCardId: null,
       cardId: 'card_mine',
       targetColumnId: 'col_1',
     });
@@ -1482,7 +1482,7 @@ describe('<BoardWorkspace />', () => {
     await flushPromises();
 
     expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'card:move',
+      type: 'card:move', beforeCardId: null,
       cardId: 'card_dragme',
       targetColumnId: 'col_2',
     });
@@ -1518,7 +1518,7 @@ describe('<BoardWorkspace />', () => {
       expect(dispatchCommand).not.toHaveBeenCalled();
     } else {
       expect(dispatchCommand.mock.calls).toEqual([[board.id, {
-        type: 'card:move', cardId: card.id, targetColumnId: 'col_3',
+        type: 'card:move', beforeCardId: null, cardId: card.id, targetColumnId: 'col_3',
       }]]);
     }
   });
@@ -1569,7 +1569,7 @@ describe('<BoardWorkspace />', () => {
     await flushPromises();
 
     expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'card:move',
+      type: 'card:move', beforeCardId: null,
       cardId: card.id,
       targetColumnId: 'col_2',
     });
@@ -1600,11 +1600,11 @@ describe('<BoardWorkspace />', () => {
     stubRect(secondItem, [10, 180, 290, 280]);
 
     pointerDrag(firstItem, [{ x: 50, y: 100 }, { x: 420, y: 100 }]);
-    await waitFor(() => expect(firstItem).not.toHaveAttribute('data-moving'));
+    await waitFor(() => expect(within(destination).getByText(first.content)).toBeInTheDocument());
     pointerDrag(secondItem, [{ x: 50, y: 230 }, { x: 420, y: 230 }]);
     expect(dispatchCommand.mock.calls.map(([, command]) => command)).toEqual([
-      { type: 'card:move', cardId: first.id, targetColumnId: 'col_2' },
-      { type: 'card:move', cardId: second.id, targetColumnId: 'col_2' },
+      { type: 'card:move', beforeCardId: null, cardId: first.id, targetColumnId: 'col_2' },
+      { type: 'card:move', beforeCardId: null, cardId: second.id, targetColumnId: 'col_2' },
     ]);
 
     firstSave.resolve({ ok: false, code: 'FORBIDDEN', message: 'The first Card could not be moved.' });
@@ -1612,7 +1612,30 @@ describe('<BoardWorkspace />', () => {
       .toHaveTextContent('The first Card could not be moved.'));
   });
 
-  it('silently cancels a same-Column drop', async () => {
+  it('preserves the keyboard drop index when Most Voted differs from Custom', async () => {
+    const board = makeBoardView({ cards: [
+      makeCard({ id: 'a', content: 'First custom', position: 0, votes: 1 }),
+      makeCard({ id: 'b', content: 'First by votes', position: 1, votes: 3 }),
+      makeCard({ id: 'c', content: 'Moving peer', position: 2, votes: 2, isMine: false }),
+    ] });
+    const { dispatchCommand } = createFakeBoardDispatcher(board);
+    const view = render(() => (
+      <BoardWorkspace board={board} boardId={board.id} dispatchCommand={dispatchCommand} />
+    ));
+    flush();
+    fireEvent.click(view.getByRole('combobox', { name: 'Sort cards' }));
+    flush();
+    fireEvent.click(view.getByRole('option', { name: /Most Voted/ }));
+    flush();
+    const source = view.getByText('Moving peer').closest('article')!;
+    for (const key of [' ', 'ArrowUp', 'Enter']) fireEvent.keyDown(source, { key });
+    await flushPromises();
+    expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
+      type: 'card:move', cardId: 'c', targetColumnId: 'col_1', beforeCardId: 'a',
+    });
+  });
+
+  it('reorders within a Column and switches to Custom order', async () => {
     const mine = makeCard({
       id: 'card_mine',
       columnId: 'col_1',
@@ -1642,10 +1665,19 @@ describe('<BoardWorkspace />', () => {
     stubRect(source, [10, 60, 290, 160]);
     stubRect(target, [10, 180, 290, 280]);
 
-    pointerDrag(source, [{ x: 50, y: 100 }, { x: 50, y: 230 }]);
+    const sort = view.getByRole('combobox', { name: 'Sort cards' });
+    fireEvent.click(sort);
+    flush();
+    fireEvent.click(view.getByRole('option', { name: /Most Voted/ }));
+    flush();
+    pointerDrag(source, [{ x: 50, y: 100 }, { x: 50, y: 260 }]);
     await flushPromises();
 
-    expect(dispatchCommand).not.toHaveBeenCalled();
+    expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
+      type: 'card:move', cardId: mine.id, targetColumnId: 'col_1', beforeCardId: null,
+    });
+    expect(sort).toHaveTextContent('Custom');
+    expect(view.getByText('Switched to Custom order')).toBeInTheDocument();
     expect(view.queryByRole('button', { name: 'Dismiss error' })).not.toBeInTheDocument();
   });
 
@@ -1781,7 +1813,7 @@ describe('<BoardWorkspace />', () => {
       vi.advanceTimersByTime(150);
 
       expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
-      type: 'card:move',
+      type: 'card:move', beforeCardId: null,
       cardId: 'card_keys',
         targetColumnId: 'col_2',
     });
@@ -3198,7 +3230,7 @@ describe('<BoardWorkspace />', () => {
       };
 
       const sortSelect = view.getByRole('combobox', { name: 'Sort cards' });
-      expect(within(sortSelect).getByText('Newest')).toBeInTheDocument();
+      expect(within(sortSelect).getByText('Custom')).toBeInTheDocument();
       expect(getTopLevelStreamIds()).toEqual(['card:c_new', 'card:c_mid', 'card:c_old']);
 
       function pickSortOption(name: RegExp) {
@@ -6036,6 +6068,203 @@ describe('<BoardWorkspace />', () => {
       expect(search).toHaveFocus();
     } finally {
       normalView.unmount();
+    }
+  });
+
+  it('keeps the Board mounted, blurred, and inert behind the Spotlight Stage, steps within the active Column, marks the active Card, and coordinates CardDetailDrawer', async () => {
+    const col1Card1 = makeCard({
+      id: 'card_1',
+      columnId: 'col_1',
+      position: 0,
+      content: 'Fast builds',
+      createdAt: Date.UTC(2026, 0, 1, 12, 0, 0),
+    });
+    const col1Card2 = makeCard({
+      id: 'card_2',
+      columnId: 'col_1',
+      position: 1,
+      content: 'Clear PR reviews',
+      createdAt: Date.UTC(2026, 0, 1, 12, 1, 0),
+    });
+    const col2Card = makeCard({
+      id: 'card_3',
+      columnId: 'col_2',
+      position: 0,
+      content: 'Flaky staging env',
+      createdAt: Date.UTC(2026, 0, 1, 12, 2, 0),
+    });
+    const board = makeBoardView({
+      isFacilitator: true,
+      isBlurred: false,
+      cards: [col1Card1, col1Card2, col2Card],
+      facilitation: { myReady: false, readyCount: null, spotlight: col1Card1.id },
+    });
+    const { dispatchCommand } = createFakeBoardDispatcher(board);
+
+    const { artifact } = await captureArtifact(async () => {
+      const view = render(() => (
+        <BoardWorkspace
+          board={board}
+          boardId={board.id}
+          dispatchCommand={dispatchCommand}
+        />
+      ));
+      try {
+        flush();
+
+        const bgBoard = view.container.querySelector('[data-board-background="true"]') as HTMLElement;
+        expect(bgBoard).not.toBeNull();
+        expect(bgBoard).toHaveAttribute('data-spotlight-dimmed', 'true');
+        expect(bgBoard).toHaveAttribute('aria-hidden', 'true');
+        expect(bgBoard).toHaveAttribute('inert');
+        const deck = bgBoard.querySelector('.board-column-deck') as HTMLElement;
+        expect(deck).not.toBeNull();
+        expect(deck.hidden).toBe(false);
+        expect(bgBoard.querySelector('[data-card-id="card_1"]')).toHaveAttribute('data-spotlight-active', 'true');
+        expect(bgBoard.querySelector('[data-card-id="card_2"]')).not.toHaveAttribute('data-spotlight-active');
+
+        const stage = view.getByRole('dialog', { name: 'Spotlight' });
+        expect(within(stage).getByText('1 of 2')).toBeInTheDocument();
+        expect(within(stage).getByText('Fast builds')).toBeInTheDocument();
+
+        fireEvent.click(within(stage).getByRole('button', { name: /Next/i }));
+        await flushPromises();
+        expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
+          type: 'spotlight:set',
+          cardId: 'card_2',
+        });
+        expect(within(stage).getByText('2 of 2')).toBeInTheDocument();
+        expect(within(stage).getByText('Clear PR reviews')).toBeInTheDocument();
+        expect(within(stage).getByRole('button', { name: /Next/i })).toBeDisabled();
+        expect(bgBoard.querySelector('[data-card-id="card_2"]')).toHaveAttribute('data-spotlight-active', 'true');
+        expect(bgBoard.querySelector('[data-card-id="card_1"]')).not.toHaveAttribute('data-spotlight-active');
+
+        fireEvent.click(within(stage).getByRole('button', { name: 'Browse board' }));
+        flush();
+        expect(view.queryByRole('dialog', { name: 'Spotlight' })).toBeNull();
+        expect(bgBoard).not.toHaveAttribute('data-spotlight-dimmed');
+        expect(bgBoard).not.toHaveAttribute('aria-hidden');
+        expect(bgBoard).not.toHaveAttribute('inert');
+        expect(view.getByRole('region', { name: 'Spotlight' })).toBeInTheDocument();
+
+        const col2Article = bgBoard.querySelector('[data-card-id="card_3"]') as HTMLElement;
+        fireEvent.click(within(col2Article).getByRole('button', { name: 'Open Card details' }));
+        flush();
+        expect(view.getByRole('dialog', { name: 'Card details' })).toBeInTheDocument();
+
+        const searchInput = view.getByPlaceholderText('Search cards…') as HTMLInputElement;
+        fireEvent.input(searchInput, { target: { value: 'Clear PR' } });
+        flush();
+        fireEvent.click(within(view.getByRole('region', { name: 'Spotlight' })).getByRole('button', { name: 'Return to spotlight' }));
+        flush();
+        expect(view.queryByRole('dialog', { name: 'Card details' })).toBeNull();
+        const reopenedStage = view.getByRole('dialog', { name: 'Spotlight' });
+        expect(within(reopenedStage).getByText('2 of 2')).toBeInTheDocument();
+        expect(within(reopenedStage).getByRole('button', { name: /Previous/i })).toBeEnabled();
+        expect(bgBoard).toHaveAttribute('data-spotlight-dimmed', 'true');
+        expect(bgBoard).toHaveAttribute('inert');
+
+        fireEvent.click(within(reopenedStage).getByRole('button', { name: 'End spotlight' }));
+        await flushPromises();
+        expect(dispatchCommand).toHaveBeenLastCalledWith(board.id, {
+          type: 'spotlight:set',
+          cardId: null,
+        });
+        expect(view.queryByRole('dialog', { name: 'Spotlight' })).toBeNull();
+        expect(view.queryByRole('region', { name: 'Spotlight' })).toBeNull();
+        expect(bgBoard).not.toHaveAttribute('data-spotlight-dimmed');
+        expect(bgBoard).not.toHaveAttribute('inert');
+        expect(bgBoard.querySelector('[data-spotlight-active="true"]')).toBeNull();
+      } finally {
+        view.unmount();
+      }
+    }, { scenario: 'board-workspace-spotlight-stage-overlay' });
+
+    expectNoDiagnostics(artifact);
+  });
+
+  it('dismisses Spotlight Stage immediately when the spotlighted Card is deleted, Board is locked, or Private Mode is enabled via live events', async () => {
+    const card1 = makeCard({ id: 'card_1', columnId: 'col_1', content: 'Discuss migrations' });
+    const card2 = makeCard({ id: 'card_2', columnId: 'col_1', content: 'Another card' });
+
+    for (const scenario of ['delete', 'lock', 'private'] as const) {
+      const board = makeBoardView({
+        isFacilitator: false,
+        isBlurred: false,
+        cards: [card1, card2],
+        facilitation: { myReady: false, readyCount: null, spotlight: card1.id },
+      });
+      let onMessage: ((data: string) => void) | undefined;
+      const transport: LiveTransport = {
+        connect(_path, handlers) {
+          onMessage = handlers.onMessage;
+          return { ping() {}, close() {} };
+        },
+      };
+      const emit = (message: BoardLiveMessage) => onMessage?.(JSON.stringify(message));
+      const view = render(() => (
+        <BoardWorkspace
+          board={board}
+          boardId={board.id}
+          liveTransport={transport}
+        />
+      ));
+      try {
+        flush();
+        const bgBoard = view.container.querySelector('[data-board-background="true"]') as HTMLElement;
+        expect(view.getByRole('dialog', { name: 'Spotlight' })).toBeInTheDocument();
+        expect(bgBoard).toHaveAttribute('data-spotlight-dimmed', 'true');
+        expect(bgBoard).toHaveAttribute('inert');
+
+        if (scenario === 'delete') {
+          emit({
+            type: 'board:mutation',
+            version: 2,
+            events: [
+              { type: 'card:deleted', version: 2, cardId: card1.id },
+              {
+                type: 'facilitation:updated',
+                version: 2,
+                facilitation: { myReady: false, readyCount: null, spotlight: null },
+              },
+            ],
+          });
+        } else if (scenario === 'lock') {
+          emit({
+            type: 'board:mutation',
+            version: 2,
+            events: [
+              { type: 'board:updated', version: 2, patch: { isLocked: true } },
+              {
+                type: 'facilitation:updated',
+                version: 2,
+                facilitation: { myReady: false, readyCount: null, spotlight: null },
+              },
+            ],
+          });
+        } else {
+          emit({
+            type: 'board:mutation',
+            version: 2,
+            events: [
+              { type: 'board:updated', version: 2, patch: { isBlurred: true } },
+              {
+                type: 'facilitation:updated',
+                version: 2,
+                facilitation: { myReady: false, readyCount: null, spotlight: null },
+              },
+            ],
+          });
+        }
+        flush();
+
+        expect(view.queryByRole('dialog', { name: 'Spotlight' })).toBeNull();
+        expect(view.queryByRole('region', { name: 'Spotlight' })).toBeNull();
+        expect(bgBoard).not.toHaveAttribute('data-spotlight-dimmed');
+        expect(bgBoard).not.toHaveAttribute('inert');
+      } finally {
+        view.unmount();
+      }
     }
   });
 });

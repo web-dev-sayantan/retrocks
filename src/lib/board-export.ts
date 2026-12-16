@@ -1,3 +1,4 @@
+import { compareCustomOrder } from './board-types';
 import type {
   BoardTemplateId,
   BoardViewDTO,
@@ -124,7 +125,7 @@ function prepareExportCard(card: CardViewDTO, blindVoting: boolean): ExportCard 
 }
 
 export function prepareBoardExport(board: BoardViewDTO) {
-  const cards = board.cards.map((card) => prepareExportCard(card, board.blindVoting));
+  const cards = board.cards.toSorted(compareCustomOrder).map((card) => prepareExportCard(card, board.blindVoting));
   const cardsByColumn = Map.groupBy(cards, (card) => card.columnId);
   const actionItems: BoardExportJson['actionItems'] = [];
   const columns = [...board.columns].sort((a, b) => a.position - b.position).map((column) => {

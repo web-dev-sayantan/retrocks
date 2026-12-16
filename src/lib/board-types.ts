@@ -106,6 +106,7 @@ export interface CommentViewDTO {
 export interface CardViewDTO {
   id: string;
   columnId: string;
+  position: number;
   content: string;
   redacted: boolean;
   placeholderLines?: 1 | 2 | 3;
@@ -123,6 +124,10 @@ export interface CardViewDTO {
   comments: CommentViewDTO[];
   createdAt: number;
   updatedAt: number;
+}
+
+export function compareCustomOrder(a: CardViewDTO, b: CardViewDTO): number {
+  return a.position - b.position || b.createdAt - a.createdAt;
 }
 
 // Store adoption discipline: a pushed object becomes the backing as-is, so
@@ -193,6 +198,7 @@ export type BoardEvent =
   | { type: 'column:deleted'; version: number; columnId: string }
   | { type: 'columns:reordered'; version: number; columnIds: string[] }
   | { type: 'card:upserted'; version: number; card: CardViewDTO }
+  | { type: 'cards:reordered'; version: number; cardId: string; updatedAt: number; columns: { columnId: string; cardIds: string[] }[] }
   | { type: 'card:deleted'; version: number; cardId: string }
   | {
       type: 'vote:updated';

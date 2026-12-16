@@ -140,6 +140,7 @@ export function projectBoardForViewer(
     return {
       id: card.id,
       columnId: card.columnId,
+      position: card.position,
       content: isRedacted ? '' : card.content,
       redacted: isRedacted,
       ...(isRedacted
@@ -296,6 +297,7 @@ function getSnapshotDeltaIndex(raw: RawBoardSnapshot): SnapshotDeltaIndex {
 
 function isRoutineDeltaEvent(event: RawBoardMutationEvent): boolean {
   switch (event.type) {
+    case 'cards:reordered':
     case 'card:upserted':
     case 'vote:updated':
     case 'comment:created':
@@ -347,6 +349,7 @@ function projectSingleCardForViewer(
   return {
     id: card.id,
     columnId: card.columnId,
+    position: card.position,
     content: isRedacted ? '' : card.content,
     redacted: isRedacted,
     ...(isRedacted
@@ -387,6 +390,9 @@ function projectRoutineDeltaEvents(
   const events: BoardEvent[] = [];
   for (const rawEvent of rawEvents) {
     switch (rawEvent.type) {
+      case 'cards:reordered':
+        events.push(rawEvent);
+        break;
       case 'card:upserted': {
         const card = index.cardsById.get(rawEvent.cardId);
         if (card) {
@@ -602,6 +608,9 @@ export function projectMutationEventsForViewer(
         }
         break;
       }
+      case 'cards:reordered':
+        events.push(rawEvent);
+        break;
       case 'card:deleted':
         events.push({
           type: 'card:deleted',

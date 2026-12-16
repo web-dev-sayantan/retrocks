@@ -135,6 +135,9 @@ export function TestBoardWorkspace(props: TestBoardWorkspaceProps) {
     openCardDetail(cardId, trigger) {
       (props.openCardDetail ?? fallbackOpenCardDetail)(cardId, trigger);
     },
+    get spotlightCardId() {
+      return resolveBoard().facilitation.spotlight;
+    },
   };
 
   return (

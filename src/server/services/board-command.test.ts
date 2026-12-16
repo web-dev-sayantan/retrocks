@@ -303,7 +303,14 @@ describe('Unified Board command dispatcher', () => {
         throw new Error('Expected new Cards');
       }
 
-      await change(facilitator, { type: 'card:move', cardId: third.card.id, targetColumnId: firstColumn.id });
+      const [reorder] = await change(participant, {
+        type: 'card:move', cardId: second.card.id, targetColumnId: firstColumn.id, beforeCardId: null,
+      });
+      expect(reorder).toMatchObject({ type: 'cards:reordered', columns: [
+        { columnId: firstColumn.id, cardIds: [first.card.id, second.card.id] },
+      ] });
+      await change(facilitator, { type: 'card:move', cardId: third.card.id,
+        targetColumnId: firstColumn.id, beforeCardId: second.card.id });
       await change(facilitator, { type: 'spotlight:set', cardId: first.card.id });
       await change(participant, { type: 'vote:change', cardId: first.card.id, delta: 1 });
       await change(participant, { type: 'card:move', cardId: first.card.id, targetColumnId: secondColumn.id });
@@ -357,8 +364,8 @@ describe('Unified Board command dispatcher', () => {
       targetColumnId: board.columns[1].id,
     });
     expect(moved.result.events[0]).toMatchObject({
-      type: 'card:upserted',
-      card: { id: cardId, columnId: board.columns[1].id },
+      type: 'cards:reordered',
+      columns: expect.arrayContaining([{ columnId: board.columns[1].id, cardIds: [cardId] }]),
     });
 
     const flagged = await dispatch(facilitator, {
@@ -674,7 +681,6 @@ describe('Unified Board command dispatcher', () => {
     // Another Participant cannot edit, move, delete someone else's Card or Comment
     for (const command of [
       { type: 'card:update', cardId: card1, content: 'Tampered' },
-      { type: 'card:move', cardId: card1, targetColumnId: board.columns[1].id },
       { type: 'card:delete', cardId: card1 },
       { type: 'comment:delete', cardId: card1, commentId },
     ] satisfies BoardCommand[]) {

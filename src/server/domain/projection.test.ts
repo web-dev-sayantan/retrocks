@@ -56,6 +56,7 @@ function makeRawSnapshot(overrides?: Partial<RawBoardSnapshot>): RawBoardSnapsho
     spotlight: null,
     cards: [
       {
+        position: 0,
         id: 'card_mine',
         boardId: 'board_0123456789abcdef',
         columnId: 'col_1',
@@ -68,6 +69,7 @@ function makeRawSnapshot(overrides?: Partial<RawBoardSnapshot>): RawBoardSnapsho
         updatedAt: now + 1,
       },
       {
+        position: 1,
         id: 'card_other',
         boardId: 'board_0123456789abcdef',
         columnId: 'col_1',

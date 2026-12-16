@@ -7,13 +7,15 @@ import {
 } from '@ui-sdk/core';
 import type { PrimitiveHandle } from '@ui-sdk/solid/primitive';
 
-import { canManageCard } from './board-permissions';
+import { canMoveCard } from './board-permissions';
+import { compareCustomOrder } from './board-types';
 import type { BoardViewDTO, CardViewDTO } from './board-types';
 import type { BoardViewProjection } from './board-view';
 
 export interface BoardTransferMove {
   cardId: string;
   targetColumnId: string;
+  beforeCardId: string | null;
 }
 
 function findCard(board: BoardViewDTO | null, cardId: string): CardViewDTO | undefined {
@@ -25,19 +27,19 @@ export function canGrabTransferItem(
   cardId: string,
 ): boolean {
   const card = findCard(board, cardId);
-  return !!board && !!card && canManageCard(board, card);
+  return !!board && !!card && canMoveCard(board, card);
 }
 
-// A home-Column drop is an allowed no-op. An invalid destination is rejected.
 function planBoardDrop(
   board: BoardViewDTO | null,
   cardId: string,
   columnId: string,
-): BoardTransferMove | null | false {
+  beforeCardId: string | null = null,
+): BoardTransferMove | false {
   const card = findCard(board, cardId);
-  if (!board || !card || !canManageCard(board, card)) return false;
+  if (!board || !card || !canMoveCard(board, card)) return false;
   if (!board.columns.some((column) => column.id === columnId)) return false;
-  return card.columnId === columnId ? null : { cardId, targetColumnId: columnId };
+  return { cardId, targetColumnId: columnId, beforeCardId };
 }
 
 export function acceptsBoardDrop(
@@ -107,8 +109,8 @@ export const boardTransfer = definePrimitive({
   sync: (options: BoardTransferOptions) => ({ lists: options.lists }),
   api: (context) => {
     const read = () => context.options();
+    let release: { key: string; list: string; index: number } | undefined;
     let announcedSave = false;
-    let release: { key: string; list: string } | undefined;
     let stopTrackingRelease: (() => void) | undefined;
     context.onDestroy(() => stopTrackingRelease?.());
     const transfer = createTransfer(context, {
@@ -116,8 +118,19 @@ export const boardTransfer = definePrimitive({
       draft: 'moving',
       set: (_lists, details) => {
         const options = read();
-        const list = release?.key === details.key ? release.list : details.to;
-        const move = planBoardDrop(options.board(), details.key, list);
+        const pointer = release?.key === details.key ? release : undefined;
+        const list = pointer?.list ?? details.to;
+        const index = pointer?.index ?? details.index;
+        if (options.lists[list]?.indexOf(details.key) === index) return false;
+        // A drop switches to Custom. Resolve the displayed slot in that order,
+        // preserving filters and skipping temporary IDs the server cannot anchor to.
+        const board = options.board();
+        const visible = new Set(options.lists[list]);
+        const target = board?.cards
+          .filter(card => visible.has(card.id) && card.id !== details.key)
+          .sort(compareCustomOrder);
+        const before = target?.slice(index).find(card => !card.pending);
+        const move = planBoardDrop(board, details.key, list, before?.id ?? null);
         if (move === false) options.onRejectedDrop();
         if (!move) return false;
         announcedSave = true;
@@ -178,9 +191,15 @@ export const boardTransfer = definePrimitive({
           if (move === false) read().onRejectedDrop();
           return;
         }
-        release = { key, list: landing };
+        const siblings = [...(zones.get(landing)?.el.querySelectorAll<HTMLElement>('[data-card-id]') ?? [])]
+          .filter(el => el.dataset.cardId !== key);
+        const index = siblings.filter(el => {
+          const { top, bottom } = el.getBoundingClientRect();
+          return end.clientY >= (top + bottom) / 2;
+        }).length;
+        release = { key, list: landing, index };
         queueMicrotask(() => { release = undefined; });
-        if (listWith(transfer.lists(state), key) !== landing) transfer.moveTo(landing, 0);
+        transfer.moveTo(landing, index);
       }
       stopTrackingRelease = cleanup;
       document.addEventListener('pointerup', finish, true);
@@ -208,9 +227,15 @@ export const boardTransfer = definePrimitive({
       return !!moving && listWith(transfer.lists(state), moving.key) === listKey;
     }
 
-    // The dragged item's home Column, so its own Column never poses as a target.
-    function homeColumnOf(cardId: string): string | undefined {
-      return findCard(read().board(), cardId)?.columnId;
+    function dropPosition(state: BoardTransferState, key: string) {
+      const moving = state.moving;
+      if (!moving || moving.key === key) return;
+      const list = listWith(moving.lists, moving.key);
+      if (!list) return;
+      const ids = moving.lists[list];
+      const index = ids.indexOf(moving.key);
+      if (ids[index + 1] === key) return 'before';
+      if (index === ids.length - 1 && ids[index - 1] === key) return 'after';
     }
 
     return {
@@ -219,12 +244,9 @@ export const boardTransfer = definePrimitive({
         keydown: handleTransferKey,
         pointerdown: trackPointerRelease,
         bindColumn,
-        armedColumn: (state: BoardTransferState, columnId: string) =>
-          state.moving !== null && homeColumnOf(state.moving.key) !== columnId,
-        overColumn: (state: BoardTransferState, columnId: string) =>
-          state.moving !== null &&
-          homeColumnOf(state.moving.key) !== columnId &&
-          overList(state, columnId),
+        dropPosition,
+        armedColumn: (state: BoardTransferState) => state.moving !== null,
+        overColumn: overList,
       },
     };
   },
@@ -233,7 +255,7 @@ export const boardTransfer = definePrimitive({
       props: { value: 'string' },
       bind: (el, part) => part.api.transfer.bindColumn(el, part.key),
       attrs: (state, part) => ({
-        'data-drop-armed': part.api.transfer.armedColumn(state, part.key)
+        'data-drop-armed': part.api.transfer.armedColumn(state)
           ? ''
           : undefined,
         'data-drop-active': part.api.transfer.overColumn(state, part.key)
@@ -248,15 +270,16 @@ export const boardTransfer = definePrimitive({
         keydown: (event, part) => {
           // Only keys on the item itself drive the transfer; presses inside
           // its buttons and inputs keep their own meaning.
-          if (event.target === part.el) part.api.transfer.keydown(event, part.key);
+          if (part.el?.tabIndex === 0 && event.target === part.el) part.api.transfer.keydown(event, part.key);
         },
         pointerdown: (event, part) => {
-          if (!isIgnoredDragTarget(event)) {
+          if (part.el?.tabIndex === 0 && !isIgnoredDragTarget(event)) {
             part.api.transfer.pointerdown(event, part.key);
           }
         },
       },
       attrs: (state, part) => ({
+        'data-drop-position': part.api.transfer.dropPosition(state, part.key),
         'data-moving': part.api.transfer.moving(state, part.key) ? '' : undefined,
         'data-dragging': part.api.transfer.dragging(state, part.key) ? '' : undefined,
       }),
