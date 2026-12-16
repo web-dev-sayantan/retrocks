@@ -238,6 +238,7 @@ export const BoardCommandSchema = v.variant('type', [
     type: v.literal('card:move'),
     cardId: EntityIdSchema,
     targetColumnId: EntityIdSchema,
+    // Omitted menu destination prepends, null appends, an ID inserts before that Card.
     beforeCardId: v.optional(v.nullable(EntityIdSchema)),
   }),
   v.object({

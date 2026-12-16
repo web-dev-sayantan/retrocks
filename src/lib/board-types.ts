@@ -126,6 +126,10 @@ export interface CardViewDTO {
   updatedAt: number;
 }
 
+export function compareCustomOrder(a: CardViewDTO, b: CardViewDTO): number {
+  return a.position - b.position || b.createdAt - a.createdAt;
+}
+
 // Store adoption discipline: a pushed object becomes the backing as-is, so
 // callers hand over defensive copies — never a wire payload or another
 // store's raw, whose in-place mutation would go unnotified.

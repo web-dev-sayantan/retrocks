@@ -15,6 +15,7 @@ import {
   canFacilitate,
   canInteractWithCard,
   canManageCard,
+  canMoveCard,
   canRemoveVote,
   decideColumnDeletion,
 } from './board-permissions';
@@ -137,6 +138,14 @@ describe('board-permissions', () => {
       expect(canInteractWithCard(board, 'real-1')).toBe(true);
       expect(canInteractWithCard(board, 'missing-1')).toBe(false);
       expect(canInteractWithCard(board, 'pending-1')).toBe(false);
+    });
+
+    it('lets participants move revealed peer Cards while respecting privacy and locks', () => {
+      const peer = makeCard({ isMine: false });
+      expect(canMoveCard(makeBoard({ isFacilitator: false, isBlurred: false }), peer)).toBe(true);
+      expect(canMoveCard(makeBoard({ isBlurred: true }), peer)).toBe(false);
+      expect(canMoveCard(makeBoard({ isBlurred: true }), makeCard({ isMine: true }))).toBe(true);
+      expect(canMoveCard(makeBoard({ isLocked: true }), peer)).toBe(false);
     });
 
     it('canManageCard allows own Cards, or any revealed Card for an unlocked Facilitator', () => {

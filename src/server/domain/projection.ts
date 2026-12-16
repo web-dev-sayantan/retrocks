@@ -297,6 +297,7 @@ function getSnapshotDeltaIndex(raw: RawBoardSnapshot): SnapshotDeltaIndex {
 
 function isRoutineDeltaEvent(event: RawBoardMutationEvent): boolean {
   switch (event.type) {
+    case 'cards:reordered':
     case 'card:upserted':
     case 'vote:updated':
     case 'comment:created':
@@ -389,6 +390,9 @@ function projectRoutineDeltaEvents(
   const events: BoardEvent[] = [];
   for (const rawEvent of rawEvents) {
     switch (rawEvent.type) {
+      case 'cards:reordered':
+        events.push(rawEvent);
+        break;
       case 'card:upserted': {
         const card = index.cardsById.get(rawEvent.cardId);
         if (card) {

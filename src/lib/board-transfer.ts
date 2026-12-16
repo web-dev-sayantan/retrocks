@@ -8,6 +8,7 @@ import {
 import type { PrimitiveHandle } from '@ui-sdk/solid/primitive';
 
 import { canMoveCard } from './board-permissions';
+import { compareCustomOrder } from './board-types';
 import type { BoardViewDTO, CardViewDTO } from './board-types';
 import type { BoardViewProjection } from './board-view';
 
@@ -121,9 +122,15 @@ export const boardTransfer = definePrimitive({
         const list = pointer?.list ?? details.to;
         const index = pointer?.index ?? details.index;
         if (options.lists[list]?.indexOf(details.key) === index) return false;
-        const target = (options.lists[list] ?? []).filter(id => id !== details.key);
-        const before = target.slice(index).find(id => !findCard(options.board(), id)?.pending);
-        const move = planBoardDrop(options.board(), details.key, list, before ?? null);
+        // A drop switches to Custom. Resolve the displayed slot in that order,
+        // preserving filters and skipping temporary IDs the server cannot anchor to.
+        const board = options.board();
+        const visible = new Set(options.lists[list]);
+        const target = board?.cards
+          .filter(card => visible.has(card.id) && card.id !== details.key)
+          .sort(compareCustomOrder);
+        const before = target?.slice(index).find(card => !card.pending);
+        const move = planBoardDrop(board, details.key, list, before?.id ?? null);
         if (move === false) options.onRejectedDrop();
         if (!move) return false;
         announcedSave = true;

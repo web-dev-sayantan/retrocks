@@ -1,7 +1,7 @@
 import { createMemo, createProjection, mapArray, type Store } from 'solid-js';
 
 import type { BoardViewDTO, CardViewDTO, ColumnDTO } from './board-types';
-import { cloneCardView } from './board-types';
+import { cloneCardView, compareCustomOrder } from './board-types';
 
 export type BoardSortMode = 'custom' | 'newest' | 'oldest' | 'most-voted';
 export type BoardQuickFilter = 'all' | 'mine' | 'voted' | 'action-items';
@@ -121,7 +121,7 @@ export function projectBoardView(
       cardMatchesQuickFilter(card, options.filter) && cardMatchesSearch(card, normalizedQuery),
     );
     visibleCards.sort((a, b) => {
-      if (effectiveSortMode === 'custom') return a.position - b.position || b.createdAt - a.createdAt;
+      if (effectiveSortMode === 'custom') return compareCustomOrder(a, b);
       if (effectiveSortMode === 'most-voted') {
         const voteDiff = (b.votes ?? 0) - (a.votes ?? 0);
         if (voteDiff !== 0) return voteDiff;

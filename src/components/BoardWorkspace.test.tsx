@@ -1612,6 +1612,29 @@ describe('<BoardWorkspace />', () => {
       .toHaveTextContent('The first Card could not be moved.'));
   });
 
+  it('preserves the keyboard drop index when Most Voted differs from Custom', async () => {
+    const board = makeBoardView({ cards: [
+      makeCard({ id: 'a', content: 'First custom', position: 0, votes: 1 }),
+      makeCard({ id: 'b', content: 'First by votes', position: 1, votes: 3 }),
+      makeCard({ id: 'c', content: 'Moving peer', position: 2, votes: 2, isMine: false }),
+    ] });
+    const { dispatchCommand } = createFakeBoardDispatcher(board);
+    const view = render(() => (
+      <BoardWorkspace board={board} boardId={board.id} dispatchCommand={dispatchCommand} />
+    ));
+    flush();
+    fireEvent.click(view.getByRole('combobox', { name: 'Sort cards' }));
+    flush();
+    fireEvent.click(view.getByRole('option', { name: /Most Voted/ }));
+    flush();
+    const source = view.getByText('Moving peer').closest('article')!;
+    for (const key of [' ', 'ArrowUp', 'Enter']) fireEvent.keyDown(source, { key });
+    await flushPromises();
+    expect(dispatchCommand).toHaveBeenCalledWith(board.id, {
+      type: 'card:move', cardId: 'c', targetColumnId: 'col_1', beforeCardId: 'a',
+    });
+  });
+
   it('reorders within a Column and switches to Custom order', async () => {
     const mine = makeCard({
       id: 'card_mine',

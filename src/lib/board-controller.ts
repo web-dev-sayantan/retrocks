@@ -33,6 +33,7 @@ import {
 import { canControlSpotlight, decideBoardAction, decideColumnAction, isReadySignalAvailable } from './board-policy';
 import {
   cloneCardView,
+  compareCustomOrder,
   type ActionItemPatch,
   type ActionError,
   type BoardEvent,
@@ -1037,8 +1038,8 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
         if (!moved) return;
         const source = moved.columnId;
         const target = draft.cards.filter(card => card.columnId === targetColumnId && card.id !== cardId && !card.pending)
-          .sort((a, b) => a.position - b.position || b.createdAt - a.createdAt);
-        const index = beforeCardId === undefined ? 0 : beforeCardId === null ? target.length :
+          .sort(compareCustomOrder);
+        const index = beforeCardId === null ? target.length :
           target.findIndex(card => card.id === beforeCardId);
         if (index < 0) return;
         if (source !== targetColumnId) {
@@ -1350,5 +1351,5 @@ export function createBoardController(options: BoardControllerOptions): BoardCon
 
 function compareSnapshotCards(a: CardViewDTO, b: CardViewDTO): number {
   if (a.columnId !== b.columnId) return a.columnId < b.columnId ? -1 : 1;
-  return a.position - b.position || b.createdAt - a.createdAt;
+  return compareCustomOrder(a, b);
 }
