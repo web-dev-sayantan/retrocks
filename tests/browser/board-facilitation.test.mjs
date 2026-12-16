@@ -176,50 +176,127 @@ test('an unavailable Board document cannot be cached', async () => {
   assert.match(await response.text(), /Board not found or expired/);
 });
 
-test('Spotlight follows the shared topic while Participants can browse locally', { timeout: 35_000 }, async (t) => {
+test('Spotlight renders an Elevated Stage Overlay over the blurred Board with Prev/Next stepping, reactions, and comments', { timeout: 45_000 }, async (t) => {
   const { facilitator, participant } = await openBoard(t);
+  await facilitator.setViewportSize({ width: 1280, height: 900 });
+  await participant.setViewportSize({ width: 1280, height: 900 });
   const composer = facilitator.getByRole('textbox', { name: 'Add card to Went Well' });
-  const card = (text) => facilitator.locator('[data-card-id]').filter({ hasText: text });
-  const stage = (page) => page.getByRole('region', { name: 'Spotlight', exact: true });
+  const card = (page, text) => page.locator('[data-card-id]').filter({ hasText: text });
+  const stage = (page) => page.getByRole('dialog', { name: 'Spotlight', exact: true });
+  const banner = (page) => page.getByRole('region', { name: 'Spotlight', exact: true });
   for (const note of ['Deployment worked', 'Unclear review ownership']) {
     await composer.fill(note);
     await composer.press('Enter');
-    await card(note).waitFor();
+    await card(facilitator, note).waitFor();
     await composer.and(facilitator.locator(':placeholder-shown')).waitFor();
   }
 
-  await card('Deployment worked').getByRole('button', { name: 'Card actions' }).click();
+  await card(facilitator, 'Deployment worked').getByRole('button', { name: 'Card actions' }).click();
   await facilitator.getByRole('menu', { name: 'Card actions' }).waitFor();
   assert.equal(await facilitator.getByRole('menuitem', { name: 'Spotlight Card', exact: true }).count(), 0);
   await facilitator.keyboard.press('Escape');
+
   await facilitator.getByRole('button', { name: 'Reveal All', exact: true }).click();
   await facilitator.getByRole('button', { name: 'Private Mode', exact: true }).waitFor();
-  await card('Deployment worked').getByRole('button', { name: 'Card actions' }).click();
-  await facilitator.getByRole('menuitem', { name: 'Spotlight Card', exact: true }).press('Enter');
-  await stage(participant).getByText('Deployment worked').waitFor();
-  assert.equal(await stage(participant).getByRole('button', { name: 'End spotlight' }).count(), 0);
 
-  await stage(participant).getByRole('button', { name: 'Browse board' }).click();
-  await participant.getByRole('heading', { name: 'Went Well', exact: true }).waitFor();
-  await stage(facilitator).getByRole('button', { name: 'Browse board' }).click();
-  await card('Unclear review ownership').getByRole('button', { name: 'Card actions' }).click();
+  await card(facilitator, 'Unclear review ownership').getByRole('button', { name: 'Card actions' }).click();
   await facilitator.getByRole('menuitem', { name: 'Spotlight Card', exact: true }).press('Enter');
   await stage(facilitator).getByText('Unclear review ownership').waitFor();
-  await stage(participant).getByRole('button', { name: 'Return to spotlight' }).click();
   await stage(participant).getByText('Unclear review ownership').waitFor();
+
+  assert.equal(await stage(participant).getByRole('button', { name: 'End spotlight' }).count(), 0);
+  assert.equal(await stage(participant).getByRole('button', { name: /Previous/i }).count(), 0);
+  assert.equal(await stage(participant).getByRole('button', { name: /Next/i }).count(), 0);
+
+  const visualState = await facilitator.evaluate(() => {
+    const bg = document.querySelector('[data-board-background="true"]');
+    const backdrop = document.querySelector('.board-spotlight-backdrop');
+    const bgStyle = bg ? getComputedStyle(bg) : null;
+    const backdropStyle = backdrop ? getComputedStyle(backdrop) : null;
+    return {
+      dimmed: bg?.getAttribute('data-spotlight-dimmed'),
+      inert: bg?.hasAttribute('inert'),
+      ariaHidden: bg?.getAttribute('aria-hidden'),
+      filter: bgStyle?.filter ?? '',
+      backdropImage: backdropStyle?.backgroundImage ?? '',
+    };
+  });
+  assert.equal(visualState.dimmed, 'true');
+  assert.equal(visualState.inert, true);
+  assert.equal(visualState.ariaHidden, 'true');
+  assert.match(visualState.filter, /blur\(/);
+  assert.equal(visualState.backdropImage, 'none');
+
+  const desktopBox = await stage(facilitator).boundingBox();
+  assert.ok(desktopBox && desktopBox.width > 400 && desktopBox.width <= 700, 'desktop stage is centered card width');
+  assert.ok(desktopBox.x > 100 && desktopBox.x + desktopBox.width < 1180, 'desktop stage sits centered inside viewport');
+  assert.ok(desktopBox.y >= 0 && desktopBox.y + desktopBox.height <= 900, 'desktop stage fits within viewport height');
+
+  await stage(facilitator).getByText('1 of 2').waitFor();
+  assert.equal(await stage(facilitator).getByRole('button', { name: /Previous/i }).isDisabled(), true);
+  await stage(facilitator).getByRole('button', { name: /Next/i }).click();
+  await stage(facilitator).getByText('Deployment worked').waitFor();
+  await stage(participant).getByText('Deployment worked').waitFor();
+  await stage(facilitator).getByText('2 of 2').waitFor();
+  assert.equal(await stage(facilitator).getByRole('button', { name: /Next/i }).isDisabled(), true);
+
+  await facilitator.keyboard.press('ArrowLeft');
+  await stage(facilitator).getByText('Unclear review ownership').waitFor();
+  await stage(participant).getByText('Unclear review ownership').waitFor();
+
+  await stage(participant).getByRole('button', { name: 'Add reaction' }).click();
+  await stage(participant).getByRole('button', { name: '👍' }).click();
+  await stage(facilitator).getByRole('button', { name: 'Reactions: 1 total' }).waitFor();
+
+  const commentInput = stage(participant).getByLabel('Comment');
+  await commentInput.fill('Let us assign a reviewer rotation');
+  await commentInput.press('Enter');
+  await stage(facilitator).getByText('Let us assign a reviewer rotation').waitFor();
+  await stage(participant).getByText('Let us assign a reviewer rotation').waitFor();
+
+  await participant.setViewportSize({ width: 375, height: 812 });
+  const mobileBox = await stage(participant).boundingBox();
+  assert.ok(mobileBox && mobileBox.width > 300 && mobileBox.width <= 375, 'mobile stage fits horizontally');
+  assert.ok(mobileBox.x >= 0 && mobileBox.x + mobileBox.width <= 375, 'mobile stage has no horizontal overflow');
+  assert.ok(mobileBox.y >= 0 && mobileBox.y + mobileBox.height <= 812, 'mobile stage fits vertically');
+  await participant.setViewportSize({ width: 1280, height: 900 });
+
+  await stage(participant).press('Escape');
+  await stage(participant).waitFor({ state: 'hidden' });
+  await banner(participant).getByRole('button', { name: 'Return to spotlight' }).waitFor();
+  assert.equal(
+    await card(participant, 'Unclear review ownership').getAttribute('data-spotlight-active'),
+    'true',
+  );
+  const unblurred = await participant.evaluate(() => {
+    const bg = document.querySelector('[data-board-background="true"]');
+    return { dimmed: bg?.getAttribute('data-spotlight-dimmed'), inert: bg?.hasAttribute('inert') };
+  });
+  assert.equal(unblurred.dimmed, null);
+  assert.equal(unblurred.inert, false);
+
+  await stage(facilitator).getByRole('button', { name: 'Browse board' }).click();
+  await card(facilitator, 'Deployment worked').getByRole('button', { name: 'Card actions' }).click();
+  await facilitator.getByRole('menuitem', { name: 'Spotlight Card', exact: true }).press('Enter');
+  await stage(facilitator).getByText('Deployment worked').waitFor();
+  await banner(participant).getByRole('button', { name: 'Return to spotlight' }).click();
+  await stage(participant).getByText('Deployment worked').waitFor();
   await participant.reload();
-  await stage(participant).getByText('Unclear review ownership').waitFor();
+  await stage(participant).getByText('Deployment worked').waitFor();
 
   await stage(facilitator).getByRole('button', { name: 'End spotlight' }).click();
   await stage(participant).waitFor({ state: 'hidden' });
-  await card('Unclear review ownership').getByRole('button', { name: 'Card actions' }).click();
+  await banner(participant).waitFor({ state: 'hidden' });
+
+  await card(facilitator, 'Deployment worked').getByRole('button', { name: 'Card actions' }).click();
   await facilitator.getByRole('menuitem', { name: 'Spotlight Card', exact: true }).press('Enter');
-  await stage(participant).getByText('Unclear review ownership').waitFor();
+  await stage(participant).getByText('Deployment worked').waitFor();
   await stage(facilitator).getByRole('button', { name: 'Browse board' }).click();
-  await card('Unclear review ownership').getByRole('button', { name: 'Card actions' }).click();
+  await card(facilitator, 'Deployment worked').getByRole('button', { name: 'Card actions' }).click();
   await facilitator.getByRole('menuitem', { name: 'Delete Card' }).click();
   await facilitator.getByRole('alertdialog').getByRole('button', { name: 'Delete Card' }).click();
   await stage(participant).waitFor({ state: 'hidden' });
+  await banner(participant).waitFor({ state: 'hidden' });
 });
 
 test('a peer can arrange revealed Cards within and across Columns for both viewers', { timeout: 35_000 }, async (t) => {

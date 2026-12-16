@@ -225,6 +225,7 @@ export default function CardItem(props: CardItemProps) {
     <article
       {...workspace.transfer.slot('card', () => ({ value: props.card.id }))}
       data-card-id={props.card.id}
+      data-spotlight-active={workspace.spotlightCardId === props.card.id ? 'true' : undefined}
       data-note-editing={cardEdit.isEditing() ? '' : undefined}
       data-private-mode={props.card.redacted ? 'server-redacted-nice-try' : undefined}
       style={

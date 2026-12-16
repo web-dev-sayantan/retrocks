@@ -72,6 +72,7 @@ import {
 } from '../lib/board-types';
 import {
   createBoardProjection,
+  resolveSpotlightColumnCards,
   type BoardQuickFilter,
   type BoardSortMode,
 } from '../lib/board-view';
@@ -346,16 +347,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
   const [isCardDetailOpen, setIsCardDetailOpen] = createSignal(false);
   let cardDetailTrigger: HTMLButtonElement | undefined;
   let boardMain: HTMLElement | undefined;
-  const spotlightActive = createMemo(() => controller.board()?.facilitation.spotlight != null);
-  const [isFollowingSpotlight, setFollowingSpotlight] = createSignal(() => spotlightActive());
-
-  function startSpotlight(cardId: string): void { void selectSpotlight(cardId); }
-  async function selectSpotlight(cardId: string | null): Promise<void> {
-    const result = await controller.changeSpotlight(cardId);
-    if (!result.ok) return;
-    setFollowingSpotlight(spotlightActive());
-    boardMain?.focus();
-  }
+  let lastSpotlightCardId: string | null = null;
 
   // Action Items Drawer state
   const [isActionItemsOpen, setIsActionItemsOpen] = createSignal(false);
@@ -506,6 +498,75 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
     filter: quickFilter,
     sortMode,
   });
+
+  const spotlightCard = createMemo(() => {
+    const id = controller.board()?.facilitation.spotlight;
+    if (!id) return null;
+    return view.cards.find((card) => card.id === id && !card.redacted) ?? null;
+  });
+  const spotlightActive = createMemo(() => spotlightCard() !== null);
+  const [isFollowingSpotlight, setFollowingSpotlight] = createSignal(() => spotlightActive());
+
+  const spotlightColumnCards = createMemo(() =>
+    resolveSpotlightColumnCards(view, spotlightCard()),
+  );
+
+  function findSpotlightCardElement(cardId: string): HTMLElement | undefined {
+    if (!boardMain) return undefined;
+    for (const el of boardMain.querySelectorAll<HTMLElement>('[data-card-id]')) {
+      if (el.dataset.cardId === cardId) return el;
+    }
+    return undefined;
+  }
+
+  function scrollSpotlightCardIntoView(cardId: string): void {
+    const el = findSpotlightCardElement(cardId);
+    if (!el) return;
+    const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+  }
+
+  function spotlightFocusTarget(): HTMLElement | undefined {
+    const targetId = spotlightCard()?.id ?? lastSpotlightCardId;
+    const cardEl = targetId ? findSpotlightCardElement(targetId) : undefined;
+    if (cardEl && isAvailableFocusTarget(cardEl)) {
+      if (cardEl.tabIndex >= 0) return cardEl;
+      const focusable = cardEl.querySelector<HTMLElement>('button:not(:disabled), a[href]');
+      if (focusable && isAvailableFocusTarget(focusable)) return focusable;
+    }
+    return boardMain;
+  }
+
+  function closeCardDetail(): void {
+    setIsCardDetailOpen(false);
+    setOpenCardDetailId(null);
+  }
+
+  function startSpotlight(cardId: string): void {
+    closeCardDetail();
+    void selectSpotlight(cardId);
+  }
+
+  async function selectSpotlight(cardId: string | null): Promise<void> {
+    const targetId = cardId ?? spotlightCard()?.id ?? null;
+    if (targetId !== null) lastSpotlightCardId = targetId;
+    const result = await controller.changeSpotlight(cardId);
+    if (!result.ok) return;
+    if (cardId !== null) {
+      closeCardDetail();
+      setFollowingSpotlight(spotlightActive());
+      scrollSpotlightCardIntoView(cardId);
+    } else {
+      setFollowingSpotlight(false);
+    }
+  }
+
+  function toggleFollowingSpotlight(): void {
+    const nextFollowing = !isFollowingSpotlight();
+    if (nextFollowing) closeCardDetail();
+    else lastSpotlightCardId = spotlightCard()?.id ?? lastSpotlightCardId;
+    setFollowingSpotlight(nextFollowing);
+  }
 
   let latestTransfer = 0;
   const pendingTransfers = new Map<string, number>();
@@ -832,6 +893,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
           transfer,
           actions: controller,
           openCardDetail: handleOpenCardDetail,
+          get spotlightCardId() { return board().facilitation.spotlight; },
           get startSpotlight() {
             return canControlSpotlight(board()) ? startSpotlight : undefined;
           },
@@ -1088,7 +1150,12 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
             />
           </Show>
 
-          <Show when={!isFollowingSpotlight()}>
+          <div
+            data-spotlight-dimmable="true"
+            data-spotlight-dimmed={isFollowingSpotlight() ? 'true' : undefined}
+            inert={isFollowingSpotlight() || undefined}
+            aria-hidden={isFollowingSpotlight() ? 'true' : undefined}
+          >
             <BoardFilterBar
               query={searchQuery()}
               filter={quickFilter()}
@@ -1109,7 +1176,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                 searchInputEl = el;
               }}
             />
-          </Show>
+          </div>
 
           <Show when={controller.claimPending()}>
             <BoardStatusBanner message="Claiming Facilitator access…" />
@@ -1144,59 +1211,68 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
           >
             <BoardSpotlight
               board={board()}
+              columnCards={spotlightColumnCards()}
               following={isFollowingSpotlight()}
               pending={controller.isSpotlightPending()}
-              onToggleFollowing={() => setFollowingSpotlight((following) => !following)}
+              onToggleFollowing={toggleFollowingSpotlight}
+              onNavigateSpotlight={(cardId) => void selectSpotlight(cardId)}
               onEnd={() => void selectSpotlight(null)}
+              restoreFocusTarget={spotlightFocusTarget}
             />
 
-            <Show when={secretSearch()}>
-              <div class="relative mb-4 rounded-lg border border-dashed border-border bg-surface px-4 py-3 text-sm text-text-muted">
-                <p class="flex items-center gap-2">
-                  {secretSearch()?.message}
-                  <Show when={secretSearch()?.id === 'rock'}>
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 16 12"
-                      class="secret-search-pebble size-4 shrink-0 text-col-slate"
-                    >
-                      <path fill="currentColor" d="M1 8c0-2 2-5 5-6 3-1 7 1 9 5 1 2-2 4-6 4-5 0-8-1-8-3Z" />
-                    </svg>
-                  </Show>
-                </p>
-                <Show when={secretSearch()?.id === 'blame'}>
-                  <figure class="mt-2 max-w-prose">
-                    <blockquote cite={RETROSPECTIVE_PRIME_DIRECTIVE.source}>
-                      “{RETROSPECTIVE_PRIME_DIRECTIVE.excerpt} …”
-                    </blockquote>
-                    <figcaption class="mt-1">
-                      <a
-                        href={RETROSPECTIVE_PRIME_DIRECTIVE.source}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="underline underline-offset-2"
-                      >
-                        Norm Kerth’s Retrospective Prime Directive
-                      </a>
-                    </figcaption>
-                  </figure>
-                </Show>
-                <Show when={secretSearch()?.id === 'kudos'}>
-                  <span aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
-                    <Repeat count={10}>
-                      {() => <span class="secret-search-dot" />}
-                    </Repeat>
-                  </span>
-                </Show>
-              </div>
-            </Show>
-
-            <Tabs
-              value={activeMobileColumn()?.id ?? null}
-              onValueChange={setActiveColumnId}
-              hidden={isFollowingSpotlight()}
-              class="board-column-deck relative"
+            <div
+              data-board-background="true"
+              data-spotlight-dimmable="true"
+              data-spotlight-dimmed={isFollowingSpotlight() ? 'true' : undefined}
+              inert={isFollowingSpotlight() || undefined}
+              aria-hidden={isFollowingSpotlight() ? 'true' : undefined}
             >
+              <Show when={secretSearch()}>
+                <div class="relative mb-4 rounded-lg border border-dashed border-border bg-surface px-4 py-3 text-sm text-text-muted">
+                  <p class="flex items-center gap-2">
+                    {secretSearch()?.message}
+                    <Show when={secretSearch()?.id === 'rock'}>
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 16 12"
+                        class="secret-search-pebble size-4 shrink-0 text-col-slate"
+                      >
+                        <path fill="currentColor" d="M1 8c0-2 2-5 5-6 3-1 7 1 9 5 1 2-2 4-6 4-5 0-8-1-8-3Z" />
+                      </svg>
+                    </Show>
+                  </p>
+                  <Show when={secretSearch()?.id === 'blame'}>
+                    <figure class="mt-2 max-w-prose">
+                      <blockquote cite={RETROSPECTIVE_PRIME_DIRECTIVE.source}>
+                        “{RETROSPECTIVE_PRIME_DIRECTIVE.excerpt} …”
+                      </blockquote>
+                      <figcaption class="mt-1">
+                        <a
+                          href={RETROSPECTIVE_PRIME_DIRECTIVE.source}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="underline underline-offset-2"
+                        >
+                          Norm Kerth’s Retrospective Prime Directive
+                        </a>
+                      </figcaption>
+                    </figure>
+                  </Show>
+                  <Show when={secretSearch()?.id === 'kudos'}>
+                    <span aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
+                      <Repeat count={10}>
+                        {() => <span class="secret-search-dot" />}
+                      </Repeat>
+                    </span>
+                  </Show>
+                </div>
+              </Show>
+
+              <Tabs
+                value={activeMobileColumn()?.id ?? null}
+                onValueChange={setActiveColumnId}
+                class="board-column-deck relative"
+              >
               <nav
                 aria-label="Board Columns"
                 data-print-hide="true"
@@ -1277,7 +1353,8 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                   )}
                 </For>
               </div>
-            </Tabs>
+              </Tabs>
+            </div>
           </main>
 
           <Dialog
@@ -1417,7 +1494,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
             {(card) => (
               <CardDetailDrawer
                 card={card}
-                isOpen={isCardDetailOpen()}
+                isOpen={isCardDetailOpen() && !isFollowingSpotlight()}
                 side={isMobileBoard() ? 'bottom' : 'right'}
                 onClose={() => setIsCardDetailOpen(false)}
                 onExit={() => setOpenCardDetailId(null)}

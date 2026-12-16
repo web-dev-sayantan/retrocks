@@ -96,6 +96,40 @@ export function cardMatchesQuickFilter(
   }
 }
 
+function compareCardsForSortMode(
+  a: CardViewDTO,
+  b: CardViewDTO,
+  effectiveSortMode: BoardSortMode,
+): number {
+  if (effectiveSortMode === 'custom') return compareCustomOrder(a, b);
+  if (effectiveSortMode === 'most-voted') {
+    const voteDiff = (b.votes ?? 0) - (a.votes ?? 0);
+    if (voteDiff !== 0) return voteDiff;
+  }
+  if (effectiveSortMode === 'oldest') {
+    return a.createdAt - b.createdAt;
+  }
+  return b.createdAt - a.createdAt;
+}
+
+export function resolveSpotlightColumnCards(
+  view: Pick<BoardViewProjection, 'columnViews' | 'effectiveSortMode'>,
+  activeCard: CardViewDTO | null,
+): CardViewDTO[] {
+  if (!activeCard) return [];
+  const bucket = view.columnViews.find((col) => col.id === activeCard.columnId);
+  if (!bucket) return [activeCard];
+  const visibleCards = bucket.cards.filter((card) => !card.redacted);
+  const allNonRedacted = bucket.allCards.filter((card) => !card.redacted);
+  const includesActive = visibleCards.some((card) => card.id === activeCard.id);
+  if (includesActive && (visibleCards.length > 1 || allNonRedacted.length <= 1)) {
+    return visibleCards;
+  }
+  return [...allNonRedacted].sort((a, b) =>
+    compareCardsForSortMode(a, b, view.effectiveSortMode),
+  );
+}
+
 export function projectBoardView(
   board: Pick<BoardViewDTO, 'columns' | 'cards' | 'blindVoting'>,
   options: BoardViewFilterOptions,
@@ -120,17 +154,7 @@ export function projectBoardView(
     const visibleCards = columnCards.filter((card) =>
       cardMatchesQuickFilter(card, options.filter) && cardMatchesSearch(card, normalizedQuery),
     );
-    visibleCards.sort((a, b) => {
-      if (effectiveSortMode === 'custom') return compareCustomOrder(a, b);
-      if (effectiveSortMode === 'most-voted') {
-        const voteDiff = (b.votes ?? 0) - (a.votes ?? 0);
-        if (voteDiff !== 0) return voteDiff;
-      }
-      if (effectiveSortMode === 'oldest') {
-        return a.createdAt - b.createdAt;
-      }
-      return b.createdAt - a.createdAt;
-    });
+    visibleCards.sort((a, b) => compareCardsForSortMode(a, b, effectiveSortMode));
 
     const visibleCardCount = visibleCards.length;
     matchedCardCount += visibleCardCount;
