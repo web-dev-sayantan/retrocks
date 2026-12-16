@@ -54,63 +54,6 @@ function RunningTicker(props: { onSample: (time: number) => void }) {
   return null;
 }
 
-export function StickyTimerBadge(props: {
-  timer: TimerStateDTO;
-  clock: ServerClockSample | null;
-}) {
-  const [sampledAt, setSampledAt] = createSignal(0);
-
-  const remainingMs = createMemo(() => {
-    const { endsAt, remainingMs } = props.timer;
-    if (endsAt === null) return remainingMs;
-    const clock = props.clock;
-    if (!clock) return null;
-    const elapsed = Math.max(0, sampledAt() - clock.receivedAt);
-    return Math.max(0, endsAt - clock.serverNow - elapsed);
-  });
-  const isConfigured = createMemo(() => props.timer.durationMs !== null);
-  const isPaused = createMemo(() => props.timer.remainingMs !== null);
-  const isRunning = createMemo(() => props.timer.endsAt !== null && (remainingMs() ?? 0) > 0);
-  const isExpired = createMemo(() => isConfigured() && !isPaused() && !isRunning());
-  const label = createMemo(() => {
-    const remaining = remainingMs();
-    return remaining === null ? '–:––' : formatCountdown(remaining);
-  });
-
-  return (
-    <Show when={isConfigured()}>
-      <Show when={isRunning()}>
-        <RunningTicker onSample={setSampledAt} />
-      </Show>
-      <span
-        data-sticky-timer=""
-        class={[
-          'inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-xs font-semibold tabular-nums',
-          isPaused()
-            ? 'border-col-amber/60 bg-col-amber-tint text-text'
-            : isExpired()
-              ? 'border-col-rose/60 bg-col-rose-tint text-text'
-              : 'border-accent/50 bg-accent/10 text-text',
-        ]}
-      >
-        <Show
-          when={isPaused()}
-          fallback={
-            <LucideIcon
-              icon={isRunning() ? Hourglass : Clock}
-              class={['size-3 shrink-0 text-accent', isRunning() && 'animate-hourglass-flip']}
-              strokeWidth={2}
-            />
-          }
-        >
-          <LucideIcon icon={Pause} class="size-3 shrink-0 text-col-amber" strokeWidth={2.2} />
-        </Show>
-        <span>{label()}</span>
-      </span>
-    </Show>
-  );
-}
-
 export default function CountdownTimer(props: {
   timer: TimerStateDTO;
   clock: ServerClockSample | null;
@@ -126,7 +69,6 @@ export default function CountdownTimer(props: {
   const chime = createTimerChime();
   const [muted, setMuted] = createSignal(false);
   const [sampledAt, setSampledAt] = createSignal(0);
-  const [open, setOpen] = createSignal(false);
   const [minutesDraft, setMinutesDraft] = createSignal<number | null>(5);
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal('');
@@ -143,6 +85,11 @@ export default function CountdownTimer(props: {
   const isRunning = createMemo(() => props.timer.endsAt !== null && (remainingMs() ?? 0) > 0);
   const isPaused = createMemo(() => props.timer.remainingMs !== null);
   const isConfigured = createMemo(() => props.timer.durationMs !== null);
+  const showTrigger = createMemo(() => props.canControl || isConfigured());
+  const [open, setOpen] = createSignal(() => {
+    showTrigger();
+    return false;
+  });
   const hasTimeLeft = createMemo(() => isPaused() || (props.timer.endsAt !== null && remainingMs() !== 0));
   const timerState = createMemo<'idle' | 'running' | 'paused' | 'expired'>(() => {
     if (!isConfigured()) return 'idle';
@@ -299,9 +246,10 @@ export default function CountdownTimer(props: {
   }
 
   return (
-    <div class="shrink-0">
+    <div class={showTrigger() ? 'shrink-0' : 'contents'}>
       <Show when={isRunning()}><RunningTicker onSample={setSampledAt} /></Show>
-      <Popover controller={popover} open={open()} onOpenChange={handleOpenChange} modal={false}>
+      <Show when={showTrigger()}>
+        <Popover controller={popover} open={open()} onOpenChange={handleOpenChange} modal={false}>
         <PopoverTrigger
           aria-label={isConfigured() ? `Countdown Timer, ${isPaused() ? 'paused at ' : ''}${timeLabel()}` : 'Countdown Timer'}
           aria-keyshortcuts={props.canControl ? 'T' : undefined}
@@ -480,7 +428,8 @@ export default function CountdownTimer(props: {
             <span aria-hidden="true" class="text-text-muted">{muted() ? 'On' : 'Off'}</span>
           </button>
         </PopoverContent>
-      </Popover>
+        </Popover>
+      </Show>
       <span aria-live="polite" aria-atomic="true" class="sr-only">
         {announcement()}
       </span>

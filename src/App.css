@@ -283,7 +283,7 @@
 }
 
 .home-nav-link[data-pending] {
-  opacity: 0.65;
+  @apply opacity-65;
 }
 
 .home-island > button {
@@ -484,35 +484,34 @@
     @apply rounded-none border-0 border-t border-border bg-transparent px-0 text-start;
   }
 
+  .board-session-strip {
+    --board-session-stuck-shadow: 0 4px 16px -6px rgb(0 0 0 / 0.12);
+  }
+
+  :is([data-theme='dark'], [data-theme='retro']) .board-session-strip {
+    --board-session-stuck-shadow: 0 6px 20px -6px rgb(0 0 0 / 0.45);
+  }
+
+  .board-session-strip[data-sticky] {
+    @apply sticky z-30;
+    inset-block-start: 0;
+    container-type: scroll-state;
+    container-name: board-session-strip;
+  }
+
+  @container board-session-strip scroll-state(stuck: top) {
+    .board-session-strip-inner {
+      box-shadow: var(--board-session-stuck-shadow);
+    }
+  }
+
+  .board-session-strip[data-stuck] .board-session-strip-inner {
+    box-shadow: var(--board-session-stuck-shadow);
+  }
+
   @media (width >= 40rem) {
-    html:has(.board-workspace) {
-      scroll-padding-top: 4rem;
-    }
-
-    .board-filter-bar {
-      position: sticky;
-      inset-block-start: 0;
-      z-index: 30;
-      container-type: scroll-state;
-      container-name: board-filter-bar;
-    }
-
-    .board-filter-bar-inner {
-      transition: box-shadow 180ms ease-out;
-    }
-
-    @container board-filter-bar scroll-state(stuck: top) {
-      .board-filter-bar-inner {
-        box-shadow: 0 4px 16px -6px rgb(0 0 0 / 0.12);
-      }
-    }
-
-    .board-filter-bar[data-stuck] .board-filter-bar-inner {
-      box-shadow: 0 4px 16px -6px rgb(0 0 0 / 0.12);
-    }
-
-    :is([data-theme='dark'], [data-theme='retro']) .board-filter-bar[data-stuck] .board-filter-bar-inner {
-      box-shadow: 0 6px 20px -6px rgb(0 0 0 / 0.45);
+    html:has(.board-session-strip[data-sticky]) {
+      scroll-padding-top: calc(var(--board-session-strip-height, 3.5rem) + 0.5rem);
     }
   }
 
@@ -526,7 +525,8 @@
   @media (pointer: coarse) {
     :is(
       .board-masthead-theme button,
-      .board-masthead-actions button,
+      .board-session-controls button,
+      .board-session-status button,
       .board-column-options button[aria-haspopup],
       [data-card-id] footer button,
       .board-column-composer button
@@ -592,23 +592,22 @@
 
 @media (width < 40rem) {
   html:has(.board-workspace) {
-    --board-mobile-scroll-start: 5rem;
+    --board-mobile-scroll-start: calc(var(--spacing) * 11 + 0.5rem);
     scroll-padding-block: var(--board-mobile-scroll-start) calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  html:has(.board-session-strip[data-sticky]) {
+    --board-mobile-scroll-start: calc(var(--board-session-strip-height, 0px) + var(--spacing) * 11 + 0.5rem);
   }
 
   .board-column-deck {
     margin-block-start: 0.25rem;
-    --board-column-sticky-height: calc(var(--spacing) * 11 + 1px);
-  }
-
-  .board-column-deck:has([data-sticky-facilitation='mobile']) {
-    --board-column-sticky-height: calc(var(--spacing) * 19 + 1px);
+    --board-column-sticky-height: calc(var(--board-session-strip-height, 0px) + var(--spacing) * 11 + 1px);
   }
 
   .board-column-tabs {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 20;
+    @apply sticky z-20;
+    inset-block-start: var(--board-session-strip-height, 0px);
     background: var(--retrocks-canvas);
     box-shadow: var(--board-gutter, 1rem) 0 var(--retrocks-canvas), calc(-1 * var(--board-gutter, 1rem)) 0 var(--retrocks-canvas);
   }
@@ -955,8 +954,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   .spring-press:active:not(:disabled) {
     scale: 1;
+  }
+
+  .segmented-thumb,
+  .spring-chevron {
+    transition: none;
   }
 
   .board-popover,
@@ -1082,17 +1090,6 @@
   .board-popover {
     background: var(--retrocks-surface);
     border-color: var(--retrocks-border);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition: none !important;
-    scroll-behavior: auto !important;
   }
 }
 
@@ -1273,11 +1270,18 @@
     color: #111827 !important;
   }
 
-  header {
+  header,
+  .board-session-strip {
     position: static !important;
     background: #ffffff !important;
     backdrop-filter: none !important;
     border-bottom: 1px solid #d1d5db !important;
+  }
+
+  .board-session-strip-inner {
+    background: #ffffff !important;
+    border-bottom: 0 !important;
+    box-shadow: none !important;
   }
 
   main {

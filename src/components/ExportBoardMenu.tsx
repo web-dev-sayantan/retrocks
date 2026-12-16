@@ -5,6 +5,7 @@ import { For, Show, createMemo } from 'solid-js';
 import {
   buildExportFilename,
   buildExportUrl,
+  formatBoardMarkdown,
 } from '../lib/board-export';
 import type { BoardViewDTO } from '../lib/board-types';
 
@@ -19,8 +20,11 @@ const downloads = [
   { label: 'JSON', format: 'json' },
 ] as const;
 
+// Shared across menu unmounts/reopens so a slow earlier attempt for the same toast never overwrites a newer one.
+let nextExportAttempt = 0;
+const latestExportAttempts = new Map<string, number>();
+
 export default function ExportBoardMenu(props: ExportBoardMenuProps) {
-  let latestAttempt = 0;
 
   const visibilityNote = createMemo(() => {
     const blurred = props.board.isBlurred;
@@ -38,13 +42,16 @@ export default function ExportBoardMenu(props: ExportBoardMenuProps) {
   });
 
   function beginExport(toastId: string, working: string): (result: { message: string; error?: boolean }) => void {
-    const attempt = ++latestAttempt;
+    const attempt = ++nextExportAttempt;
+    latestExportAttempts.set(toastId, attempt);
     const boardId = props.board.id;
     props.onClose();
     toast.loading(working, { id: toastId });
     return (result) => {
-      // Only the newest attempt reports; a stale response stays silent.
-      if (attempt !== latestAttempt || props.board.id !== boardId) return;
+      // Only the newest attempt for this notification reports; a stale response stays silent.
+      if (latestExportAttempts.get(toastId) !== attempt) return;
+      latestExportAttempts.delete(toastId);
+      if (props.board.id !== boardId) return;
       if (result.error) {
         toast.update(toastId, { type: 'error', title: result.message });
       } else {
@@ -80,6 +87,17 @@ export default function ExportBoardMenu(props: ExportBoardMenuProps) {
     }
   }
 
+  async function handleCopyMarkdown(): Promise<void> {
+    const board = props.board;
+    const report = beginExport(`export-md-${board.id}`, 'Copying Markdown…');
+    try {
+      await navigator.clipboard.writeText(formatBoardMarkdown(board));
+      report({ message: 'Markdown copied.' });
+    } catch {
+      report({ message: 'Could not copy Markdown. Try again.', error: true });
+    }
+  }
+
   function handlePrint(): void {
     props.onClose();
     try {
@@ -91,6 +109,14 @@ export default function ExportBoardMenu(props: ExportBoardMenuProps) {
 
   return (
     <>
+      <MenuItem
+        value="copy-markdown"
+        onSelect={() => void handleCopyMarkdown()}
+        class="board-menu-item"
+      >
+        Copy as Markdown
+      </MenuItem>
+
       <For each={downloads}>
         {(download) => (
           <MenuItem

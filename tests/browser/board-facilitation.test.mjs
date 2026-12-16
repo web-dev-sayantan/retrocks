@@ -20,36 +20,61 @@ async function openBoard(t) {
 
 test('Participants signal readiness anonymously and the Facilitator can reset it', { timeout: 30_000 }, async (t) => {
   const { facilitator, participant } = await openBoard(t);
-  const ready = (pressed) => participant.getByRole('button', { name: 'I’m ready', pressed });
-  const count = (n) => facilitator.getByRole('status').getByText(`${n} ready`, { exact: true });
+  const ready = (page, pressed) => page.getByRole('button', { name: 'I’m ready', pressed });
+  const readinessTrigger = (n) => facilitator.getByRole('button', { name: `${n} of 2 ready`, exact: true });
+  const revealAll = facilitator.getByRole('button', { name: 'Reveal All', exact: true });
 
-  await facilitator.getByRole('button', { name: 'Reveal All', exact: true }).waitFor();
-  await count(0).waitFor();
-  await ready(false).press('Space');
-  await ready(true).waitFor();
-  await count(1).waitFor();
-  assert.equal(await participant.getByText('1 ready', { exact: true }).count(), 0);
+  await facilitator.locator('.board-presence-count[data-live]').waitFor();
+  await participant.locator('.board-presence-count[data-live]').waitFor();
+  await revealAll.waitFor();
+  await readinessTrigger(0).waitFor();
+  assert.equal(await ready(facilitator, false).getAttribute('data-cta-emphasis'), 'primary');
+  assert.equal(await revealAll.getAttribute('data-cta-emphasis'), 'secondary');
 
-  await ready(true).click();
-  await ready(false).waitFor();
-  await count(0).waitFor();
-  await ready(false).click();
-  await count(1).waitFor();
+  await ready(participant, false).press('Space');
+  await ready(participant, true).waitFor();
+  await readinessTrigger(1).waitFor();
+  assert.equal(await participant.locator('[data-board-readiness-trigger]').count(), 0);
+  assert.equal(await participant.getByText(/1 (of 2 )?ready/).count(), 0);
+
+  // When both online users are ready, Reveal All takes primary emphasis without auto-revealing
+  await ready(facilitator, false).click();
+  await ready(facilitator, true).waitFor();
+  await readinessTrigger(2).waitFor();
+  assert.equal(await revealAll.getAttribute('data-cta-emphasis'), 'primary');
+  assert.equal(await ready(facilitator, true).getAttribute('data-cta-emphasis'), 'secondary');
+
+  await ready(facilitator, true).click();
+  await ready(facilitator, false).waitFor();
+  await readinessTrigger(1).waitFor();
+  assert.equal(await revealAll.getAttribute('data-cta-emphasis'), 'secondary');
+
+  await ready(participant, true).click();
+  await ready(participant, false).waitFor();
+  await readinessTrigger(0).waitFor();
+  await ready(participant, false).click();
+  await readinessTrigger(1).waitFor();
   await participant.reload();
-  await ready(true).waitFor();
-  await count(1).waitFor();
+  await ready(participant, true).waitFor();
+  await readinessTrigger(1).waitFor();
 
-  await facilitator.getByRole('button', { name: 'Reset readiness' }).click();
-  await ready(false).waitFor();
-  await count(0).waitFor();
+  // Facilitator opens consolidated presence/readiness popover to Reset readiness
+  await readinessTrigger(1).click();
+  const popover = facilitator.getByRole('dialog', { name: 'Team readiness' });
+  await popover.getByText('1 ready', { exact: true }).waitFor();
+  await popover.getByRole('button', { name: 'Reset readiness' }).click();
+  await ready(participant, false).waitFor();
+  await readinessTrigger(0).waitFor();
+  await popover.press('Escape');
+  await popover.waitFor({ state: 'hidden' });
 
-  await ready(false).click();
-  await count(1).waitFor();
-  await facilitator.getByRole('button', { name: 'Reveal All', exact: true }).click();
+  await ready(participant, false).click();
+  await readinessTrigger(1).waitFor();
+  await revealAll.click();
   await participant.getByRole('button', { name: 'I’m ready' }).waitFor({ state: 'hidden' });
   await facilitator.getByRole('button', { name: 'Private Mode', exact: true }).click();
-  await ready(false).waitFor();
-  await count(0).waitFor();
+  await ready(participant, false).waitFor();
+  await readinessTrigger(0).waitFor();
 });
 
 test('Board documents and recovery streams carry only the viewer’s Private Mode and Blind Voting view', { timeout: 35_000 }, async (t) => {

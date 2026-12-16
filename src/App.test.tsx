@@ -63,6 +63,39 @@ it('navigates between Home and both tool setup pages from the header', async () 
   expectNoSilentHolds(artifact);
 });
 
+it('marks the destination link pending during a slow route transition without SILENT_HOLD', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  recordRecentPokerRoom(room.id, { name: room.name });
+  const pendingRoom = Promise.withResolvers<Response>();
+  vi.stubGlobal('fetch', async (resource: string) => {
+    if (!new URL(resource, window.location.origin).pathname.startsWith('/_server')) {
+      throw new Error(`Unexpected request: ${resource}`);
+    }
+    return pendingRoom.promise;
+  });
+
+  render(() => <App />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Poker' }));
+  flush();
+  const list = await screen.findByRole('region', { name: 'Recent Rooms' });
+  const link = within(list).getByRole('link', { name: room.name });
+
+  const { artifact } = await captureArtifact(async () => {
+    fireEvent.click(link);
+    flush();
+    expect(link).toHaveAttribute('data-pending');
+    await new Promise((resolve) => setTimeout(resolve, 140));
+    pendingRoom.resolve(Response.json(room, {
+      status: 200,
+      headers: { 'X-Server-Function-Format': '8' },
+    }));
+    expect(await screen.findByRole('heading', { name: 'Join Poker Room', level: 1 }))
+      .toBeInTheDocument();
+  }, { scenario: 'slow-route-navigation-feedback' });
+
+  expectNoDiagnostics(artifact);
+});
+
 it.each([
   ['/retro/?source=link', 'Create a board', 'Retrospectives'],
   ['/pointing-poker/?source=link', 'Create a Room', 'Pointing Poker'],

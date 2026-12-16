@@ -1,4 +1,3 @@
-import type { JSX } from '@solidjs/web';
 import { ArrowUpDown, ChevronDown, Plus, Search, SlidersHorizontal, X } from 'lucide';
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/solid/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/solid/select';
@@ -21,8 +20,6 @@ export interface BoardFilterBarProps {
   blindVoting: boolean;
   hasActiveFilter: boolean;
   hasSearchQuery: boolean;
-  stuck?: boolean;
-  stickyStatus?: JSX.Element;
   widenSearch?: boolean;
   matchedCardCount: number;
   totalCardCount: number;
@@ -90,10 +87,9 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
     <section
       aria-label="Search, filter, and sort Board"
       data-print-hide="true"
-      data-stuck={props.stuck ? '' : undefined}
       class="board-filter-bar"
     >
-      <div class="board-filter-bar-inner border-b border-border/65 bg-surface">
+      <div class="border-b border-border/65 bg-surface">
         <div class="board-container board-filter-controls flex flex-wrap items-center gap-x-3 gap-y-2 py-2 sm:max-lg:grid sm:max-lg:grid-cols-[minmax(10rem,1fr)_minmax(0,auto)] lg:flex-wrap lg:gap-x-4">
           <div
             class={[
@@ -340,23 +336,11 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
             </Show>
           </div>
 
-          <Show when={props.stuck && props.stickyStatus}>
-            <div
-              data-sticky-facilitation="desktop"
-              class="hidden items-center gap-2.5 border-s border-border/80 ps-3 text-[13px] font-medium text-text sm:ms-auto sm:flex"
-            >
-              {props.stickyStatus}
-            </div>
-          </Show>
-
           <Show when={props.onAddColumn}>
             <button
               type="button"
               onClick={() => props.onAddColumn?.()}
-              class={[
-                'board-add-column spring-press board-focus-ring hidden h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 text-[13px] font-semibold text-text transition-colors hover:bg-surface-subtle sm:inline-flex sm:max-lg:col-start-2 sm:max-lg:row-start-1',
-                !(props.stuck && props.stickyStatus) && 'sm:ms-auto',
-              ]}
+              class="board-add-column spring-press board-focus-ring hidden h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 text-[13px] font-semibold text-text transition-colors hover:bg-surface-subtle sm:ms-auto sm:inline-flex sm:max-lg:col-start-2 sm:max-lg:row-start-1"
             >
               <LucideIcon icon={Plus} class="size-4" />
               <span>Add column</span>

@@ -2663,9 +2663,17 @@ describe('<BoardWorkspace />', () => {
           ));
           flush();
 
-          const copyButton = getByRole('button', { name: 'Copy Markdown' });
-          expect(getByRole('button', { name: 'Share' }).nextElementSibling).toBe(copyButton);
-          fireEvent.click(copyButton);
+          expect(queryByRole('button', { name: 'Copy Markdown' })).not.toBeInTheDocument();
+
+          const exportButton = getByRole('button', { name: 'More board actions' });
+          fireEvent.click(exportButton);
+          flush();
+
+          const menu = getByRole('menu', { name: 'More board actions' });
+          expect(menu).toHaveAttribute('data-board-overlay', 'true');
+
+          const copyItem = within(menu).getByRole('menuitem', { name: 'Copy as Markdown' });
+          fireEvent.click(copyItem);
           await flushPromises();
           expect(writeText).toHaveBeenCalledTimes(1);
           const copied = writeText.mock.calls[0][0] as string;
@@ -2676,20 +2684,17 @@ describe('<BoardWorkspace />', () => {
             '- [ ] Automate canary rollback (Owner: Platform)',
           );
 
-          // The copy feedback lands in the toast region.
+          // The copy feedback lands in the toast region and the menu closes.
           expect(
             getByText('Markdown copied.', { selector: '[data-slot="toast-region"] *' }),
           ).toBeVisible();
           expect(queryByRole('menu', { name: 'More board actions' })).not.toBeInTheDocument();
 
-          const exportButton = getByRole('button', { name: 'More board actions' });
           fireEvent.click(exportButton);
           flush();
+          const reopenedMenu = getByRole('menu', { name: 'More board actions' });
 
-          const menu = getByRole('menu', { name: 'More board actions' });
-          expect(menu).toHaveAttribute('data-board-overlay', 'true');
-
-          const mdLink = within(menu).getByRole('menuitem', {
+          const mdLink = within(reopenedMenu).getByRole('menuitem', {
             name: /Download Markdown/i,
           });
           expect(mdLink).toHaveAttribute(
@@ -2698,7 +2703,7 @@ describe('<BoardWorkspace />', () => {
           );
           expect(mdLink).toHaveAttribute('download', 'sprint-42-retro.md');
 
-          const csvLink = within(menu).getByRole('menuitem', {
+          const csvLink = within(reopenedMenu).getByRole('menuitem', {
             name: /Download CSV/i,
           });
           expect(csvLink).toHaveAttribute(
@@ -2707,7 +2712,7 @@ describe('<BoardWorkspace />', () => {
           );
           expect(csvLink).toHaveAttribute('download', 'sprint-42-retro.csv');
 
-          const jsonLink = within(menu).getByRole('menuitem', {
+          const jsonLink = within(reopenedMenu).getByRole('menuitem', {
             name: /Download JSON/i,
           });
           expect(jsonLink).toHaveAttribute(
@@ -2715,8 +2720,6 @@ describe('<BoardWorkspace />', () => {
             `/api/boards/${board.id}/export?format=json`,
           );
           expect(jsonLink).toHaveAttribute('download', 'sprint-42-retro.json');
-
-          expect(within(menu).queryByRole('menuitem', { name: 'Copy Markdown' })).not.toBeInTheDocument();
 
           // Close on Escape
           fireEvent.keyDown(document, { key: 'Escape' });
@@ -2881,7 +2884,7 @@ describe('<BoardWorkspace />', () => {
       expect(within(menu).queryByRole('menuitem', { name: 'Board Settings' })).not.toBeInTheDocument();
       expect(within(menu).queryByRole('menuitem', { name: 'Add column' })).not.toBeInTheDocument();
       expect(
-        getByRole('button', { name: 'Copy Markdown' }),
+        within(menu).getByRole('menuitem', { name: 'Copy as Markdown' }),
       ).toBeInTheDocument();
       expect(
         within(menu).getByRole('menuitem', { name: /Download CSV/i }),
@@ -3670,7 +3673,7 @@ describe('<BoardWorkspace />', () => {
     }
   });
 
-  it('keeps primary Board controls grouped cleanly in the masthead toolbar alongside status', async () => {
+  it('splits Board management into the masthead Brand Row and session controls/status into the Session Strip', async () => {
     const board = makeBoardView({ isFacilitator: true, voteLimit: 5, remainingVotes: 2 });
     const { artifact } = await captureArtifact(() => {
       const view = render(() => (
@@ -3679,15 +3682,26 @@ describe('<BoardWorkspace />', () => {
       try {
         flush();
         const banner = within(view.getByRole('banner'));
-        const controls = within(view.getByRole('group', { name: 'Board controls' }));
+        const stripEl = view.container.querySelector('[data-board-session-strip]') as HTMLElement;
+        expect(stripEl).not.toBeNull();
+        expect(view.getByRole('banner').contains(stripEl)).toBe(false);
+
+        // Brand Row hosts Retrocks + Board management utilities
         expect(banner.getByRole('link', { name: 'Retrocks home' })).toBeInTheDocument();
+        expect(banner.getByRole('button', { name: 'Action Items 0 open' })).toBeInTheDocument();
+        expect(banner.getByRole('button', { name: 'Share' })).toBeInTheDocument();
+        expect(banner.getByRole('button', { name: 'More board actions' })).toBeInTheDocument();
+        expect(banner.queryByRole('button', { name: 'Countdown Timer' })).toBeNull();
+        expect(banner.queryByRole('button', { name: 'Private Mode' })).toBeNull();
+
+        // Session Strip hosts facilitation controls & live status
+        const strip = within(stripEl);
+        const controls = within(strip.getByRole('group', { name: 'Board controls' }));
         expect(controls.getByRole('button', { name: 'Countdown Timer' })).toBeInTheDocument();
         expect(controls.getByRole('button', { name: 'Private Mode' })).toBeInTheDocument();
-        expect(controls.getByRole('button', { name: 'Share' })).toBeInTheDocument();
-        expect(controls.getByRole('button', { name: 'More board actions' })).toBeInTheDocument();
         expect(controls.queryByRole('heading', { level: 1 })).toBeNull();
         expect(controls.queryByRole('group', { name: 'Board status' })).toBeNull();
-        expect(within(view.getByRole('group', { name: 'Board status' })).getByText('2 / 5 votes left')).toBeInTheDocument();
+        expect(within(strip.getByRole('group', { name: 'Board status' })).getByText('2 / 5 votes left')).toBeInTheDocument();
       } finally {
         view.unmount();
       }
@@ -3794,7 +3808,7 @@ describe('<BoardWorkspace />', () => {
       expect(reveal).toBeVisible();
       expect(reveal).toHaveClass('inline-flex');
       expect(reveal).not.toHaveClass('hidden');
-      const more = controls.getByRole('button', { name: 'More board actions' });
+      const more = view.getByRole('button', { name: 'More board actions' });
       fireEvent.click(more);
       flush();
       const menu = view.getByRole('menu', { name: 'More board actions' });
@@ -3836,9 +3850,11 @@ describe('<BoardWorkspace />', () => {
       fireEvent.click(view.getByRole('button', { name: 'More board actions' }));
       flush();
       const menu = within(view.getByRole('menu', { name: 'More board actions' }));
+      expect(menu.getByRole('menuitem', { name: 'Private Mode' })).toBeInTheDocument();
       expect(menu.getByRole('menuitem', { name: 'Rename Board' })).toBeInTheDocument();
       expect(menu.getByRole('menuitem', { name: 'Add column' })).toBeInTheDocument();
-      expect(menu.getByRole('menuitem', { name: /Action Items/ })).toBeInTheDocument();
+      expect(menu.queryByRole('menuitem', { name: /Action Items/ })).toBeNull();
+      expect(menu.getByRole('menuitem', { name: 'Copy as Markdown' })).toBeInTheDocument();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -3875,6 +3891,10 @@ describe('<BoardWorkspace />', () => {
           const settings = withinMenu.getByRole('menuitem', { name: 'Board Settings' });
           settings.focus();
           fireEvent.keyDown(settings, { key: 'ArrowDown' });
+          flush();
+          const copyMd = withinMenu.getByRole('menuitem', { name: 'Copy as Markdown' });
+          expect(copyMd).toHaveFocus();
+          fireEvent.keyDown(copyMd, { key: 'ArrowDown' });
           flush();
           expect(withinMenu.getByRole('menuitem', { name: /Download Markdown/i })).toHaveFocus();
 
@@ -5018,63 +5038,101 @@ describe('<BoardWorkspace />', () => {
     }
   });
 
-  it('rations primary accent between Share and Reveal All and keeps Private Mode inline without bloating the header bar', async () => {
-    const board = makeBoardView({
+  it('enforces one primary CTA at a time across Private Mode, Blind Voting, open, and Locked states with zero diagnostics', async () => {
+    const streams: EventTarget[] = [];
+    vi.stubGlobal('EventSource', class extends EventTarget {
+      constructor() {
+        super();
+        streams.push(this);
+      }
+      close() {}
+    });
+    const baseBoard = makeBoardView({
       isFacilitator: true,
       isBlurred: false,
       isLocked: false,
       cards: [makeCard({ isActionItem: true, actionDone: false })],
     });
-    const { dispatchCommand } = createFakeBoardDispatcher(board);
-    const defaultDispatch = dispatchCommand.getMockImplementation()!;
-    dispatchCommand.mockImplementation(async (boardId, command) => {
-      if (command.type !== 'board:set-private-mode') return defaultDispatch(boardId, command);
-      return {
-        ok: true,
-        version: command.isBlurred ? 2 : 3,
-        events: [{
-          type: 'board:snapshot',
-          version: command.isBlurred ? 2 : 3,
-          serverNow: Date.now(),
-          board: { ...board, version: command.isBlurred ? 2 : 3, isBlurred: command.isBlurred },
-        }],
-      };
-    });
+    const { dispatchCommand } = createFakeBoardDispatcher(baseBoard);
 
     const { artifact } = await captureArtifact(
       async () => {
         const view = render(() => (
           <BoardWorkspace
-            board={board}
-            boardId={board.id}
+            board={baseBoard}
+            boardId={baseBoard.id}
             homeHref="/"
             dispatchCommand={dispatchCommand}
           />
         ));
         try {
           flush();
+          const send = (message: BoardLiveMessage) => {
+            streams[0].dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
+            flush();
+          };
+          const sendState = (next: BoardViewDTO, onlineCount = 2) => {
+            send({ type: 'board:snapshot', version: next.version, serverNow: Date.now(), board: next });
+            send({ type: 'presence:count', count: onlineCount });
+          };
+          sendState(baseBoard, 2);
+
           const share = view.getByRole('button', { name: 'Share' });
           const privateToggle = view.getByRole('button', { name: 'Private Mode' });
           const actionItems = view.getByRole('button', { name: 'Action Items 1 open' });
           const more = view.getByRole('button', { name: 'More board actions' });
 
-          // Unified sharp editorial geometry, tactile spring-press, and primary accent rationed strictly to Share
+          // Open revealed Board: all controls stay quiet/secondary (no primary CTA)
           for (const control of [share, privateToggle, actionItems, more]) {
             expect(control).toHaveClass('rounded-sm', 'spring-press');
           }
-          expect(share).toHaveAttribute('data-cta-emphasis', 'primary');
-          expect(share).toHaveClass('bg-accent');
-          expect(privateToggle).not.toHaveClass('bg-accent');
-
-          // Toggling Private Mode ON shifts primary accent strictly to Reveal All and yields Share
-          fireEvent.click(privateToggle);
-          await flushPromises();
-
-          const revealAll = view.getByRole('button', { name: 'Reveal All' });
-          expect(revealAll).toHaveAttribute('data-cta-emphasis', 'primary');
-          expect(revealAll).toHaveClass('bg-accent');
           expect(share).toHaveAttribute('data-cta-emphasis', 'secondary');
           expect(share).not.toHaveClass('bg-accent');
+          expect(privateToggle).toHaveAttribute('data-cta-emphasis', 'secondary');
+          expect(view.container.querySelectorAll('[data-cta-emphasis="primary"]')).toHaveLength(0);
+
+          // Private Mode, not all ready, !myReady: I’m ready is the sole primary CTA
+          sendState({
+            ...baseBoard,
+            version: 2,
+            isBlurred: true,
+            facilitation: { ...baseBoard.facilitation, myReady: false, readyCount: 1 },
+          }, 2);
+          const readyToggle = view.getByRole('button', { name: 'I’m ready' });
+          const revealAll = view.getByRole('button', { name: 'Reveal All' });
+          expect(readyToggle).toHaveAttribute('data-cta-emphasis', 'primary');
+          expect(readyToggle).toHaveClass('bg-accent');
+          expect(revealAll).toHaveAttribute('data-cta-emphasis', 'secondary');
+          expect(revealAll).not.toHaveClass('bg-accent');
+          expect(share).toHaveAttribute('data-cta-emphasis', 'secondary');
+          expect(view.container.querySelectorAll('[data-cta-emphasis="primary"]')).toHaveLength(1);
+
+          // Private Mode, myReady === true, still waiting on peer: no primary CTA, Check icon rendered
+          sendState({
+            ...baseBoard,
+            version: 3,
+            isBlurred: true,
+            facilitation: { ...baseBoard.facilitation, myReady: true, readyCount: 1 },
+          }, 2);
+          expect(readyToggle).toHaveAttribute('aria-pressed', 'true');
+          expect(readyToggle.querySelector('svg')).not.toBeNull();
+          expect(readyToggle).toHaveAttribute('data-cta-emphasis', 'secondary');
+          expect(revealAll).toHaveAttribute('data-cta-emphasis', 'secondary');
+          expect(view.container.querySelectorAll('[data-cta-emphasis="primary"]')).toHaveLength(0);
+
+          // Private Mode, everyone ready (readyCount >= onlineCount): Reveal All takes sole primary emphasis
+          sendState({
+            ...baseBoard,
+            version: 4,
+            isBlurred: true,
+            facilitation: { ...baseBoard.facilitation, myReady: false, readyCount: 2 },
+          }, 2);
+          expect(revealAll).toHaveAttribute('data-cta-emphasis', 'primary');
+          expect(revealAll).toHaveClass('bg-accent');
+          expect(readyToggle).toHaveAttribute('data-cta-emphasis', 'secondary');
+          expect(readyToggle.querySelector('svg')).toBeNull();
+          expect(share).toHaveAttribute('data-cta-emphasis', 'secondary');
+          expect(view.container.querySelectorAll('[data-cta-emphasis="primary"]')).toHaveLength(1);
 
           // Private Mode status stays inline without appending a wrapping basis-full paragraph
           const statusGroup = view.getByRole('group', { name: 'Board status' });
@@ -5083,11 +5141,204 @@ describe('<BoardWorkspace />', () => {
           expect(
             within(statusGroup).getByText('Private Mode').closest('[title]'),
           ).toHaveAttribute('title', 'Only you can read your Cards until they’re revealed.');
+
+          // Blind Voting (revealed): I’m ready is primary until pressed, then secondary
+          sendState({
+            ...baseBoard,
+            version: 5,
+            isBlurred: false,
+            blindVoting: true,
+            facilitation: { ...baseBoard.facilitation, myReady: false, readyCount: 2 },
+          }, 2);
+          expect(view.getByRole('button', { name: 'I’m ready' })).toHaveAttribute('data-cta-emphasis', 'primary');
+          expect(view.getByRole('button', { name: 'Private Mode' })).toHaveAttribute('data-cta-emphasis', 'secondary');
+
+          sendState({
+            ...baseBoard,
+            version: 6,
+            isBlurred: false,
+            blindVoting: true,
+            facilitation: { ...baseBoard.facilitation, myReady: true, readyCount: 2 },
+          }, 2);
+          expect(view.getByRole('button', { name: 'I’m ready' })).toHaveAttribute('data-cta-emphasis', 'secondary');
+          expect(view.container.querySelectorAll('[data-cta-emphasis="primary"]')).toHaveLength(0);
+
+          // Locked Board: I’m ready and idle Countdown Timer hidden, all remaining actions secondary
+          sendState({
+            ...baseBoard,
+            version: 7,
+            isBlurred: true,
+            isLocked: true,
+            facilitation: { ...baseBoard.facilitation, myReady: false, readyCount: 2 },
+          }, 2);
+          expect(view.queryByRole('button', { name: 'I’m ready' })).toBeNull();
+          expect(view.queryByRole('button', { name: /Countdown Timer/ })).toBeNull();
+          expect(view.container.querySelectorAll('[data-cta-emphasis="primary"]')).toHaveLength(0);
         } finally {
           view.unmount();
         }
+
+        // Participant in Blind Voting (revealed): I’m ready is primary until pressed
+        const blindParticipant = makeBoardView({
+          isFacilitator: false,
+          isBlurred: false,
+          blindVoting: true,
+          facilitation: { spotlight: null, myReady: false, readyCount: null },
+        });
+        const participantView = render(() => (
+          <BoardWorkspace board={blindParticipant} boardId={blindParticipant.id} dispatchCommand={dispatchCommand} />
+        ));
+        try {
+          flush();
+          expect(participantView.getByRole('button', { name: 'I’m ready' })).toHaveAttribute('data-cta-emphasis', 'primary');
+          expect(participantView.container.querySelectorAll('[data-cta-emphasis="primary"]')).toHaveLength(1);
+        } finally {
+          participantView.unmount();
+          vi.unstubAllGlobals();
+        }
       },
       { scenario: 'header-accent-rationing-and-zero-cls-private-mode' },
+    );
+    expectNoDiagnostics(artifact);
+  });
+
+  it('consolidates Facilitator presence and anonymous readiness in a popover while hiding readiness from Participants', async () => {
+    const streams: EventTarget[] = [];
+    vi.stubGlobal('EventSource', class extends EventTarget {
+      constructor() {
+        super();
+        streams.push(this);
+      }
+      close() {}
+    });
+
+    const facilitatorBoard = makeBoardView({
+      isFacilitator: true,
+      isBlurred: true,
+      facilitation: { spotlight: null, myReady: false, readyCount: 0 },
+    });
+    const dispatch: BoardCommandDispatcher = vi.fn(async (_boardId, command): Promise<BoardMutationResponse> => {
+      if (command.type === 'ready:reset') {
+        const next: BoardViewDTO = {
+          ...facilitatorBoard,
+          version: 5,
+          facilitation: { spotlight: null, myReady: false, readyCount: 0 },
+        };
+        return {
+          ok: true,
+          version: 5,
+          events: [{ type: 'board:snapshot', version: 5, serverNow: Date.now(), board: next }],
+        };
+      }
+      return {
+        ok: true,
+        version: 2,
+        events: [{ type: 'board:snapshot', version: 2, serverNow: Date.now(), board: facilitatorBoard }],
+      };
+    });
+
+    const { artifact } = await captureArtifact(
+      async () => {
+        const view = render(() => (
+          <BoardWorkspace board={facilitatorBoard} boardId={facilitatorBoard.id} dispatchCommand={dispatch} />
+        ));
+        try {
+          flush();
+          const send = (streamIndex: number, message: BoardLiveMessage) => {
+            streams[streamIndex].dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
+            flush();
+          };
+
+          // Before live snapshot, falls back to "0 ready" and keeps a persistent sr-only status live region
+          const trigger = view.getByRole('button', { name: '0 ready' });
+          expect(trigger).toHaveAttribute('data-board-readiness-trigger', '');
+          const liveStatus = within(view.getByRole('group', { name: 'Board status' })).getByRole('status');
+          expect(liveStatus).toHaveTextContent('Reconnecting…. 0 ready.');
+          fireEvent.click(trigger);
+          flush();
+          const popover = view.getByRole('dialog', { name: 'Team readiness' });
+          expect(within(popover).getByRole('button', { name: 'Reset readiness' })).toHaveAttribute('aria-disabled', 'true');
+          fireEvent.keyDown(popover, { key: 'Escape' });
+          flush();
+
+          // Live snapshot with onlineCount >= readyCount shows "2 of 3 ready" and updates closed live region
+          send(0, {
+            type: 'board:snapshot',
+            version: 2,
+            serverNow: Date.now(),
+            board: { ...facilitatorBoard, version: 2, facilitation: { spotlight: null, myReady: true, readyCount: 2 } },
+          });
+          send(0, { type: 'presence:count', count: 3 });
+
+          const liveTrigger = view.getByRole('button', { name: '2 of 3 ready' });
+          expect(liveTrigger).toHaveAttribute('data-live', '');
+          expect(liveStatus).toHaveTextContent('3 people online. 2 ready.');
+          fireEvent.click(liveTrigger);
+          await flushPromises();
+          const openPopover = view.getByRole('dialog', { name: 'Team readiness' });
+          expect(within(openPopover).getByText('3 people online')).toBeVisible();
+          expect(within(openPopover).getByText('2 ready')).toBeVisible();
+          expect(within(openPopover).getByText(/anonymous/i)).toBeVisible();
+
+          const resetButton = within(openPopover).getByRole('button', { name: 'Reset readiness' });
+          expect(resetButton).not.toHaveAttribute('aria-disabled', 'true');
+          resetButton.focus();
+          fireEvent.click(resetButton);
+          await flushPromises();
+          expect(dispatch).toHaveBeenCalledWith(facilitatorBoard.id, { type: 'ready:reset' });
+          expect(view.getByRole('button', { name: '0 of 3 ready' })).toBeInTheDocument();
+          // focusableWhenDisabled keeps keyboard focus on Reset readiness instead of dropping to body
+          expect(resetButton).toHaveAttribute('aria-disabled', 'true');
+          expect(resetButton).toHaveFocus();
+
+          // Persisted readyCount > onlineCount (after disconnect) falls back to "{ready} ready"
+          send(0, {
+            type: 'board:snapshot',
+            version: 6,
+            serverNow: Date.now(),
+            board: { ...facilitatorBoard, version: 6, facilitation: { spotlight: null, myReady: false, readyCount: 4 } },
+          });
+          send(0, { type: 'presence:count', count: 2 });
+          expect(view.getByRole('button', { name: '4 ready' })).toBeInTheDocument();
+        } finally {
+          view.unmount();
+        }
+
+        // Participant sees live presence badge only — never readiness count, popover, or Reset readiness
+        const participantBoard = makeBoardView({
+          isFacilitator: false,
+          isBlurred: true,
+          facilitation: { spotlight: null, myReady: false, readyCount: null },
+        });
+        const participantView = render(() => (
+          <BoardWorkspace board={participantBoard} boardId={participantBoard.id} dispatchCommand={dispatch} />
+        ));
+        try {
+          flush();
+          streams[1].dispatchEvent(
+            new MessageEvent('message', {
+              data: JSON.stringify({ type: 'board:snapshot', version: 1, serverNow: Date.now(), board: participantBoard }),
+            }),
+          );
+          streams[1].dispatchEvent(
+            new MessageEvent('message', {
+              data: JSON.stringify({ type: 'presence:count', count: 3 }),
+            }),
+          );
+          flush();
+          expect(participantView.container.querySelector('[data-board-readiness-trigger]')).toBeNull();
+          expect(participantView.queryByRole('button', { name: /\d+ (of \d+ )?ready$/i })).toBeNull();
+          expect(participantView.queryByRole('button', { name: 'Reset readiness' })).toBeNull();
+          const presence = participantView.container.querySelector('.board-presence-count[data-live]');
+          expect(presence).not.toBeNull();
+          expect(presence).toHaveAttribute('role', 'status');
+          expect(participantView.getByRole('button', { name: 'I’m ready' })).toHaveAttribute('data-cta-emphasis', 'primary');
+        } finally {
+          participantView.unmount();
+          vi.unstubAllGlobals();
+        }
+      },
+      { scenario: 'consolidated-presence-readiness-popover' },
     );
     expectNoDiagnostics(artifact);
   });
@@ -5535,7 +5786,7 @@ describe('<BoardWorkspace />', () => {
     expect(cardScope.getByRole('alert')).toHaveTextContent('Action Item flag rejected by Board Lock.');
   });
 
-  it('surfaces compact facilitation signals in the sticky desktop and mobile strips once the masthead scrolls out of view', () => {
+  it('sticks a single Session Strip on scroll without duplicating facilitation controls and stays non-sticky for idle Participants', () => {
     let observerCallback: IntersectionObserverCallback | undefined;
     const disconnect = vi.fn();
     vi.stubGlobal(
@@ -5547,6 +5798,15 @@ describe('<BoardWorkspace />', () => {
         observe() {}
         unobserve() {}
         disconnect = disconnect;
+      },
+    );
+    const resizeDisconnect = vi.fn();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect = resizeDisconnect;
       },
     );
 
@@ -5566,7 +5826,10 @@ describe('<BoardWorkspace />', () => {
     ));
     try {
       flush();
+      const strip = view.container.querySelector('[data-board-session-strip]') as HTMLElement;
       const filterRegion = view.getByRole('region', { name: 'Search, filter, and sort Board' });
+      expect(strip).toHaveAttribute('data-sticky', '');
+      expect(strip).not.toHaveAttribute('data-stuck');
       expect(filterRegion).not.toHaveAttribute('data-stuck');
       expect(view.container.querySelector('[data-sticky-facilitation="desktop"]')).toBeNull();
       expect(view.container.querySelector('[data-sticky-facilitation="mobile"]')).toBeNull();
@@ -5580,17 +5843,13 @@ describe('<BoardWorkspace />', () => {
       );
       flush();
 
-      expect(filterRegion).toHaveAttribute('data-stuck', '');
-      const desktopSticky = view.container.querySelector('[data-sticky-facilitation="desktop"]') as HTMLElement;
-      expect(desktopSticky).not.toBeNull();
-      expect(within(desktopSticky).getByText('01:30')).toBeInTheDocument();
-      expect(within(desktopSticky).getByText('3/5 votes')).toBeInTheDocument();
-      expect(within(desktopSticky).getByRole('button', { name: 'Reveal All' })).toBeInTheDocument();
-
-      const mobileSticky = view.container.querySelector('[data-sticky-facilitation="mobile"]') as HTMLElement;
-      expect(mobileSticky).not.toBeNull();
-      expect(within(mobileSticky).getByText('01:30')).toBeInTheDocument();
-      expect(within(mobileSticky).getByText('3/5 votes')).toBeInTheDocument();
+      expect(strip).toHaveAttribute('data-stuck', '');
+      expect(filterRegion).not.toHaveAttribute('data-stuck');
+      expect(view.getAllByRole('button', { name: 'Reveal All' })).toHaveLength(1);
+      expect(within(strip).getByText('01:30')).toBeInTheDocument();
+      expect(within(strip).getByText('3 / 5 votes left')).toBeInTheDocument();
+      expect(view.container.querySelector('[data-sticky-facilitation="desktop"]')).toBeNull();
+      expect(view.container.querySelector('[data-sticky-facilitation="mobile"]')).toBeNull();
 
       observerCallback?.(
         [{
@@ -5600,13 +5859,183 @@ describe('<BoardWorkspace />', () => {
         {} as IntersectionObserver,
       );
       flush();
-      expect(filterRegion).not.toHaveAttribute('data-stuck');
-      expect(view.container.querySelector('[data-sticky-facilitation="desktop"]')).toBeNull();
-      expect(view.container.querySelector('[data-sticky-facilitation="mobile"]')).toBeNull();
+      expect(strip).not.toHaveAttribute('data-stuck');
+    } finally {
+      view.unmount();
+    }
+    expect(disconnect).toHaveBeenCalled();
+    expect(resizeDisconnect).toHaveBeenCalled();
+
+    // Participant on an open unlocked Board with no timer, vote limit, or active modes gets non-sticky flow
+    const idleParticipantBoard = makeBoardView({
+      isFacilitator: false,
+      isBlurred: false,
+      blindVoting: false,
+      isLocked: false,
+      voteLimit: null,
+      timer: { endsAt: null, remainingMs: null, durationMs: null },
+    });
+    const participantView = render(() => (
+      <BoardWorkspace
+        board={idleParticipantBoard}
+        boardId={idleParticipantBoard.id}
+        dispatchCommand={createFakeBoardDispatcher(idleParticipantBoard).dispatchCommand}
+      />
+    ));
+    try {
+      flush();
+      const participantStrip = participantView.container.querySelector('[data-board-session-strip]') as HTMLElement;
+      expect(participantStrip).not.toHaveAttribute('data-sticky');
+      expect(participantView.container.querySelector('.board-workspace')).toHaveStyle({
+        '--board-session-strip-height': '0px',
+      });
+    } finally {
+      participantView.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('guards stale Copy as Markdown attempts across menu reopens and shows clipboard error feedback', async () => {
+    let resolveFirst!: () => void;
+    let rejectSecond!: (err: Error) => void;
+    const writeText = vi
+      .fn<() => Promise<void>>()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => { resolveFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { rejectSecond = reject; }));
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const board = makeBoardView({ isFacilitator: true, cards: [makeCard()] });
+    const view = render(() => (
+      <>
+        <BoardWorkspace board={board} boardId={board.id} homeHref="/" />
+        <ToastRegion />
+      </>
+    ));
+    try {
+      flush();
+      const more = view.getByRole('button', { name: 'More board actions' });
+
+      fireEvent.click(more);
+      flush();
+      fireEvent.click(within(view.getByRole('menu', { name: 'More board actions' })).getByRole('menuitem', { name: 'Copy as Markdown' }));
+      flush();
+
+      // Reopen menu while first clipboard write is still pending and start a second attempt
+      fireEvent.click(more);
+      flush();
+      fireEvent.click(within(view.getByRole('menu', { name: 'More board actions' })).getByRole('menuitem', { name: 'Copy as Markdown' }));
+      flush();
+
+      // Second attempt fails; then slow first attempt resolves and must NOT overwrite the error toast
+      rejectSecond(new Error('Clipboard blocked'));
+      await flushPromises();
+      expect(view.getByText('Could not copy Markdown. Try again.', { selector: '[data-slot="toast-region"] *' })).toBeVisible();
+
+      resolveFirst();
+      await flushPromises();
+      expect(view.getByText('Could not copy Markdown. Try again.', { selector: '[data-slot="toast-region"] *' })).toBeVisible();
+      expect(view.queryByText('Markdown copied.')).toBeNull();
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it('reports a pending download failure even when Copy as Markdown runs in between', async () => {
+    let rejectDownload!: (err: Error) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((_resolve, reject) => {
+      rejectDownload = reject;
+    })));
+    const writeText = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const board = makeBoardView({ isFacilitator: true, cards: [makeCard()] });
+    const view = render(() => (
+      <>
+        <BoardWorkspace board={board} boardId={board.id} homeHref="/" />
+        <ToastRegion />
+      </>
+    ));
+    try {
+      flush();
+      const more = view.getByRole('button', { name: 'More board actions' });
+
+      fireEvent.click(more);
+      flush();
+      fireEvent.click(within(view.getByRole('menu', { name: 'More board actions' })).getByRole('menuitem', { name: /Download CSV/i }));
+      flush();
+
+      // Start Copy as Markdown while the CSV download is still pending
+      fireEvent.click(more);
+      flush();
+      fireEvent.click(within(view.getByRole('menu', { name: 'More board actions' })).getByRole('menuitem', { name: 'Copy as Markdown' }));
+      await flushPromises();
+      expect(view.getByText('Markdown copied.', { selector: '[data-slot="toast-region"] *' })).toBeVisible();
+
+      // The pending download fails and must still update its own toast instead of being suppressed
+      rejectDownload(new Error('Network down'));
+      await flushPromises();
+      expect(view.getByText('Could not download CSV. Try again.', { selector: '[data-slot="toast-region"] *' })).toBeVisible();
     } finally {
       view.unmount();
       vi.unstubAllGlobals();
     }
-    expect(disconnect).toHaveBeenCalled();
+  });
+
+  it('keeps the Sticky Session Strip mounted during Spotlight Mode and scrolls search into view on /', () => {
+    const card = makeCard({ id: 'card_spot', content: 'Discuss CI speed' });
+    const spotlightBoard = makeBoardView({
+      isFacilitator: true,
+      isBlurred: false,
+      cards: [card],
+      facilitation: {
+        spotlight: card.id,
+        myReady: false,
+        readyCount: null,
+      },
+    });
+    const spotlightView = render(() => (
+      <BoardWorkspace
+        board={spotlightBoard}
+        boardId={spotlightBoard.id}
+        dispatchCommand={createFakeBoardDispatcher(spotlightBoard).dispatchCommand}
+      />
+    ));
+    try {
+      flush();
+      expect(spotlightView.queryByRole('region', { name: 'Search, filter, and sort Board' })).toBeNull();
+      const strip = spotlightView.container.querySelector('[data-board-session-strip]') as HTMLElement;
+      expect(strip).not.toBeNull();
+      expect(strip).toHaveAttribute('data-sticky', '');
+      expect(within(strip).getByRole('button', { name: 'Countdown Timer' })).toBeInTheDocument();
+    } finally {
+      spotlightView.unmount();
+    }
+
+    const normalBoard = makeBoardView({ isFacilitator: true, cards: [card] });
+    const normalView = render(() => (
+      <BoardWorkspace
+        board={normalBoard}
+        boardId={normalBoard.id}
+        dispatchCommand={createFakeBoardDispatcher(normalBoard).dispatchCommand}
+      />
+    ));
+    try {
+      flush();
+      const search = normalView.getByRole('searchbox');
+      const scrollSpy = vi.fn();
+      search.scrollIntoView = scrollSpy;
+      fireEvent.keyDown(document.body, { key: '/' });
+      flush();
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest' });
+      expect(search).toHaveFocus();
+    } finally {
+      normalView.unmount();
+    }
   });
 });
