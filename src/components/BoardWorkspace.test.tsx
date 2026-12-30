@@ -1,5 +1,6 @@
 import { captureArtifact, expectNoDiagnostics } from '@solidjs/diagnostics';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
+import { settle } from '@ui-sdk/core/testing';
 import { createAgent } from '@ui-sdk/solid/agent';
 import { ToastRegion, toast } from '@ui-sdk/solid/toast';
 import { shortcuts } from '@ui-sdk/solid/shortcuts';
@@ -534,6 +535,7 @@ describe('<BoardWorkspace />', () => {
 
     const trigger = view.getByRole('button', { name: 'Open Card details' });
     fireEvent.click(trigger);
+    await settle();
     flush();
     const drawer = within(view.getByRole('dialog', { name: 'Card details' }));
     const picker = drawer.getByRole('button', { name: 'Add reaction' });
@@ -543,6 +545,7 @@ describe('<BoardWorkspace />', () => {
       .getByRole('button', { name: '🎉' });
     choice.focus();
     fireEvent.keyDown(choice, { key: 'Escape' });
+    await settle();
     flush();
     expect(drawer.queryByRole('group', { name: 'Choose a reaction' })).toBeNull();
     expect(picker).toHaveFocus();
@@ -559,6 +562,7 @@ describe('<BoardWorkspace />', () => {
     expect(dispatchCommand).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ type: 'card:set-action' }));
 
     fireEvent.keyDown(picker, { key: 'Escape' });
+    await settle();
     flush();
     expect(view.queryByRole('dialog', { name: 'Card details' })).toBeNull();
     expect(trigger).toHaveFocus();
@@ -687,6 +691,7 @@ describe('<BoardWorkspace />', () => {
         });
 
         fireEvent.keyDown(document, { key: 'Escape' });
+        await settle();
         flush();
         expect(view.queryByRole('dialog')).not.toBeInTheDocument();
       } finally {
@@ -1015,6 +1020,7 @@ describe('<BoardWorkspace />', () => {
       expect(writeText).toHaveBeenLastCalledWith(participantUrl);
 
       fireEvent.keyDown(copy, { key: 'Escape' });
+      await settle();
       flush();
       expect(view.queryByRole('dialog', { name: 'Share Board' })).toBeNull();
       expect(share).toHaveFocus();
@@ -1290,6 +1296,7 @@ describe('<BoardWorkspace />', () => {
     expect(teammateMenu.getAllByRole('menuitem').map((item) => item.textContent?.trim()))
       .toEqual(['Move to…', 'Flag as Action Item']);
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await settle();
     flush();
     expect(teammate.queryByRole('menu')).toBeNull();
     expect(teammate.getByRole('button', { name: 'Card actions' })).toHaveFocus();
@@ -1441,6 +1448,7 @@ describe('<BoardWorkspace />', () => {
 
     // Escape from the root menu closes everything and restores the trigger.
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await settle();
     flush();
     expect(card.queryByRole('menu')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
@@ -2334,6 +2342,7 @@ describe('<BoardWorkspace />', () => {
     // jsdom still focuses hidden elements, so simulate it being unavailable.
     entry.remove();
     fireEvent.click(close);
+    await settle();
     flush();
 
     expect(view.queryByRole('dialog', { name: 'Action Items' })).toBeNull();
@@ -2353,6 +2362,7 @@ describe('<BoardWorkspace />', () => {
     await waitFor(() => expect(close).toHaveFocus());
     opener.parentElement!.style.display = 'none';
     fireEvent.click(close);
+    await settle();
     flush();
     expect(view.getByRole('button', { name: 'Action Items 0 open' })).toHaveFocus();
   });
@@ -2614,7 +2624,7 @@ describe('<BoardWorkspace />', () => {
     const board = makeBoardView({ cards: [ownCard], isFacilitator: true });
     const { dispatchCommand } = createFakeBoardDispatcher(board);
 
-    const { artifact } = await captureArtifact(() => {
+    const { artifact } = await captureArtifact(async () => {
       const view = render(() => <BoardWorkspace board={board} boardId={board.id} dispatchCommand={dispatchCommand} />);
       flush();
       const card = within(view.getByText(ownCard.content).closest('article')!);
@@ -2631,6 +2641,7 @@ describe('<BoardWorkspace />', () => {
       // open; a real browser focuses the first item. Focus it directly.
       edit.focus();
       fireEvent.keyDown(edit, { key: 'Escape' });
+      await settle();
       flush();
       expect(card.queryByRole('menu')).not.toBeInTheDocument();
       expect(trigger).toHaveFocus();
@@ -2638,6 +2649,7 @@ describe('<BoardWorkspace />', () => {
       fireEvent.click(trigger);
       flush();
       fireEvent.pointerDown(view.getByRole('region', { name: 'Went Well' }));
+      await settle();
       flush();
       expect(card.queryByRole('menu')).not.toBeInTheDocument();
     }, { scenario: 'card-actions-popup' });
@@ -3534,6 +3546,7 @@ describe('<BoardWorkspace />', () => {
           // Escape belongs to the drawer itself: no board-level Escape registration fights it.
           expect(shortcuts.list().map((entry) => entry.keys)).toEqual(['a']);
           fireEvent.keyDown(document.body, { key: 'Escape' });
+          await settle();
           flush();
           expect(view.queryByRole('dialog', { name: 'Action Items' })).not.toBeInTheDocument();
 
@@ -3551,6 +3564,7 @@ describe('<BoardWorkspace />', () => {
           expect(view.queryByRole('dialog', { name: 'Countdown Timer' })).not.toBeInTheDocument();
           // Pressing "A" again toggles Action Items Drawer closed
           fireEvent.keyDown(document.body, { key: 'a' });
+          await settle();
           flush();
           expect(view.queryByRole('dialog', { name: 'Action Items' })).not.toBeInTheDocument();
 
@@ -3559,6 +3573,7 @@ describe('<BoardWorkspace />', () => {
           flush();
           expect(view.getByRole('dialog', { name: 'Countdown Timer' })).toBeInTheDocument();
           fireEvent.keyDown(document.body, { key: 't' });
+          await settle();
           flush();
           expect(view.queryByRole('dialog', { name: 'Countdown Timer' })).not.toBeInTheDocument();
 
@@ -3575,6 +3590,7 @@ describe('<BoardWorkspace />', () => {
           flush();
           expect(view.getByRole('dialog', { name: 'Share Board' })).toBeInTheDocument();
           fireEvent.keyDown(document, { key: 'Escape' });
+          await settle();
           flush();
           expect(view.queryByRole('dialog', { name: 'Share Board' })).not.toBeInTheDocument();
 
@@ -3583,6 +3599,7 @@ describe('<BoardWorkspace />', () => {
           flush();
           expect(within(wentWell).getByRole('menu', { name: 'Options for Went Well' })).toBeInTheDocument();
           fireEvent.keyDown(document, { key: 'Escape' });
+          await settle();
           flush();
           expect(within(wentWell).queryByRole('menu', { name: 'Options for Went Well' })).not.toBeInTheDocument();
         } finally {
@@ -3815,7 +3832,7 @@ describe('<BoardWorkspace />', () => {
     })));
   }
 
-  it('keeps Reveal All in the mobile toolbar and moves Private Mode into More after revealing', async () => {
+  it('keeps both privacy actions on one mobile toolbar button', async () => {
     stubMobileBoard();
     try {
       const board = makeBoardView({ isFacilitator: true, isBlurred: true });
@@ -3851,10 +3868,11 @@ describe('<BoardWorkspace />', () => {
       fireEvent.click(reveal);
       await flushPromises();
       expect(dispatchCommand).toHaveBeenCalledWith(board.id, { type: 'board:set-private-mode', isBlurred: false });
-      expect(controls.getByRole('button', { name: 'Private Mode' })).toHaveClass('hidden', 'sm:inline-flex');
+      expect(controls.getByRole('button', { name: 'Private Mode' })).toBe(reveal);
+      expect(reveal).not.toHaveClass('hidden');
       fireEvent.click(more);
       flush();
-      expect(view.getByRole('menuitem', { name: 'Private Mode' })).toBeVisible();
+      expect(view.queryByRole('menuitem', { name: 'Private Mode' })).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -3882,7 +3900,7 @@ describe('<BoardWorkspace />', () => {
       fireEvent.click(view.getByRole('button', { name: 'More board actions' }));
       flush();
       const menu = within(view.getByRole('menu', { name: 'More board actions' }));
-      expect(menu.getByRole('menuitem', { name: 'Private Mode' })).toBeInTheDocument();
+      expect(menu.queryByRole('menuitem', { name: 'Private Mode' })).toBeNull();
       expect(menu.getByRole('menuitem', { name: 'Rename Board' })).toBeInTheDocument();
       expect(menu.getByRole('menuitem', { name: 'Add column' })).toBeInTheDocument();
       expect(menu.queryByRole('menuitem', { name: /Action Items/ })).toBeNull();
@@ -3899,7 +3917,7 @@ describe('<BoardWorkspace />', () => {
     });
     const { dispatchCommand } = createFakeBoardDispatcher(board);
     const { artifact } = await captureArtifact(
-      () => {
+      async () => {
         const view = render(() => (
           <BoardWorkspace board={board} boardId={board.id} dispatchCommand={dispatchCommand} />
         ));
@@ -3931,6 +3949,7 @@ describe('<BoardWorkspace />', () => {
           expect(withinMenu.getByRole('menuitem', { name: /Download Markdown/i })).toHaveFocus();
 
           fireEvent.keyDown(document, { key: 'Escape' });
+          await settle();
           flush();
 
           expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -4767,6 +4786,7 @@ describe('<BoardWorkspace />', () => {
 
           // Pressing Escape closes the overlay cleanly
           fireEvent.keyDown(document, { key: 'Escape' });
+          await settle();
           flush();
           expect(view.queryByRole('dialog', { name: 'Add a Column' })).not.toBeInTheDocument();
 
@@ -4860,6 +4880,7 @@ describe('<BoardWorkspace />', () => {
           expect(within(menu).getByRole('menuitemradio', { name: 'Accent Slate' })).toHaveFocus();
 
           fireEvent.keyDown(document, { key: 'Escape' });
+          await settle();
           flush();
           expect(within(wentWell).queryByRole('menu', { name: 'Options for Went Well' })).not.toBeInTheDocument();
 
@@ -6140,6 +6161,7 @@ describe('<BoardWorkspace />', () => {
         expect(bgBoard.querySelector('[data-card-id="card_1"]')).not.toHaveAttribute('data-spotlight-active');
 
         fireEvent.click(within(stage).getByRole('button', { name: 'Browse board' }));
+        await settle();
         flush();
         expect(view.queryByRole('dialog', { name: 'Spotlight' })).toBeNull();
         expect(bgBoard).not.toHaveAttribute('data-spotlight-dimmed');
@@ -6156,6 +6178,7 @@ describe('<BoardWorkspace />', () => {
         fireEvent.input(searchInput, { target: { value: 'Clear PR' } });
         flush();
         fireEvent.click(within(view.getByRole('region', { name: 'Spotlight' })).getByRole('button', { name: 'Return to spotlight' }));
+        await settle();
         flush();
         expect(view.queryByRole('dialog', { name: 'Card details' })).toBeNull();
         const reopenedStage = view.getByRole('dialog', { name: 'Spotlight' });
@@ -6256,6 +6279,7 @@ describe('<BoardWorkspace />', () => {
             ],
           });
         }
+        await settle();
         flush();
 
         expect(view.queryByRole('dialog', { name: 'Spotlight' })).toBeNull();
