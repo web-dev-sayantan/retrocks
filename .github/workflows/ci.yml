@@ -38,6 +38,11 @@ jobs:
         env:
           SESSION_SECRET: ci-only-session-secret-for-production-builds
           DATABASE_URL: ':memory:'
+      - name: Validate Cloudflare deploy bundle
+        if: matrix.target == 'Cloudflare'
+        env:
+          CF_SEND_TELEMETRY: 'false'
+        run: pnpm exec cf deploy --prebuilt --dry-run
       - name: Lint and run Vitest
         if: matrix.target == 'Node'
         env:

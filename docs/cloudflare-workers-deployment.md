@@ -1,22 +1,25 @@
 # Deploying Retrocks to Cloudflare Workers
 
-Retrocks is configured to run natively on **Cloudflare Workers** (`workerd`) using `@cloudflare/vite-plugin`, SQLite-backed Durable Objects, Workers Static Assets, and the Workers Rate Limiting API.
+Retrocks is configured to run natively on **Cloudflare Workers** (`workerd`) using `@cloudflare/vite-plugin` v2, `cloudflare.config.ts`, the Cloudflare CLI (`cf`), SQLite-backed Durable Objects, Workers Static Assets, and the Workers Rate Limiting API.
 
 ## Architecture Overview
 
 | Component | Configuration | Purpose |
 | --- | --- | --- |
-| **Worker Entry** | `src/worker.ts` (`main` in `wrangler.jsonc`) | Wraps Solid's `virtual:solid-ssr-handler`, binds `env` via `AsyncLocalStorage`, and intercepts WebSocket upgrades for `/api/boards/:id/live` and `/api/poker/:id/live`. |
-| **Static Assets** | `dist/client` (`ASSETS` binding) | Serves hashed client bundles and public assets at the edge. |
-| **Durable Objects** | `BOARD_ROOM` (`BoardRoom`), `POINTING_POKER_ROOM` (`PointingPokerRoom`) | SQLite-backed Durable Objects (`migrations` `v1` and `v2`) storing board/poker state and managing live WebSocket rooms. |
-| **Rate Limiter** | `BOARD_CREATE_LIMITER` (`namespace_id: "1001"`) | Limits board/poker creation to 10 requests per 60 seconds per hashed client IP. |
-| **Node Compatibility** | `compatibility_flags: ["nodejs_compat"]`, `compatibility_date: "2026-08-11"` | Provides `node:async_hooks` for per-request context and exposes Worker secrets/vars via `process.env`. |
+| **Worker Entry** | `src/worker.ts` (`entrypoint` in `cloudflare.config.ts`) | Wraps Solid's `virtual:solid-ssr-handler`, binds `env` via `AsyncLocalStorage`, and intercepts WebSocket upgrades for `/api/boards/:id/live` and `/api/poker/:id/live`. |
+| **Static Assets** | `.cloudflare/output/v1/` (`ASSETS` via `bindings.assets()`) | Serves hashed client bundles and public assets at the edge. Separate from Node builds in `dist/`. |
+| **Durable Objects** | `BOARD_ROOM` (`BoardRoom`), `POINTING_POKER_ROOM` (`PointingPokerRoom`) | SQLite-backed Durable Objects declared via `exports.durableObject({ storage: 'sqlite' })` and bound via `bindings.durableObject(...)`. |
+| **Rate Limiter** | `BOARD_CREATE_LIMITER` (`namespace: '1001'`, `limit: 10`, `period: 60`) | Limits board/poker creation to 10 requests per 60 seconds per hashed client IP via `bindings.rateLimit(...)`. |
+| **Session Secret** | `SESSION_SECRET` (`bindings.secret()`) | Declares the required runtime secret binding; the value stays out-of-band in `.dev.vars`/`.env` locally and as a Cloudflare Worker secret in production. |
+| **Node Compatibility** | `compatibilityFlags: ['nodejs_compat']`, `compatibilityDate: '2026-08-11'` | Provides `node:async_hooks` for per-request context and exposes Worker secrets/vars via `process.env`. |
+
+`cloudflare.config.ts` replaces the legacy `wrangler.jsonc` file and uses `defineConfig`, `bindings`, and `exports` from `cf/config`.
 
 ## Prerequisites
 
 - **Node.js** and **pnpm** installed locally.
 - A **Cloudflare account** with Workers enabled.
-- **Wrangler** (already included in `devDependencies` — invoke via `pnpm exec wrangler`).
+- **Cloudflare CLI (`cf`)** (already included in `devDependencies` — invoke via `pnpm exec cf`).
 
 ## Environment Variables & Secrets
 
@@ -39,7 +42,7 @@ openssl rand -base64 32
 
 Before deploying, verify the production build locally against `workerd`:
 
-1. Create a `.dev.vars` file at the repo root (git-ignored) with your local secret:
+1. Create a `.dev.vars` file at the repo root (git-ignored) with your local secret (`@cloudflare/vite-plugin` v2 also supports `.env` and `.env.local`):
 
    ```ini
    SESSION_SECRET=replace-with-32-plus-char-random-secret
@@ -51,36 +54,52 @@ Before deploying, verify the production build locally against `workerd`:
    pnpm dev
    ```
 
+   You can also invoke this via `pnpm exec cf dev`.
+
 3. Build and preview the production bundle in `workerd`:
 
    ```bash
    pnpm build
-   pnpm exec wrangler dev
+   pnpm serve
    ```
+
+   `pnpm build` (or `pnpm exec cf build`) writes the Worker and static assets to `.cloudflare/output/v1/`, so Cloudflare builds and standalone Node builds in `dist/` no longer collide. `pnpm serve` runs `vite preview` against that production bundle in `workerd`.
 
 ## First-Time Deployment
 
-1. **Authenticate Wrangler** with your Cloudflare account:
+1. **Authenticate `cf`** with your Cloudflare account (`cf` maintains its own credentials separate from Wrangler):
 
    ```bash
-   pnpm exec wrangler login
+   pnpm exec cf auth login
+   pnpm exec cf auth whoami
    ```
 
-2. **Set the production `SESSION_SECRET`** as a Worker secret:
+2. **Set the production `SESSION_SECRET`** as a Worker secret. Avoid passing raw secrets on a shared shell command line — prefer setting it in the Cloudflare Dashboard (**Workers & Pages → retrocks → Settings → Variables and Secrets**), uploading via `--secrets-file` on `cf deploy`, or using `cf workers secrets update` without leaving the value in shell history:
 
    ```bash
-   pnpm exec wrangler secret put SESSION_SECRET
+   pnpm exec cf workers secrets update SESSION_SECRET --worker retrocks --text "<value>"
    ```
 
-   Paste the value generated by `openssl rand -base64 32` when prompted.
+   To verify configured secret names (without revealing values):
 
-3. **Build and deploy to Cloudflare Workers**:
+   ```bash
+   pnpm exec cf workers secrets list --worker retrocks
+   ```
+
+3. **Dry-run (optional)** to build and run deployment checks without uploading:
+
+   ```bash
+   pnpm build
+   pnpm exec cf deploy --prebuilt --dry-run
+   ```
+
+4. **Build and deploy to Cloudflare Workers**:
 
    ```bash
    pnpm deploy
    ```
 
-   This builds the client and Worker bundles and regenerates `dist/server/wrangler.json` before Wrangler runs. Use this command after a standalone Node build too, since both builds write to `dist`.
+   `pnpm deploy` runs `pnpm build && pnpm exec cf deploy --prebuilt`, deploying the prebuilt output from `.cloudflare/output/v1/`.
 
    To customize the app name, set `VITE_APP_NAME` on the deploy command:
 
@@ -88,64 +107,38 @@ Before deploying, verify the production build locally against `workerd`:
    VITE_APP_NAME="My Retrocks" pnpm deploy
    ```
 
-   On the first deploy, Wrangler automatically applies the SQLite Durable Object migrations (`v1` for `BoardRoom`, `v2` for `PointingPokerRoom`) defined in `wrangler.jsonc`.
+   On the first deploy, `cf` automatically provisions the SQLite-backed Durable Objects (`BoardRoom` and `PointingPokerRoom`) declared in `cloudflare.config.ts` (`--provision` is enabled by default).
 
 ## Custom Domains
 
 To serve Retrocks from your own domain instead of `*.workers.dev`:
 
 1. Ensure the domain is active on your Cloudflare account.
-2. Either add a **Custom Domain** in the Cloudflare Dashboard (**Workers & Pages → retrocks → Settings → Domains & Routes**), or add a `routes` block to `wrangler.jsonc`:
+2. Either add a **Custom Domain** in the Cloudflare Dashboard (**Workers & Pages → retrocks → Settings → Domains & Routes**), or add a `domains` array to `worker` in `cloudflare.config.ts`:
 
-   ```jsonc
-   {
-     "routes": [
-       { "pattern": "retro.example.com", "custom_domain": true }
-     ]
-   }
+   ```ts
+   domains: [
+     'retro.example.com',
+     // Or with explicit flags:
+     // { hostname: 'retro.example.com', production: true, previews: true },
+   ],
    ```
 
 3. Re-run `pnpm deploy`.
 
 ## CI/CD (GitHub Actions)
 
-To deploy automatically on pushes to `main`:
+Deployments are automated with GitHub Actions:
+
+- **`.github/workflows/deploy.yml`** deploys to Cloudflare Workers on pushes to `main` and manual `workflow_dispatch` triggers.
+- **`.github/workflows/ci.yml`** runs deployment dry-runs on pull requests.
+
+To configure CI deployment on a fork or new repository:
 
 1. Create a Cloudflare API Token with **Edit Cloudflare Workers** permissions.
 2. Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as GitHub repository secrets.
-3. Add a workflow file (e.g., `.github/workflows/deploy.yml`):
 
-   ```yaml
-   name: Deploy to Cloudflare Workers
-
-   on:
-     push:
-       branches: [main]
-
-   jobs:
-     deploy:
-       runs-on: ubuntu-latest
-       steps:
-         - uses: actions/checkout@v4
-         - uses: pnpm/action-setup@v4
-         - uses: actions/setup-node@v4
-           with:
-             node-version: 22
-             cache: pnpm
-
-         - run: pnpm install --frozen-lockfile
-         - run: pnpm typecheck
-         - run: pnpm lint
-         - run: pnpm test
-
-         - name: Deploy Worker
-           run: pnpm deploy
-           env:
-             CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-             CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-   ```
-
-> **Note:** `SESSION_SECRET` is managed via `wrangler secret put` (or the Cloudflare Dashboard) and persists across deployments — it does not need to be re-uploaded on every CI run.
+> **Note:** `SESSION_SECRET` is managed via the Cloudflare Dashboard, `cf workers secrets update`, or `cf deploy --prebuilt --secrets-file`, and persists across deployments — it does not need to be re-uploaded on every CI run.
 
 ## Operations & Maintenance
 
@@ -154,11 +147,13 @@ To deploy automatically on pushes to `main`:
 `src/server/session.ts` signs cookies with the first secret in a comma-separated list and verifies against all listed secrets:
 
 1. Generate a new secret (`openssl rand -base64 32`).
-2. Update the Worker secret with `"<new_secret>,<old_secret>"`:
+2. Update the Worker secret with `"<new_secret>,<old_secret>"` via the Cloudflare Dashboard, `--secrets-file`, or:
 
    ```bash
-   pnpm exec wrangler secret put SESSION_SECRET
+   pnpm exec cf workers secrets update SESSION_SECRET --worker retrocks --text "<new_secret>,<old_secret>"
    ```
+
+   *(Avoid passing raw secrets on a shared shell command line or saving them in shell history.)*
 
 3. After existing sessions have expired (e.g., 1 week), update `SESSION_SECRET` again with only `"<new_secret>"`.
 
@@ -166,24 +161,29 @@ No rebuild is required because `SESSION_SECRET` is read at runtime.
 
 ### Live Logs
 
-Stream real-time logs and exceptions from the deployed Worker:
+Stream real-time observability events and exceptions from the deployed Worker:
 
 ```bash
-pnpm exec wrangler tail
+pnpm exec cf observability tail --worker retrocks
 ```
 
 ### Rollbacks
 
-List recent deployments and roll back to a previous version if needed:
+Inspect recent deployments and Worker versions, then route 100% of traffic back to a previous `version_id`:
 
 ```bash
-pnpm exec wrangler deployments list
-pnpm exec wrangler rollback
+pnpm exec cf workers deployments list --worker retrocks
+pnpm exec cf workers versions list --worker retrocks
+pnpm exec cf workers deployments create --worker retrocks \
+  --strategy percentage \
+  --versions '[{"version_id":"<version_id>","percentage":100}]'
 ```
+
+If rolling back across a secret change, pass `--bypass-deployment-checks`.
 
 ## Troubleshooting
 
-- **Worker fails at boot with `SESSION_SECRET` validation error**: Confirm the secret is set (`pnpm exec wrangler secret list`) and is at least 32 characters long.
+- **Worker fails at boot with `SESSION_SECRET` validation error**: Confirm the secret is set (`pnpm exec cf workers secrets list --worker retrocks`) and is at least 32 characters long.
 - **`VITE_APP_NAME` change did not take effect**: Client `VITE_*` variables are baked into the bundle at build time, not read from Worker runtime vars. Re-run `pnpm build` with the new value and redeploy.
 - **WebSocket connections failing behind a proxy**: Ensure your DNS/proxy forwards `Upgrade: websocket` headers to `/api/boards/:id/live` and `/api/poker/:id/live`. Cloudflare Custom Domains handle this automatically.
 - **Local dev hitting Node runtime instead of Cloudflare**: Make sure `RETROCKS_RUNTIME` is not set to `node` in your shell environment when running `pnpm dev` or `pnpm build`.

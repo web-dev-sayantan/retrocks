@@ -1,5 +1,6 @@
 /dist
 /data
+.cloudflare
 .wrangler
 .output
 .vercel

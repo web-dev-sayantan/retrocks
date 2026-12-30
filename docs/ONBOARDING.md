@@ -24,7 +24,7 @@ Use Node `26.14.0` and pnpm `12.25.1` to match CI. Install dependencies with `pn
 | `pnpm knip` | Unused files, exports, and dependencies check |
 | `pnpm build` | Cloudflare production build |
 | `pnpm build:node` | Standalone Node production build (`dist/server/node.js`) |
-| `pnpm deploy` | Builds and deploys to Cloudflare with Wrangler |
+| `pnpm deploy` | Builds `.cloudflare/output/v1/` and deploys to Cloudflare with `cf` (`cf deploy --prebuilt`) |
 
 CI builds each target in an isolated job. To reproduce the browser check locally with Google Chrome installed, build with `pnpm build:node` and start the production server on a free port:
 
@@ -92,7 +92,7 @@ flowchart LR
 
 | Area | Key Files | What They Own |
 | --- | --- | --- |
-| **Entry & Config** | `vite.config.ts`, `wrangler.jsonc`, `env.ts`, `src/worker.ts`, `src/middleware.ts`, `src/router.ts`, `src/server-config.ts` | Dual-runtime build, typed Standard Schema env, WS 101 bypass, CSP, filesystem routing, single-flight collector |
+| **Entry & Config** | `vite.config.ts`, `cloudflare.config.ts`, `env.ts`, `src/worker.ts`, `src/middleware.ts`, `src/router.ts`, `src/server-config.ts` | Dual-runtime build, typed Standard Schema env, WS 101 bypass, CSP, filesystem routing, single-flight collector |
 | **Retro Boards (Client)** | `src/routes/b/[id].tsx`, `src/lib/board-controller.ts`, `src/lib/board-actions.ts`, `src/lib/board-view.ts`, `src/components/BoardWorkspaceContext.tsx` | Board route preload, optimistic commands, live delta reconciliation, filtered Column views, reactive workspace context |
 | **Retro Boards (Server)** | `src/server/services/board-service.ts`, `src/server/db/schema.ts`, `src/server/db/sql-board-operations.ts`, `src/server/domain/projection.ts` | Validation, rate limits, 7-table SQLite schema, atomic mutations, allowlist DTO redaction |
 | **Pointing Poker (Client)** | `src/routes/p/[id].tsx`, `src/lib/poker-controller.ts`, `src/lib/poker-actions.ts`, `src/lib/poker-discard-policy.ts`, `src/lib/poker-deck-policy.ts` | Room phase state machine (live/closed/reopening), optimistic voting, discard confirmations |

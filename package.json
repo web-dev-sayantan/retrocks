@@ -17,14 +17,14 @@
     "typecheck": "tsc --noEmit",
     "knip": "knip",
     "prepare": "husky",
-    "deploy": "pnpm build && pnpm exec wrangler deploy"
+    "deploy": "pnpm build && pnpm exec cf deploy --prebuilt"
   },
   "lint-staged": {
     "*.{ts,tsx}": "oxlint --fix"
   },
   "license": "MIT",
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.72.4",
+    "@cloudflare/vite-plugin": "^2.2.3",
     "@cloudflare/workers-types": "^5.20261223.1",
     "@solidjs/diagnostics": "^2.0.6",
     "@solidjs/start-devtools": "^1.0.1",
@@ -33,6 +33,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@types/node": "^26.6.12",
+    "cf": "^1.4.0",
     "eslint-plugin-solid": "~0.20.1",
     "filesystem-routing": "0.5.0",
     "husky": "^9.1.7",
@@ -44,8 +45,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "vitest": "^5.1.2",
-    "wrangler": "^4.177.0"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@remix-run/cookie": "^1.0.4",
