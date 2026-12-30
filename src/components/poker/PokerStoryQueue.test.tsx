@@ -154,9 +154,10 @@ test('A Facilitator can cancel a Story switch and confirmation stays tied to the
   fireEvent.click(select);
   const dialog = await screen.findByRole('alertdialog', { name: 'Switch Stories?' });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Stay with this Story' }));
-  await waitFor(() => expect(dialog).not.toBeVisible());
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
   expect(change).not.toHaveBeenCalled();
 
+  await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled', 'true'));
   fireEvent.click(select);
   const reopened = await screen.findByRole('alertdialog', { name: 'Switch Stories?' });
   setRoom((current) => ({

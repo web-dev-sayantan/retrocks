@@ -61,7 +61,7 @@ describe('<ShareBoard />', () => {
     expect(dialog.queryByRole('region', { name: 'Co-Facilitator Link' })).toBeNull();
 
     fireEvent.keyDown(dialog.getByRole('button', { name: 'Copy Participant Link' }), { key: 'Escape' });
-    flush();
+    await flushPromises();
     expect(view.queryByRole('dialog', { name: 'Share Board' })).toBeNull();
     expect(share).toHaveFocus();
   });
