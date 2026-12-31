@@ -1,5 +1,6 @@
 import { captureArtifact, expectNoDiagnostics } from '@solidjs/diagnostics';
 import { fireEvent, render } from '@solidjs/testing-library';
+import { settle } from '@ui-sdk/core/testing';
 import { shortcuts } from '@ui-sdk/solid/shortcuts';
 import { flush } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -177,6 +178,7 @@ describe('Board Countdown Timer', () => {
       expect(view.getByText('10:00')).toBeVisible();
 
       fireEvent.keyDown(view.getByRole('dialog', { name: 'Countdown Timer' }), { key: 'Escape' });
+      await settle();
       flush();
       expect(view.queryByRole('dialog', { name: 'Countdown Timer' })).not.toBeInTheDocument();
       expect(view.getByRole('button', { name: /Countdown Timer/ })).toHaveFocus();
@@ -407,7 +409,7 @@ describe('Board Countdown Timer', () => {
   it('keeps stable trigger width across idle, running, and paused states and floats the popover via @ui-sdk/solid/popover with zero diagnostics', async () => {
     const board = makeBoard({ isFacilitator: true });
     const { artifact } = await captureArtifact(
-      () => {
+      async () => {
         const view = render(() => <BoardWorkspace board={board} boardId={board.id} />);
         try {
           flush();
@@ -456,6 +458,7 @@ describe('Board Countdown Timer', () => {
           expect(dialog).toHaveClass('board-popover');
 
           fireEvent.keyDown(dialog, { key: 'Escape' });
+          await settle();
           flush();
           expect(view.queryByRole('dialog', { name: 'Countdown Timer' })).not.toBeInTheDocument();
           expect(trigger).toHaveFocus();

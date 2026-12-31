@@ -1,5 +1,6 @@
 import { captureArtifact, expectNoDiagnostics } from '@solidjs/diagnostics';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
+import { settle } from '@ui-sdk/core/testing';
 import { createSignal, flush } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -98,7 +99,7 @@ describe('<CardDetailDrawer />', () => {
 
   it.each(['right', 'bottom'] as const)(
     'keeps the reaction picker in the %s drawer and restores focus on Escape',
-    (side) => {
+    async (side) => {
       const card = makeCard({ id: 'card_1' });
       const board = makeBoardView({ cards: [card] });
       const onClose = vi.fn();
@@ -115,6 +116,7 @@ describe('<CardDetailDrawer />', () => {
         </TestBoardWorkspace>
       ));
       flush();
+      await settle();
 
       const drawer = view.getByRole('dialog', { name: 'Card details' });
       const trigger = within(drawer).getByRole('button', { name: 'Add reaction' });
@@ -128,6 +130,7 @@ describe('<CardDetailDrawer />', () => {
       expect(reaction).toHaveFocus();
 
       fireEvent.keyDown(reaction, { key: 'Escape' });
+      await settle();
       flush();
       expect(trigger).toHaveAttribute('aria-expanded', 'false');
       expect(trigger).toHaveFocus();

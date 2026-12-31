@@ -500,10 +500,32 @@ function shouldAcceptSnapshot(current: PokerRoomView | null, next: PokerRoomView
  * unified ADR-0004 reopen flow, ADR-0001 `#f=` fragment claiming/scrubbing,
  * and recent-room recording.
  */
+function clonePokerRoomView(room: PokerRoomView | null): PokerRoomView | null {
+  if (!room) return null;
+  if (room.closed) {
+    return {
+      ...room,
+      stories: room.stories.map((story) => ({ ...story })),
+    };
+  }
+  return {
+    ...room,
+    viewer: room.viewer ? { ...room.viewer } : null,
+    participants: room.participants.map((participant) => ({ ...participant })),
+    stories: room.stories.map((story) => ({ ...story })),
+    deck: [...room.deck],
+    round: !room.round
+      ? null
+      : room.round.phase === 'open'
+        ? { ...room.round, submittedParticipantIds: [...room.round.submittedParticipantIds] }
+        : { ...room.round, ballots: room.round.ballots.map((ballot) => ({ ...ballot })) },
+  };
+}
+
 export function createPokerRoomController(
   options: PokerRoomControllerOptions,
 ): PokerRoomController {
-  const initialRoom = untrack(() => options.room());
+  const initialRoom = untrack(() => clonePokerRoomView(options.room()));
   const roomId = options.roomId ?? initialRoom?.id ?? '';
   const confirmAction = options.confirm ?? confirmBoardAction;
   const fragment = options.fragment ?? browserPokerFragmentAdapter;
@@ -511,8 +533,8 @@ export function createPokerRoomController(
 
   const [serverRoom, setServerRoom] = createSignal<PokerRoomView | null>(initialRoom);
   const [store, setStore] = createOptimisticStore<{ room: PokerRoomView | null }>(
-    () => ({ room: serverRoom() }),
-    { room: initialRoom },
+    () => ({ room: clonePokerRoomView(serverRoom()) }),
+    { room: clonePokerRoomView(initialRoom) },
     { key: 'id' },
   );
 
@@ -535,7 +557,7 @@ export function createPokerRoomController(
     if (current === next || !shouldAcceptSnapshot(current, next)) return;
     const prevPhase = effectiveRoomPhase(current);
     const nextPhase = effectiveRoomPhase(next);
-    setServerRoom(next);
+    setServerRoom(clonePokerRoomView(next));
     if (prevPhase !== nextPhase) {
       setHasTransitionedPhase(true);
       setError('');

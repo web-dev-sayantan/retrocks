@@ -16,7 +16,11 @@ import {
   makeBoardView,
   makeCard,
 } from './board-fixtures';
-import type { BoardMutationResponse, BoardViewDTO } from './board-types';
+import {
+  REACTION_EMOJIS,
+  type BoardMutationResponse,
+  type BoardViewDTO,
+} from './board-types';
 import type { FacilitatorClaimInput, FacilitatorClaimResponse } from './sharing-actions';
 
 // The controller seam under test: one reactive controller owning the Board store,
@@ -1327,7 +1331,10 @@ describe('createBoardController', () => {
               content: targetCard.content,
               votes: targetCard.votes,
               myVotes: targetCard.myVotes,
-              reactions: Object.entries(targetCard.reactions).map(([k, v]) => `${k}:${v}`).join(','),
+              reactions: REACTION_EMOJIS
+                .filter((emoji) => (targetCard.reactions[emoji] ?? 0) > 0)
+                .map((emoji) => `${emoji}:${targetCard.reactions[emoji]}`)
+                .join(','),
               myReactions: targetCard.myReactions.join(','),
             }),
             (summary) => {
@@ -1341,7 +1348,10 @@ describe('createBoardController', () => {
               content: unrelatedCard.content,
               votes: unrelatedCard.votes,
               myVotes: unrelatedCard.myVotes,
-              reactions: Object.entries(unrelatedCard.reactions).map(([k, v]) => `${k}:${v}`).join(','),
+              reactions: REACTION_EMOJIS
+                .filter((emoji) => (unrelatedCard.reactions[emoji] ?? 0) > 0)
+                .map((emoji) => `${emoji}:${unrelatedCard.reactions[emoji]}`)
+                .join(','),
               myReactions: unrelatedCard.myReactions.join(','),
               comments: unrelatedCard.comments.map((c) => c.content).join(','),
             }),
@@ -1446,7 +1456,7 @@ describe('createBoardController', () => {
           });
           await controller.toggleReaction('card_a', '👍');
           flush();
-          expect(latestCardA).toBe('Card A edited|1|1|🎉:1,👍:1|🎉,👍');
+          expect(latestCardA).toBe('Card A edited|1|1|👍:1,🎉:1|🎉,👍');
           expect(cardBRuns).toBe(1);
           expect(col2Runs).toBe(1);
 

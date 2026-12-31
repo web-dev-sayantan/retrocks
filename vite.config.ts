@@ -18,9 +18,7 @@ export default defineConfig({
   // Default dev/build runs in Cloudflare Workers (workerd) with SQLite Durable Objects.
   // Set RETROCKS_RUNTIME=node (pnpm dev:node / pnpm build:node) for standalone Node.
   plugins: [
-    ...(useCloudflare
-      ? [cloudflare({ viteEnvironment: { name: 'ssr' } })]
-      : []),
+    ...(useCloudflare ? [cloudflare()] : []),
     solid({
       start: {
         middleware: './src/middleware.ts',

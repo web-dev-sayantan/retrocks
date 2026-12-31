@@ -1,3 +1,4 @@
+import { Button } from '@ui-sdk/solid/button';
 import { Trash2 } from 'lucide';
 import { For, Show, createMemo, createSignal } from 'solid-js';
 
@@ -30,7 +31,7 @@ export function CardCommentList(props: CardCommentListProps) {
   });
   const isDeletingComment = () => workspace.actions.isCommentPending(props.card.id);
 
-  async function handleDeleteComment(commentId: string, trigger: HTMLButtonElement): Promise<void> {
+  async function handleDeleteComment(commentId: string, trigger: HTMLElement): Promise<void> {
     const cardId = props.card.id;
     if (isDeletingComment()) return;
     const confirmed = await confirmBoardAction({
@@ -46,7 +47,11 @@ export function CardCommentList(props: CardCommentListProps) {
     }
     if (!props.isOpen || props.card.id !== cardId) return;
     const active = trigger.ownerDocument.activeElement;
-    if (active === trigger || active === trigger.ownerDocument.body) {
+    if (
+      active === trigger ||
+      active === trigger.ownerDocument.body ||
+      active?.matches('[data-slot="drawer-content"], [data-slot="dialog-content"]')
+    ) {
       (result.ok ? props.fallbackFocus?.() : trigger)?.focus({ preventScroll: true });
     }
   }
@@ -90,11 +95,13 @@ export function CardCommentList(props: CardCommentListProps) {
                   </div>
 
                   <Show when={canDeleteComment(workspace, comment, props.card)}>
-                    <button
+                    <Button
                       type="button"
                       aria-label="Delete"
                       title="Delete comment"
                       disabled={isDeletingComment()}
+                      focusableWhenDisabled
+                      pendingAnnouncement=""
                       onClick={(event) => {
                         setDeleteCommentError(null);
                         void handleDeleteComment(comment.id, event.currentTarget);
@@ -103,11 +110,11 @@ export function CardCommentList(props: CardCommentListProps) {
                         'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-text-muted sm:min-h-7 sm:min-w-7',
                         'transition-colors hover:bg-surface-subtle hover:text-rose-700 dark:hover:text-rose-300',
                         'board-focus-ring',
-                        'disabled:cursor-not-allowed disabled:opacity-50',
+                        'data-disabled:cursor-not-allowed data-disabled:opacity-50',
                       ]}
                     >
                       <LucideIcon icon={Trash2} class="size-3.5" />
-                    </button>
+                    </Button>
                   </Show>
                 </div>
                 <Show

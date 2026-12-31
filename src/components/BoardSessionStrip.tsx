@@ -206,7 +206,7 @@ export default function BoardSessionStrip(props: BoardSessionStripProps) {
       data-print-hide={!hasPrintableStatus() ? 'true' : undefined}
       class="board-session-strip"
     >
-      <div class="board-session-strip-inner border-b border-border/65 bg-surface transition-shadow duration-180 ease-out">
+      <div class="board-session-strip-inner min-h-(--board-row-height) border-b border-border/65 bg-surface transition-shadow duration-180 ease-out">
         <div class="board-container flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1 sm:gap-x-4 sm:py-2">
           <div
             data-print-hide="true"
@@ -237,12 +237,12 @@ export default function BoardSessionStrip(props: BoardSessionStripProps) {
                 data-board-privacy-toggle=""
                 data-cta-emphasis={revealEmphasis()}
                 aria-keyshortcuts="B"
-                title={props.board.isBlurred ? 'Reveal All (B)' : 'Enable Private Mode (B)'}
+                title={props.board.isBlurred ? 'Private Mode is on. Reveal All (B)' : 'All cards are visible. Enable Private Mode (B)'}
                 disabled={props.controller.isChangingPrivateMode()}
                 onClick={(event) => props.onTogglePrivateMode({ dramatic: event.shiftKey })}
                 class={[
                   'spring-press board-touch-target shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-sm border px-2.5 text-[13px] leading-none font-medium transition-colors sm:px-3',
-                  props.board.isBlurred ? 'inline-flex' : 'hidden sm:inline-flex',
+                  'inline-flex whitespace-nowrap',
                   'board-focus-ring disabled:cursor-not-allowed disabled:opacity-50',
                   revealEmphasis() === 'primary'
                     ? 'border-transparent bg-accent text-accent-contrast shadow-xs hover:opacity-92 active:opacity-85'
@@ -276,7 +276,7 @@ export default function BoardSessionStrip(props: BoardSessionStripProps) {
                     title="Only you can read your Cards until they’re revealed."
                     class={[
                       'board-private-status items-center gap-1.5 font-medium text-text',
-                      canControl() ? 'hidden sm:inline-flex print:inline-flex' : 'inline-flex',
+                      canControl() ? 'hidden print:inline-flex' : 'inline-flex',
                     ]}
                   >
                     <LucideIcon icon={EyeOff} class="board-private-status-icon size-3.5 shrink-0 text-accent" strokeWidth={1.9} />

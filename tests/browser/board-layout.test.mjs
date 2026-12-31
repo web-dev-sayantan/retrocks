@@ -54,13 +54,14 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
   const privacy = page.locator('[data-board-privacy-toggle]');
   const shareButton = page.getByRole('button', { name: 'Share', exact: true });
   await privacy.filter({ hasText: 'Reveal All' }).waitFor();
+  assert.equal(await page.locator('.board-private-status:visible').count(), 0);
   assert.equal(await shareButton.getAttribute('data-cta-emphasis'), 'secondary');
   assert.equal(await page.getByRole('banner').getByRole('button', { name: 'Share', exact: true }).count(), 1);
   assert.equal(await page.getByRole('banner').getByRole('button', { name: /^Action Items \d+ open$/ }).count(), 1);
   assert.equal(await page.getByRole('banner').getByRole('button', { name: 'More board actions' }).count(), 1);
   await page.setViewportSize({ width: 375, height: 812 });
   await privacy.click();
-  await privacy.waitFor({ state: 'hidden' });
+  await privacy.filter({ hasText: 'Private Mode' }).waitFor();
   assert.equal(await shareButton.getAttribute('data-cta-emphasis'), 'secondary');
   await page.setViewportSize({ width: 1280, height: 900 });
   await privacy.filter({ hasText: 'Private Mode' }).waitFor();
@@ -78,6 +79,29 @@ test('Board layout sizes Cards to their row, keeps zero-shift inline edits, and 
     };
   });
   assert.ok(markBounds.gap > 0 && markBounds.centerDifference < 1, 'Action Items flag and count align horizontally');
+
+  // Page chrome, Column header, composer, and the gap above the Column accent bar share one row height.
+  const rhythm = await page.evaluate(() => {
+    const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+    const strip = rect('.board-session-strip-inner');
+    const filter = rect('.board-filter-bar > div');
+    const accent = rect('[data-column-accent-bar="true"]');
+    const cap = rect('.board-column-cap-row');
+    const composer = rect('.board-column-composer > div');
+    return {
+      strip: strip.height,
+      filter: filter.height,
+      cap: cap.height,
+      composer: composer.height,
+      gap: accent.top - filter.bottom,
+    };
+  });
+  for (const [label, value] of Object.entries(rhythm)) {
+    assert.ok(
+      Math.abs(value - rhythm.strip) < 1,
+      `${label} matches the shared row height (${value} vs ${rhythm.strip})`,
+    );
+  }
 
   const actionNote = 'Schedule the next handoff\nConfirm the owner\nReview the checklist\nShare the timeline\nFollow up next week';
   for (const [column, note] of [

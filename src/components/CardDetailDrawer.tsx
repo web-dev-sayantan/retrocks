@@ -8,6 +8,7 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
+  onCleanup,
   onSettled,
   untrack,
 } from 'solid-js';
@@ -45,6 +46,10 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
   const actionOwnerId = createUniqueId();
   const [actionError, setActionError] = createSignal<string | null>(null);
   let closeButton: HTMLButtonElement | undefined;
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
 
   const column = createMemo(
     () => workspace.columns.find((col) => col.id === props.card.columnId) ?? null,
@@ -89,6 +94,11 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
     }
   }
 
+  // Work around https://github.com/vercel-labs/ui/issues/2513 until the fix ships after 0.1.0-beta.26.
+  function handleExitComplete(): void {
+    if (!disposed && !untrack(() => props.isOpen)) props.onExit();
+  }
+
   return (
     <Drawer
       open={props.isOpen}
@@ -97,7 +107,7 @@ export default function CardDetailDrawer(props: CardDetailDrawerProps) {
         if (!open) props.onClose();
       }}
       onOpenChangeComplete={(open) => {
-        if (!open) props.onExit();
+        if (!open) queueMicrotask(handleExitComplete);
       }}
     >
       <DrawerBackdrop data-print-hide="true" class="board-drawer-backdrop" />
