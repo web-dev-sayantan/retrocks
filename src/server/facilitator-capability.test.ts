@@ -143,7 +143,9 @@ describe('facilitator-capability', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(persistReencrypted).not.toHaveBeenCalled();
 
-    const tampered = `${minted.encrypted.slice(0, -1)}${minted.encrypted.endsWith('A') ? 'B' : 'A'}`;
+    const [version, iv, ciphertext] = minted.encrypted.split('.');
+    const changedByte = ciphertext.startsWith('A') ? 'B' : 'A';
+    const tampered = `${version}.${iv}.${changedByte}${ciphertext.slice(1)}`;
     expect(
       await recoverFacilitatorToken({
         encrypted: tampered,
