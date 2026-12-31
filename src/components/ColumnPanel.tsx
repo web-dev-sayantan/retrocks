@@ -327,7 +327,7 @@ export default function ColumnPanel(props: ColumnPanelProps) {
             />
           </div>
 
-          <div class="board-column-cap-row relative flex min-h-11 items-center justify-between gap-2 px-0 sm:min-h-16 sm:pt-4 sm:pb-3">
+          <div class="board-column-cap-row relative flex min-h-11 items-center justify-between gap-2 px-0 sm:min-h-(--board-row-height)">
             <div class="board-column-heading relative flex min-w-0 flex-1 items-center gap-1.5 sm:min-h-10" data-renaming={titleEdit.isEditing() ? '' : undefined}>
               <Show when={titleEdit.isEditing()}>
                 <div ref={titleEdit.containerRef} class="board-column-editor board-rename-row sm:[--board-rename-size:2.5rem]">
@@ -412,7 +412,7 @@ export default function ColumnPanel(props: ColumnPanelProps) {
           <div data-print-hide="true" class="board-column-composer hidden px-0 pt-0 sm:block">
             <div
               class={[
-                'relative flex items-end gap-1.5 rounded-none border-0 border-b bg-transparent px-0 py-1.5 transition-colors focus-within:bg-surface-subtle/40',
+                'relative flex min-h-(--board-row-height) items-center gap-1.5 rounded-none border-0 border-b bg-transparent px-0 py-1.5 transition-colors focus-within:bg-surface-subtle/40',
                 cardError()
                   ? 'border-col-rose/80'
                   : 'border-control',
@@ -450,7 +450,7 @@ export default function ColumnPanel(props: ColumnPanelProps) {
                 disabled={isCreatingCard() || cardDraft().trim().length === 0}
                 onClick={() => void submitNewCard()}
                 class={[
-                  'spring-press mb-0.5 inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-sm px-2.5 text-xs font-semibold transition-colors',
+                  'spring-press inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-sm px-2.5 text-xs font-semibold transition-colors',
                   'board-focus-ring',
                   cardDraft().trim().length > 0 && !isCreatingCard()
                     ? 'bg-accent text-accent-contrast hover:opacity-90'

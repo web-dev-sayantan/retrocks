@@ -1028,7 +1028,7 @@
               </thead>
               <tbody id="module-rows">
                 <tr data-cat="entry">
-                  <td><code>vite.config.ts</code> &amp; <code>wrangler.jsonc</code></td>
+                  <td><code>vite.config.ts</code> &amp; <code>cloudflare.config.ts</code></td>
                   <td>Dual-runtime Vite plugins, Vitest projects, DO &amp; rate-limit bindings</td>
                   <td class="muted"><code>RETROCKS_RUNTIME=node</code> switches Cloudflare plugin to Node server</td>
                 </tr>
@@ -1396,7 +1396,7 @@ pnpm test:browser</pre>
       cloudflare: {
         title: 'Cloudflare SQLite Durable Objects',
         body: 'One isolated SQLite Durable Object per Board (BoardRoom) or Poker Room (PointingPokerRoom) serializes concurrent Votes and round transitions without an external DB. Hibernatable WebSockets fan out per-viewer redacted updates; Alarms wipe inactive data after 90 days.',
-        files: ['src/server/adapters/cloudflare/board-room.ts', 'src/server/adapters/cloudflare/cloudflare-board-store.ts', 'src/server/poker/durable-room.ts', 'wrangler.jsonc'],
+        files: ['src/server/adapters/cloudflare/board-room.ts', 'src/server/adapters/cloudflare/cloudflare-board-store.ts', 'src/server/poker/durable-room.ts', 'cloudflare.config.ts'],
       },
       node: {
         title: 'Node Fallback & Vitest Server Suite',

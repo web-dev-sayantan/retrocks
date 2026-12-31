@@ -1009,19 +1009,6 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
                       </Show>
                       <Show when={isMobileBoard()}>
                         <Show when={canControlFacilitation(board())}>
-                          <Show when={!board().isBlurred}>
-                            <MenuItem
-                              value="toggle-private-mode"
-                              aria-keyshortcuts="B"
-                              class="board-menu-item"
-                              onSelect={() => {
-                                closeBoardMenu(true);
-                                void togglePrivateMode();
-                              }}
-                            >
-                              Private Mode
-                            </MenuItem>
-                          </Show>
                           <MenuItem
                             value="rename-board"
                             class="board-menu-item"
@@ -1207,7 +1194,7 @@ function BoardWorkspaceSession(props: BoardWorkspaceProps) {
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
             onTouchCancel={() => { swipeStart = undefined; }}
-            class="board-container flex-1 pt-2 pb-5 sm:pt-7 sm:pb-8"
+            class="board-container flex-1 pt-2 pb-5 sm:pt-(--board-row-height) sm:pb-8"
           >
             <BoardSpotlight
               board={board()}

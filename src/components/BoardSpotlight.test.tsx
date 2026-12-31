@@ -1,5 +1,6 @@
 import { captureArtifact, expectNoDiagnostics } from '@solidjs/diagnostics';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
+import { settle } from '@ui-sdk/core/testing';
 import { createSignal, flush } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -51,7 +52,7 @@ describe('<BoardSpotlight />', () => {
     const onEnd = vi.fn();
     const onNavigateSpotlight = vi.fn();
 
-    const { artifact } = await captureArtifact(() => {
+    const { artifact } = await captureArtifact(async () => {
       const view = render(() => (
         <TestBoardWorkspace board={board} nowMs={nowMs}>
           <BoardSpotlight
@@ -81,6 +82,7 @@ describe('<BoardSpotlight />', () => {
       expect(within(dialog).getByRole('button', { name: 'End spotlight' })).toBeInTheDocument();
 
       fireEvent.keyDown(dialog, { key: 'Escape' });
+      await settle();
       flush();
       expect(onEnd).not.toHaveBeenCalled();
       expect(view.queryByRole('dialog', { name: 'Spotlight' })).toBeNull();
@@ -93,6 +95,7 @@ describe('<BoardSpotlight />', () => {
       expect(view.getByRole('dialog', { name: 'Spotlight' })).toBeInTheDocument();
 
       fireEvent.click(within(view.getByRole('dialog', { name: 'Spotlight' })).getByRole('button', { name: 'Browse board' }));
+      await settle();
       flush();
       expect(view.queryByRole('dialog', { name: 'Spotlight' })).toBeNull();
       expect(view.getByRole('region', { name: 'Spotlight' })).toBeInTheDocument();
@@ -373,7 +376,7 @@ describe('<BoardSpotlight />', () => {
       facilitation: { myReady: false, readyCount: null, spotlight: spotlightId() },
     });
 
-    const { artifact } = await captureArtifact(() => {
+    const { artifact } = await captureArtifact(async () => {
       const view = render(() => (
         <TestBoardWorkspace board={board}>
           <BoardSpotlight
@@ -423,6 +426,7 @@ describe('<BoardSpotlight />', () => {
       expect(within(dialog).queryByRole('button', { name: /Next/i })).toBeNull();
 
       setSpotlightId(null);
+      await settle();
       flush();
       expect(view.queryByRole('dialog', { name: 'Spotlight' })).toBeNull();
       expect(view.queryByRole('region', { name: 'Spotlight' })).toBeNull();

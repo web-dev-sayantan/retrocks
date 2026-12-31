@@ -89,8 +89,8 @@ export default function BoardFilterBar(props: BoardFilterBarProps) {
       data-print-hide="true"
       class="board-filter-bar"
     >
-      <div class="border-b border-border/65 bg-surface">
-        <div class="board-container board-filter-controls flex flex-wrap items-center gap-x-3 gap-y-2 py-2 sm:max-lg:grid sm:max-lg:grid-cols-[minmax(10rem,1fr)_minmax(0,auto)] lg:flex-wrap lg:gap-x-4">
+      <div class="min-h-(--board-row-height) border-b border-border/65 bg-surface">
+        <div class="board-container board-filter-controls flex flex-wrap items-center gap-x-3 gap-y-2 py-1 sm:max-lg:grid sm:max-lg:grid-cols-[minmax(10rem,1fr)_minmax(0,auto)] sm:py-2 lg:flex-wrap lg:gap-x-4">
           <div
             class={[
               'secret-search-field group min-w-0 flex-1 sm:min-w-[min(10rem,100%)] sm:max-lg:col-start-1 sm:max-lg:row-start-1 lg:max-w-52 xl:max-w-64',

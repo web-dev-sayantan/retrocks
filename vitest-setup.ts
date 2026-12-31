@@ -36,6 +36,7 @@ if (
 if (typeof Element !== 'undefined') {
   Element.prototype.getAnimations = () => [];
   Element.prototype.scrollIntoView = function () {};
+  Element.prototype.scrollTo = function () {};
   Element.prototype.checkVisibility = () => true;
   Element.prototype.getClientRects = () => [] as unknown as DOMRectList;
 }
